@@ -124,7 +124,9 @@ export const LISTA_PERMISOS = 'https://github.com/settings/personal-access-token
 // GitHub atrasa o saltea las corridas programadas; desde la app se puede lanzar una y esperar el resultado.
 export const WORKFLOW = 'mercado.yml';
 export const WORKFLOW_RESUMEN = 'resumen.yml';
-const ARCHIVOS_MERCADO = { mercado: 'data/market.json', insiders: 'data/insiders.json', historico: 'data/historico.json', feriadosAr: 'data/feriados_ar.json', argentina: 'data/argentina.json', clima: 'data/clima.json', largoPlazo: 'data/largo_plazo.json', agenda: 'data/agenda.json', noticias: 'data/noticias.json', iaUso: 'data/ia_uso.json', directivos: 'data/directivos.json', resumen: 'data/resumen.json' };
+const ARCHIVOS_MERCADO = { mercado: 'data/market.json', insiders: 'data/insiders.json', historico: 'data/historico.json', feriadosAr: 'data/feriados_ar.json', largoPlazo: 'data/largo_plazo.json', agenda: 'data/agenda.json', iaUso: 'data/ia_uso.json', resumen: 'data/resumen.json' };
+// Los cuatro archivos grandes se piden recién cuando se abre la vista que los usa (js/app.js, `ctx.cargar`).
+export const DIFERIDOS = { noticias: 'data/noticias.json', directivos: 'data/directivos.json', clima: 'data/clima.json', argentina: 'data/argentina.json' };
 const SIN_ACTIONS = 'El permiso guardado en este dispositivo no deja pedir precios. Si generaste un permiso nuevo, hay que pegarlo acá (⋯ → Sincronizar → Cambiar el permiso). Si editaste el que ya tenías, revisá que en "Repository permissions" diga "Actions: Read and write" y que lo hayas guardado con "Update".';
 
 // Dirección y cuerpo de la llamada que lanza la actualización (los usa también la guía del cron externo).
@@ -157,9 +159,11 @@ async function corridas({ repo, token }, fetchFn) {
 }
 
 // Lee los archivos de mercado directo de GitHub (la página publicada tarda en reflejarlos). Los que fallan quedan en null.
-export async function leerArchivosMercado({ repo, token, rama = 'main' }, fetchFn = fetch) {
+// `extra`: claves de DIFERIDOS que se piden además (los que ya se bajaron, para refrescarlos); `soloExtra`: solo esas.
+export async function leerArchivosMercado({ repo, token, rama = 'main' }, fetchFn = fetch, { extra = [], soloExtra = false } = {}) {
   const salida = {};
-  await Promise.all(Object.entries(ARCHIVOS_MERCADO).map(async ([k, ruta]) => {
+  const pedidos = { ...(soloExtra ? {} : ARCHIVOS_MERCADO), ...Object.fromEntries(extra.filter(k => DIFERIDOS[k]).map(k => [k, DIFERIDOS[k]])) };
+  await Promise.all(Object.entries(pedidos).map(async ([k, ruta]) => {
     try {
       const r = await fetchFn(`${API}/repos/${repo}/contents/${ruta}?ref=${rama}`, { headers: { ...cabeceras(token), Accept: 'application/vnd.github.raw+json' }, cache: 'no-store' });
       salida[k] = r.ok ? JSON.parse(await r.text()) : null;
@@ -170,7 +174,7 @@ export async function leerArchivosMercado({ repo, token, rama = 'main' }, fetchF
 
 // Lanza la actualización, espera a que termine y devuelve los archivos nuevos.
 // `alAvanzar(etapa)` recibe 'pedido', 'queued', 'in_progress' o 'leyendo'.
-export async function actualizarMercado(gh, { fetchFn = fetch, esperar = ms => new Promise(ok => setTimeout(ok, ms)), alAvanzar = () => {}, vueltas = 36 } = {}) {
+export async function actualizarMercado(gh, { fetchFn = fetch, esperar = ms => new Promise(ok => setTimeout(ok, ms)), alAvanzar = () => {}, vueltas = 36, extra = [] } = {}) {
   const previas = new Set((await corridas(gh, fetchFn)).map(c => c.id)); // también comprueba el permiso antes de pedir nada
   const r = await pedir(fetchFn, urlDisparo(gh.repo), { method: 'POST', headers: cabeceras(gh.token), body: cuerpoDisparo('app', gh.rama) });
   await revisarActions(r, 'pedir precios');
@@ -182,7 +186,7 @@ export async function actualizarMercado(gh, { fetchFn = fetch, esperar = ms => n
     if (c.status !== 'completed') { alAvanzar(c.status); continue; }
     if (c.conclusion !== 'success') throw new ErrorSync('fallo', `La actualización terminó con error en GitHub (${c.conclusion}). Se siguen viendo los precios anteriores.`);
     alAvanzar('leyendo');
-    return leerArchivosMercado(gh, fetchFn);
+    return leerArchivosMercado(gh, fetchFn, { extra });
   }
   throw new ErrorSync('demora', 'GitHub todavía no terminó. Los precios nuevos van a aparecer solos la próxima vez que abras el tablero.');
 }

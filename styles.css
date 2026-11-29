@@ -277,6 +277,8 @@ input[type="file"] { width: 100%; font-size: .9rem; }
 .dialogo-cab h2 { font: 600 1.25rem/1.2 var(--f-titulo); letter-spacing: 0; text-transform: none; color: var(--tinta); margin: 0; }
 .dialogo-cuerpo { padding: .5rem 1.25rem 1.25rem; }
 .dialogo .tabla-caja { margin-inline: 0; padding-inline: 0; }
+.menu-grupo + .menu-grupo { margin-top: 1rem; }
+.menu-grupo h3 { font: 600 .72rem/1.2 var(--f-texto); letter-spacing: .09em; text-transform: uppercase; color: var(--tinta-3); margin-bottom: .1rem; }
 .menu li + li { border-top: 1px solid var(--linea); }
 .menu button { all: unset; box-sizing: border-box; display: grid; gap: .1rem; width: 100%; padding: .8rem .25rem; cursor: pointer; border-radius: 8px; }
 .menu button:hover { background: var(--linea); }

@@ -4,6 +4,10 @@ import { igual, si, mundo } from './pruebas_ronda2.js';
 import { planificador } from './motor.js';
 import { ventanaCorta } from './precios.js';
 import { comprasPuntuadas, porEmpresa, usdCorto, ventasDestacadas } from './directivos.js';
+import { necesidades, ALIAS, NECESITA } from './rutas.js';
+import { leerArchivosMercado, DIFERIDOS } from './sync.js';
+import { INFORMES } from './ui/informes.js';
+import { GRUPOS } from './ui/menu.js';
 import { unaOracion, lecturasParaHoy, textoSemaforoHoy, textoClimaHoy, contarResumen, lineasParaSaber, paraSaber, MAXIMO_LINEAS } from './hoy.js';
 
 function etapa1() {
@@ -114,6 +118,48 @@ function etapa3() {
   ];
 }
 
+// ---------- etapa 4 · Informes, menú y carga ----------
+function etapa4() {
+  return [
+    ['Informes: cinco pestañas (Mes, Proyección, Trimestral, Calendario y Contador) y los nombres viejos siguen abriendo lo que corresponde', async () => {
+      igual(INFORMES.map(([k]) => k), ['mes', 'proyeccion', 'trimestral', 'calendario', 'contador'], 'pestañas');
+      igual(INFORMES.map(([, n]) => n), ['Mes', 'Proyección', 'Trimestral', 'Calendario', 'Contador'], 'nombres');
+      for (const [viejo, nuevo] of Object.entries(ALIAS)) si(INFORMES.some(([k]) => 'informes/' + k === nuevo) || nuevo.startsWith('radar'), `${viejo} → ${nuevo}`);
+      igual([ALIAS['informes/mensual'], ALIAS['informes/rendimiento'], ALIAS['informes/anual'], ALIAS['informes/diario']], ['informes/mes', 'informes/mes', 'informes/contador', 'radar/diario'], 'alias');
+    }],
+    ['Menú: dos grupos, Cargar y Ajustes, con lo que pedimos en cada uno y sin repetir ni perder nada', async () => {
+      igual(GRUPOS.map(([n]) => n), ['Cargar', 'Ajustes'], 'grupos');
+      igual(GRUPOS[0][1], ['importar', 'movimiento', 'decisiones', 'prediccion'], 'Excel de Balanz, movimiento, decisión y predicción');
+      igual(GRUPOS[1][1], ['sincronizar', 'configuracion', 'supuestos', 'seguridad', 'respaldo', 'fuentes'], 'sincronizar, configuración, supuestos, seguridad, respaldo y fuentes');
+    }],
+    ['Carga: noticias, directivos, clima y argentina no se piden al abrir, sino al abrir la vista que los usa', async () => {
+      igual(Object.keys(DIFERIDOS), ['noticias', 'directivos', 'clima', 'argentina'], 'los cuatro archivos');
+      igual(necesidades('hoy'), [], 'Hoy no necesita ninguno');
+      igual(necesidades('aportar'), [], 'Aportar tampoco');
+      igual(necesidades('radar'), ['noticias', 'directivos'], 'Radar');
+      igual(necesidades('cartera'), ['argentina'], 'Cartera (% del riesgo)');
+      igual(necesidades('informes', 'trimestral'), ['argentina', 'clima'], 'Trimestral');
+      igual(necesidades('informes', 'proyeccion'), ['argentina'], 'Proyección');
+      igual([necesidades('informes', 'mes'), necesidades('informes', 'calendario'), necesidades('informes', 'contador'), necesidades('informes')], [[], [], [], []], 'el resto de Informes');
+      si(Object.values(NECESITA).flatMap(v => Array.isArray(v) ? v : Object.values(v).flat()).every(k => DIFERIDOS[k]), 'todo lo que se pide existe');
+    }],
+    ['Carga con permiso: al abrir se leen de GitHub los archivos de siempre, sin los cuatro grandes salvo los ya bajados', async () => {
+      const pedidos = [];
+      const fetchFn = async url => { pedidos.push(url.split('/contents/')[1].split('?')[0]); return { ok: true, text: async () => '{"ok":1}' }; };
+      const gh = { repo: 'a/b', token: 't' };
+      const base = await leerArchivosMercado(gh, fetchFn);
+      si(pedidos.length === 8 && !pedidos.some(p => /noticias|directivos|clima|argentina\.json/.test(p)), pedidos.join());
+      igual(Object.keys(base).sort(), ['agenda', 'feriadosAr', 'historico', 'insiders', 'iaUso', 'largoPlazo', 'mercado', 'resumen'].sort(), 'claves');
+      pedidos.length = 0;
+      const con = await leerArchivosMercado(gh, fetchFn, { extra: ['clima', 'noticias', 'inventado'] });
+      si(pedidos.length === 10 && pedidos.includes('data/clima.json') && pedidos.includes('data/noticias.json') && !con.inventado, pedidos.join());
+      pedidos.length = 0;
+      const sola = await leerArchivosMercado(gh, fetchFn, { extra: ['directivos'], soloExtra: true });
+      igual([pedidos, Object.keys(sola)], [['data/directivos.json'], ['directivos']], 'solo el pedido');
+    }],
+  ];
+}
+
 export function pruebasRonda4() {
-  return [...etapa1(), ...etapa2(), ...etapa3()];
+  return [...etapa1(), ...etapa2(), ...etapa3(), ...etapa4()];
 }

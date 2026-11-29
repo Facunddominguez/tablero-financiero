@@ -495,23 +495,36 @@ function respaldo(ctx) {
 }
 
 const SECCIONES = {
-  sincronizar: ['Sincronizar', 'Ver tus cambios en otros dispositivos', sincronizar],
-  importar: ['Importar el Excel de Balanz', 'Actualiza lotes y cantidades', importarExcel],
+  importar: ['Excel de Balanz', 'Actualiza lotes y cantidades', importarExcel],
   movimiento: ['Registrar un movimiento', 'Dividendo, cupón, venta o un aporte viejo', registrarMovimiento],
-  decisiones: ['Registro de decisiones', 'Qué hiciste y por qué', decisiones],
+  decisiones: ['Anotar una decisión', 'Qué hiciste y por qué; ahí también se lee el registro', decisiones],
   prediccion: ['Anotar una predicción', 'Qué esperás, con qué probabilidad y hasta cuándo', nuevaPrediccion],
-  fuentes: ['Fuentes y fechas', 'De dónde sale cada dato y de cuándo es', fuentes],
+  sincronizar: ['Sincronizar', 'Ver tus cambios en otros dispositivos', sincronizar],
   configuracion: ['Configuración', 'Ingreso, día de cobro, apariencia', configuracion],
   supuestos: ['Supuestos', 'Retornos esperados y umbrales, con su fuente', editarSupuestos],
   seguridad: ['Seguridad', 'Bloqueo, clave y este dispositivo', seguridad],
   respaldo: ['Respaldo', 'Exportar o importar los datos', respaldo],
+  fuentes: ['Fuentes y fechas', 'De dónde sale cada dato y de cuándo es', fuentes],
 };
+// El menú en dos grupos: lo que se carga y lo que se ajusta.
+export const GRUPOS = [['Cargar', ['importar', 'movimiento', 'decisiones', 'prediccion']], ['Ajustes', ['sincronizar', 'configuracion', 'supuestos', 'seguridad', 'respaldo', 'fuentes']]];
+// Archivos grandes que una sección necesita (se piden al abrirla, no al arrancar la app).
+const NECESITA = { fuentes: ['argentina', 'clima', 'noticias', 'directivos'], supuestos: ['argentina', 'clima'] };
+
+function abrirSeccion(ctx, seccion, arg) {
+  const [titulo, , fn] = SECCIONES[seccion], faltan = ctx.faltan(NECESITA[seccion] || []);
+  if (!faltan.length) return fn(ctx, arg);
+  const espera = dialogo(titulo, h('p.cargando', 'Cargando…'));
+  ctx.cargar(faltan).catch(() => {}).then(() => { espera.close(); fn(ctx, arg); });
+  return espera;
+}
 
 export function abrirMenu(ctx, seccion, arg) {
-  if (seccion && SECCIONES[seccion]) return SECCIONES[seccion][2](ctx, arg);
+  if (seccion && SECCIONES[seccion]) return abrirSeccion(ctx, seccion, arg);
   const s = ctx.sync;
-  const d = dialogo('Más', h('ul.menu', Object.entries(SECCIONES).map(([k, [titulo, sub, fn]]) => h('li',
-    h('button', { type: 'button', onclick: () => { d.close(); fn(ctx); } }, h('span.menu-titulo', titulo),
-      k === 'sincronizar' ? h('span.linea-sync.' + s.clase, { dataset: { sync: '1' } }, s.texto) : h('span.menu-sub', sub))))), { ancho: '26rem' });
+  const entrada = k => { const [titulo, sub] = SECCIONES[k]; return h('li',
+    h('button', { type: 'button', onclick: () => { d.close(); abrirSeccion(ctx, k); } }, h('span.menu-titulo', titulo),
+      k === 'sincronizar' ? h('span.linea-sync.' + s.clase, { dataset: { sync: '1' } }, s.texto) : h('span.menu-sub', sub))); };
+  const d = dialogo('Más', GRUPOS.map(([nombre, claves]) => h('section.menu-grupo', h('h3', nombre), h('ul.menu', claves.map(entrada)))), { ancho: '26rem' });
   return d;
 }

@@ -8,6 +8,7 @@ import { tickersPropios } from '../estado.js';
 import { seccionNoticias } from './noticias.js';
 import { seccionDirectivos, masSenalesDirectivos } from './directivos.js';
 import { seccionResumen } from './resumen.js';
+import { seccionesDiario } from './informes.js';
 
 // Cuándo se podría abrir una tesis nueva, con rango (misma simulación que Informes → Proyección).
 function cuandoTesis(e) {
@@ -41,7 +42,8 @@ function comprasEnGrupo(ctx, marcas) {
 }
 
 // La lista de seguimiento: lo que conviene mirar antes de abrir una tesis.
-function watchlist(ctx, cedears) {
+async function watchlist(ctx, cedears) {
+  await ctx.cargar('argentina'); // la simulación de "cuándo se podría abrir una tesis" usa la historia de fondos y tasas
   const e = ctx.estado, d = e.datos;
   const R5 = d.reglas.find(r => r.id === 'R5'), R7 = d.reglas.find(r => r.id === 'R7'), pr = proyeccion(e);
   const total = (d.watchlist || []).reduce((a, w) => a + (w.max_inicial || 0), 0), enSpy = (d.watchlist || []).filter(w => /SPY/i.test(w.solapamiento || '')).length;
@@ -92,5 +94,6 @@ export function vistaRadar(ctx, sub) {
     plegable('Ver más señales', () => [masSenalesDirectivos(ctx), comprasEnGrupo(ctx, marcas)]),
     h('div.plegables',
       plegable(`Watchlist · ${(d.watchlist || []).length} nombres`, () => watchlist(ctx, cedears)),
-      plegable('Antes de abrir una tesis nueva', () => antesDeUnaTesis(ctx))));
+      plegable('Antes de abrir una tesis nueva', () => antesDeUnaTesis(ctx)),
+      plegable('Predicciones y carteras fantasma', () => seccionesDiario(ctx), { abierto: sub === 'diario' })));
 }

@@ -31,10 +31,19 @@ export function medidor({ valor, objetivo, rango, max, estado }) {
 }
 
 // Una sección plegada que arma su contenido recién cuando se abre (así no se calcula ni se dibuja lo que nadie mira).
-export function plegable(titulo, construir, { clase = 'otra-forma' } = {}) {
+// `construir` puede devolver una promesa (por ejemplo, si antes hay que bajar un archivo). `abierto`: arranca abierta.
+export function plegable(titulo, construir, { clase = 'otra-forma', abierto = false } = {}) {
   const cuerpo = h('div.plegable-cuerpo');
   const d = h('details.' + clase, h('summary', titulo), cuerpo);
-  d.addEventListener('toggle', () => { if (d.open && !cuerpo.firstChild) poner(cuerpo, construir()); });
+  let armado = false;
+  const armar = () => {
+    if (!d.open || armado) return;
+    armado = true;
+    poner(cuerpo, h('p.cargando', 'Cargando…'));
+    Promise.resolve().then(construir).then(x => poner(cuerpo, x), () => poner(cuerpo, h('p.error', 'No se pudo armar esta sección. Probá de nuevo.'))).catch(() => {});
+  };
+  d.addEventListener('toggle', armar);
+  if (abierto) { d.open = true; armar(); }
   return d;
 }
 
