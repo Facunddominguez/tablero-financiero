@@ -1,0 +1,104 @@
+{
+ "etiqueta": "despues",
+ "viewport": "390x844",
+ "vistas": [
+  {
+   "vista": "hoy",
+   "alto_px": 1204,
+   "pantallas": 1.43,
+   "palabras": 142
+  },
+  {
+   "vista": "radar",
+   "alto_px": 1770,
+   "pantallas": 2.1,
+   "palabras": 259
+  },
+  {
+   "vista": "cartera",
+   "alto_px": 2055,
+   "pantallas": 2.43,
+   "palabras": 260
+  },
+  {
+   "vista": "aportar",
+   "alto_px": 1777,
+   "pantallas": 2.11,
+   "palabras": 258
+  },
+  {
+   "vista": "informes/mes",
+   "alto_px": 5434,
+   "pantallas": 6.44,
+   "palabras": 816
+  },
+  {
+   "vista": "informes/proyeccion",
+   "alto_px": 2632,
+   "pantallas": 3.12,
+   "palabras": 445
+  },
+  {
+   "vista": "informes/trimestral",
+   "alto_px": 8218,
+   "pantallas": 9.74,
+   "palabras": 1191
+  },
+  {
+   "vista": "informes/calendario",
+   "alto_px": 1740,
+   "pantallas": 2.06,
+   "palabras": 233
+  },
+  {
+   "vista": "informes/contador",
+   "alto_px": 2403,
+   "pantallas": 2.85,
+   "palabras": 316
+  }
+ ],
+ "menu": {
+  "alto_px": 782,
+  "palabras": 86
+ },
+ "descarga_al_abrir_bytes": 70008,
+ "archivos_al_abrir": {
+  "data/historico.json": 31726,
+  "tools/cedear_ratios.json": 12843,
+  "data/resumen.json": 9636,
+  "data/cartera.enc.json": 6973,
+  "data/largo_plazo.json": 3606,
+  "data/market.json": 1702,
+  "data/supuestos.json": 957,
+  "data/agenda.json": 710,
+  "data/eventos.json": 460,
+  "data/semaforo.json": 393,
+  "data/feriados_eeuu.json": 345,
+  "data/ia_uso.json": 281,
+  "data/feriados_ar.json": 240,
+  "data/calendario.json": 124,
+  "data/insiders.json": 12
+ },
+ "descarga_visitando_todo_bytes": 82814,
+ "archivos_visitando_todo": {
+  "data/historico.json": 31726,
+  "tools/cedear_ratios.json": 12843,
+  "data/resumen.json": 9636,
+  "data/cartera.enc.json": 6973,
+  "data/clima.json": 4615,
+  "data/largo_plazo.json": 3606,
+  "data/directivos.json": 3404,
+  "data/noticias.json": 2898,
+  "data/argentina.json": 1889,
+  "data/market.json": 1702,
+  "data/supuestos.json": 957,
+  "data/agenda.json": 710,
+  "data/eventos.json": 460,
+  "data/semaforo.json": 393,
+  "data/feriados_eeuu.json": 345,
+  "data/ia_uso.json": 281,
+  "data/feriados_ar.json": 240,
+  "data/calendario.json": 124,
+  "data/insiders.json": 12
+ }
+}

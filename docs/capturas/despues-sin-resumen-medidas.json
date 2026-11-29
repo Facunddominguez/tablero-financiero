@@ -1,0 +1,60 @@
+{
+ "etiqueta": "despues-sin-resumen",
+ "viewport": "390x844",
+ "vistas": [
+  {
+   "vista": "hoy",
+   "alto_px": 1248,
+   "pantallas": 1.48,
+   "palabras": 154
+  },
+  {
+   "vista": "radar",
+   "alto_px": 1678,
+   "pantallas": 1.99,
+   "palabras": 248
+  }
+ ],
+ "menu": {
+  "alto_px": 782,
+  "palabras": 86
+ },
+ "descarga_al_abrir_bytes": 60372,
+ "archivos_al_abrir": {
+  "data/historico.json": 31726,
+  "tools/cedear_ratios.json": 12843,
+  "data/cartera.enc.json": 6973,
+  "data/largo_plazo.json": 3606,
+  "data/market.json": 1702,
+  "data/supuestos.json": 957,
+  "data/agenda.json": 710,
+  "data/eventos.json": 460,
+  "data/semaforo.json": 393,
+  "data/feriados_eeuu.json": 345,
+  "data/ia_uso.json": 281,
+  "data/feriados_ar.json": 240,
+  "data/calendario.json": 124,
+  "data/insiders.json": 12,
+  "data/resumen.json": 0
+ },
+ "descarga_visitando_todo_bytes": 66674,
+ "archivos_visitando_todo": {
+  "data/historico.json": 31726,
+  "tools/cedear_ratios.json": 12843,
+  "data/cartera.enc.json": 6973,
+  "data/largo_plazo.json": 3606,
+  "data/directivos.json": 3404,
+  "data/noticias.json": 2898,
+  "data/market.json": 1702,
+  "data/supuestos.json": 957,
+  "data/agenda.json": 710,
+  "data/eventos.json": 460,
+  "data/semaforo.json": 393,
+  "data/feriados_eeuu.json": 345,
+  "data/ia_uso.json": 281,
+  "data/feriados_ar.json": 240,
+  "data/calendario.json": 124,
+  "data/insiders.json": 12,
+  "data/resumen.json": 0
+ }
+}

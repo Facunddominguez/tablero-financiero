@@ -1,5 +1,64 @@
 # Plan de trabajo por etapas
 
+## Ronda 4 · Simplificar el uso diario y corregir el resumen (rama `ronda-4`, 29/11/2026)
+
+El uso diario se había cargado: con la cartera de ejemplo en un celular de 390 × 844, Hoy ocupaba 5 pantallas y Radar casi 5. Esta ronda **no cambia ningún cálculo, umbral ni regla**: cambia qué se muestra y dónde. Nada se borró de los datos; lo que salió de Hoy sigue en otra vista. Un commit por etapa, un solo PR.
+
+| Etapa | Estado | Qué hace |
+|---|---|---|
+| 1 · Resumen y noticias | Hecha | Señal explícita solo si la empresa seguida es la recomendada; el mismo hecho, una sola noticia con todas sus fuentes; menos noticias entrando; `ia_uso.json` anota cuántas entraron y cuántas se descartaron. |
+| 2 · Hoy en una pantalla y media | Hecha | Paso de compra en una línea con "Detalle"; "Para saber" en tres líneas; resumen del sábado en una línea; semáforo y clima solo cuando cambian; indicadores en una fila. |
+| 3 · Radar más corto | Hecha | Una fila por empresa en directivos; "Ver más señales"; noticias de a 2; watchlist, tesis y predicciones plegadas. |
+| 4 · Informes, menú y carga | Hecha | Informes en 5 pestañas; predicciones y fantasmas en Radar; menú en dos grupos; cuatro archivos grandes se piden al abrir la vista que los usa. |
+| 5 · Cierre | Hecha | Capturas antes y después en `docs/capturas/`, estas notas y el PR. |
+
+### Medidas (390 × 844, cartera de `js/ejemplo.js`, `tools/capturas.mjs`)
+
+Alto de cada vista en pantallas (844 px = 1). Hoy y Radar están medidos de tres maneras porque el resumen del sábado (que en el ejemplo no existe) y las noticias reales cambian el alto. Las capturas y el JSON de cada corrida están en `docs/capturas/`.
+
+| Vista | Antes | Después | Meta |
+|---|---|---|---|
+| Hoy · ejemplo, sin resumen (≈ la medida de partida: 5 pantallas, ~740 palabras) | 5,08 · 783 palabras | **1,48** · 154 palabras | ≤ 1,5 |
+| Hoy · con el resumen del sábado sin leer | 6,53 · 1.057 palabras | **1,43** · 142 palabras | ≤ 1,5 |
+| Radar · ejemplo, sin resumen | 3,40 | **1,99** | ≤ 2,5 |
+| Radar · con las noticias y los formularios 4 reales | 4,32 | **2,17** | ≤ 2,5 |
+| Radar · con el resumen abierto (`#radar/resumen`) | — | 3,20 | a pedido |
+| Menú ⋯ (alto del diálogo) | 809 px | 782 px, con los dos grupos entra entero | — |
+| Datos que baja la app al abrir, copia real | ≈ 873 KB | ≈ 265 KB (−608 KB: noticias 381, directivos 88, argentina 86, clima 68; 70% menos) | — |
+
+Informes (ejemplo): Mes (mensual + rendimiento) 6,44; Proyección 3,12; Trimestral 9,74 (igual que antes); Calendario 2,06; Contador 2,85. Cartera 2,43 y Aportar 2,11 no cambian.
+
+### Decisiones tomadas (para confirmar)
+
+- **Cuándo se muestran el semáforo y el clima**: el día que cambian de color y el siguiente (por si ese día no se abrió); si siguen en rojo (o "tenso" el clima), los lunes. Se lee de `data/semaforo.json`, el registro diario que ya escribe el Action: así Hoy no necesita `argentina.json` ni `clima.json`. Si el registro no existe, no se muestra nada.
+- **Hoy sin proyecciones**: los indicadores ya no dicen "llega al 70% en tal fecha" (eso exigía correr la simulación en cada apertura y bajar `argentina.json`); cada indicador lleva a Informes → Proyección, que tiene lo mismo.
+- **"Para saber" es una lista corta con desborde**: el orden es resumen, regla incumplida, avisos, semáforo, clima, aporte extra, calendario y aviso de la IA. Con más de tres, la tercera es "Y N cosas más" y abre `#hoy/saber`, donde está todo, los avisos como tarjetas con su "Visto" y las reglas que mandan hoy.
+- **Regla incumplida**: una línea con enlace a Informes → Trimestral (la tabla de todas las reglas ya estaba ahí).
+- **El resumen en Radar** está plegado y se abre solo si se llega desde la línea de Hoy; marcarlo leído lo saca de los dos lugares.
+- **Señales de directivos como carteras fantasma**: se anotan cuando se abre Radar (ahí se baja `directivos.json`), no al abrir la app. La fecha de la señal es la de ese día, así que si pasan varios días sin abrir Radar la medición empieza más tarde.
+- **Mes = mensual + rendimiento**: los dos informes, uno debajo del otro.
+- **Noticias**: se agrupan por empresa + día + parecido de titulares (mismo idioma) o nombres propios y cifras en común (español e inglés; con la línea de la IA, que siempre está en castellano, se exige más). Es una heurística: puede juntar dos hechos distintos del mismo día (se ven todos los enlaces) o dejar separados dos que eran uno.
+- **Tope por empresa y día de Google News**: 3. Las que las reglas o la IA ven relevantes (materialidad 2 o más) no cuentan para el tope.
+- **Tickers de 1 o 2 letras**: se busca por el nombre de la empresa y el titular tiene que nombrarla como palabra entera; sin nombre conocido (ni en la configuración ni en la SEC) no se busca. En castellano se agrega "acciones" a la búsqueda (para no traer "visa" de viaje).
+- **Cola sin clasificar**: con las noticias del 28/11 (175 sin clasificar de 522) el descarte previo la baja a 102; con tres corridas por día hábil de hasta 60 se vacía en un día. Falta verlo en vivo: depende de cuántas noticias lleguen por corrida.
+
+### Para probar con los datos reales (después de mergear)
+
+1. Abrir el tablero con permiso: debe mostrarse Hoy en una pantalla y media y, en la red, no pedirse `noticias.json`, `directivos.json`, `clima.json` ni `argentina.json` hasta abrir Radar, Cartera o Informes.
+2. Correr "Datos de mercado" a mano y mirar en `data/ia_uso.json` los campos nuevos (`entraron`, `descartadas`, `sin_clasificar`) y que `sin_clasificar` baje a cero en una o dos corridas de un día hábil.
+3. Revisar en `data/noticias.json` que las dos de JPM sobre Deere y Camden queden con `recomendacion: "ninguna"` y que no aparezcan en el resumen del sábado.
+4. Revisar a ojo 10 noticias juntas (`fuentes`) y ver que cuenten el mismo hecho.
+5. El lunes siguiente a un día en rojo, ver la línea del semáforo en Hoy.
+6. Que "Actualizar ahora" siga trayendo los precios y refresque lo ya abierto.
+7. `tests.html` con la clave (o `node tools/pruebas_node.mjs`): la batería completa no se pudo correr acá.
+
+### Pendiente
+
+- Que el Action marque en el resumen cuántas recomendaciones descartó por ser del emisor (hoy solo queda en `ia_uso.json` como `recomendaciones_del_emisor`).
+- Ajustar el agrupado de noticias si junta de más o de menos con datos reales.
+
+---
+
 ## Sin Allaria (rama `sin-allaria`, 27/11/2026)
 
 Pedido del dueño: sacar Allaria por completo. Se quitaron la cartera modelo de Radar, el informe de contraste, la carga e importación de rotaciones, la marca en las posiciones y el origen de carteras fantasma, con sus pruebas. Las secciones de abajo que la mencionan quedan como historia: nada de eso sigue en la app.

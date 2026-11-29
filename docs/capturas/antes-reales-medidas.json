@@ -1,0 +1,64 @@
+{
+ "etiqueta": "antes-reales",
+ "viewport": "390x844",
+ "vistas": [
+  {
+   "vista": "hoy",
+   "alto_px": 5515,
+   "pantallas": 6.53,
+   "palabras": 1057
+  },
+  {
+   "vista": "radar",
+   "alto_px": 3643,
+   "pantallas": 4.32,
+   "palabras": 747
+  }
+ ],
+ "menu": {
+  "alto_px": 809,
+  "palabras": 86
+ },
+ "descarga_al_abrir_bytes": 549272,
+ "archivos_al_abrir": {
+  "data/noticias.json": 381353,
+  "data/directivos.json": 88103,
+  "data/historico.json": 31726,
+  "tools/cedear_ratios.json": 12843,
+  "data/resumen.json": 9636,
+  "data/cartera.enc.json": 6973,
+  "data/clima.json": 4615,
+  "data/largo_plazo.json": 3606,
+  "data/agenda.json": 2395,
+  "data/ia_uso.json": 2293,
+  "data/argentina.json": 1889,
+  "data/market.json": 1702,
+  "data/supuestos.json": 957,
+  "data/eventos.json": 460,
+  "data/feriados_eeuu.json": 345,
+  "data/feriados_ar.json": 240,
+  "data/calendario.json": 124,
+  "data/insiders.json": 12
+ },
+ "descarga_visitando_todo_bytes": 549272,
+ "archivos_visitando_todo": {
+  "data/noticias.json": 381353,
+  "data/directivos.json": 88103,
+  "data/historico.json": 31726,
+  "tools/cedear_ratios.json": 12843,
+  "data/resumen.json": 9636,
+  "data/cartera.enc.json": 6973,
+  "data/clima.json": 4615,
+  "data/largo_plazo.json": 3606,
+  "data/agenda.json": 2395,
+  "data/ia_uso.json": 2293,
+  "data/argentina.json": 1889,
+  "data/market.json": 1702,
+  "data/supuestos.json": 957,
+  "data/eventos.json": 460,
+  "data/feriados_eeuu.json": 345,
+  "data/feriados_ar.json": 240,
+  "data/calendario.json": 124,
+  "data/insiders.json": 12
+ }
+}

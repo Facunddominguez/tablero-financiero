@@ -1,0 +1,60 @@
+// Abre la app en Chromium con la cartera INVENTADA de js/ejemplo.js cifrada con una clave de prueba: nada es privado.
+// Lo usan tools/capturas.mjs y tools/humo.mjs. Necesita `playwright` (no forma parte de las pruebas públicas).
+// Variables: REALES=1 (noticias, formularios 4, agenda y uso de la IA reales y públicos), SIN_RESUMEN=1 (sin resumen del sábado).
+import { createServer } from 'node:http';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, extname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import { ejemplo } from '../js/ejemplo.js';
+import { derivarClave, cifrar } from '../js/cripto.js';
+
+export const ANCHO = 390, ALTO = 844, HOY = '2026-11-30', CLAVE = 'clave-de-prueba-solo-para-capturas';
+const raiz = fileURLToPath(new URL('..', import.meta.url));
+const ARCHIVOS = { mercado: 'market', calendario: 'calendario', insiders: 'insiders', historico: 'historico', feriados: 'feriados_eeuu', feriadosAr: 'feriados_ar', argentina: 'argentina', clima: 'clima', largoPlazo: 'largo_plazo', supuestos: 'supuestos', agenda: 'agenda', eventosFijos: 'eventos', noticias: 'noticias', iaUso: 'ia_uso', directivos: 'directivos' };
+const TIPOS = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
+
+export async function abrirApp() {
+  const sitio = mkdtempSync(join(tmpdir(), 'tablero-sitio-'));
+  for (const f of ['index.html', 'styles.css', 'js']) cpSync(join(raiz, f), join(sitio, f), { recursive: true });
+  mkdirSync(join(sitio, 'data')); mkdirSync(join(sitio, 'tools'));
+  cpSync(join(raiz, 'tools/cedear_ratios.json'), join(sitio, 'tools/cedear_ratios.json'));
+  const { datos, ext } = ejemplo({ hoy: HOY });
+  for (const [k, n] of Object.entries(ARCHIVOS)) if (ext[k]) writeFileSync(join(sitio, 'data', n + '.json'), JSON.stringify(ext[k]));
+  const publico = n => join(raiz, 'data', n);
+  if (process.env.REALES) for (const n of ['noticias.json', 'directivos.json', 'ia_uso.json', 'agenda.json']) if (existsSync(publico(n))) cpSync(publico(n), join(sitio, 'data', n));
+  // el resumen del sábado y el registro del semáforo reales son públicos y no llevan montos; ejemplo.js no los trae
+  if (!process.env.SIN_RESUMEN && existsSync(publico('resumen.json'))) cpSync(publico('resumen.json'), join(sitio, 'data/resumen.json'));
+  if (existsSync(publico('semaforo.json'))) cpSync(publico('semaforo.json'), join(sitio, 'data/semaforo.json'));
+  const salt = btoa(String.fromCharCode(...new Uint8Array(16).fill(7)));
+  const clave = await derivarClave(CLAVE, salt);
+  writeFileSync(join(sitio, 'data/cartera.enc.json'), JSON.stringify({ v: 1, kdf: 'PBKDF2-SHA256', iter: 600000, salt, ...(await cifrar(datos, clave, salt)) }));
+
+  const servidor = createServer((req, res) => {
+    const ruta = join(sitio, decodeURIComponent(req.url.split('?')[0]).replace(/^\/$/, '/index.html'));
+    if (!ruta.startsWith(sitio) || !existsSync(ruta)) { res.writeHead(404); res.end(); return; }
+    res.writeHead(200, { 'Content-Type': TIPOS[extname(ruta)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+    res.end(readFileSync(ruta));
+  });
+  await new Promise(ok => servidor.listen(0, '127.0.0.1', ok));
+  const base = `http://127.0.0.1:${servidor.address().port}/`;
+
+  const { chromium } = createRequire(import.meta.url)('playwright'); // CJS: respeta NODE_PATH
+  const navegador = await chromium.launch();
+  const contexto = await navegador.newContext({ viewport: { width: ANCHO, height: ALTO }, deviceScaleFactor: 1, locale: 'es-AR', timezoneId: 'America/Argentina/Buenos_Aires' });
+  const pagina = await contexto.newPage();
+  await pagina.clock.setFixedTime(new Date(`${HOY}T15:00:00-03:00`));
+  const bytes = { total: 0, archivos: {} }, errores = [];
+  pagina.on('response', async r => { try { const n = new URL(r.url()).pathname.replace(/^\//, ''); if (/^(data|tools)\//.test(n)) { const t = (await r.body()).length; bytes.total += t; bytes.archivos[n] = (bytes.archivos[n] || 0) + t; } } catch { /* sin cuerpo */ } });
+  pagina.on('pageerror', e => { errores.push(e.message); console.log('error de página:', e.message); });
+  pagina.on('console', m => { if (m.type() === 'error' && !/ERR_TUNNEL|ERR_NAME_NOT_RESOLVED|ERR_INTERNET/.test(m.text())) { errores.push(m.text()); console.log('consola:', m.text()); } });
+  await pagina.goto(base);
+  await pagina.fill('input[type=password]', CLAVE);
+  await pagina.click('button[type=submit]');
+  await pagina.waitForSelector('#app > :last-child .vista', { timeout: 30000, state: 'attached' });
+  await pagina.waitForTimeout(1500);
+  // lo que bajó la app hasta mostrar Hoy (la apertura), antes de visitar otras vistas
+  const alAbrir = { total: bytes.total, archivos: { ...bytes.archivos } };
+  return { pagina, bytes, alAbrir, errores, cerrar: async () => { await navegador.close(); servidor.close(); } };
+}

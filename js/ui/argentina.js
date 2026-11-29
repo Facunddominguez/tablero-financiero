@@ -1,4 +1,4 @@
-// Argentina en pantalla: la línea del semáforo en Hoy y, en el Trimestral, semáforo, reserva en pesos y elecciones.
+// Argentina en pantalla, en el Trimestral: semáforo, reserva en pesos y elecciones.
 import { h, fmt } from '../util.js';
 import { semaforoArgentina, textoSemaforo, eleccion, reservaEnPesos } from '../argentina.js';
 import { tabla, chip, aviso } from './comun.js';
@@ -6,19 +6,6 @@ import { tabla, chip, aviso } from './comun.js';
 export const CHIP_COLOR = { verde: 'ok', amarillo: 'alerta', rojo: 'mal' };
 const nombreColor = c => c ? c[0].toUpperCase() + c.slice(1) : 'Sin dato';
 const sec = (titulo, ...c) => h('section', h('h2', titulo), c);
-
-// Una línea de "Para saber": un punto de color (siempre con su nombre), el texto y a dónde ir.
-export function linea({ color, texto, destino, extra }) {
-  return h('li.linea-contexto',
-    h('span.punto.' + (color ? CHIP_COLOR[color] || color : 'neutro'), { 'aria-hidden': 'true' }),
-    h('div', h('p', texto, destino ? [' ', h('a', { href: destino }, 'Ver →')] : null), extra ? h('p.nota', extra) : null));
-}
-
-export function lineaSemaforo(e) {
-  if (!e.argentina && !e.mercado) return null;
-  const s = semaforoArgentina(e);
-  return s.color ? linea({ color: s.color, texto: textoSemaforo(s), destino: '#informes/trimestral', extra: s.sugerencia }) : null;
-}
 
 function seccionSemaforo(e) {
   const s = semaforoArgentina(e);

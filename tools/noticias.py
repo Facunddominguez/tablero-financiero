@@ -24,6 +24,8 @@ DIAS = 30
 MAXIMO_POR_TICKER = 40
 MAXIMO_TOTAL = 900
 MAXIMO_POR_BUSQUEDA = 8     # noticias nuevas por empresa e idioma en cada corrida
+MAXIMO_POR_TICKER_DIA = 3   # de Google News: lo que no es relevante por reglas se corta acá, antes de mandarlo a la IA
+PARECIDO_TITULOS = 0.6      # parte de las palabras que comparten dos titulares del mismo idioma para ser el mismo hecho
 EXTRACTOS_POR_CORRIDA = 10  # documentos de 6-K que se abren para tener de qué tratan
 PRESUPUESTO_SEGUNDOS = 180
 PAUSA_GOOGLE = 0.4
@@ -167,9 +169,142 @@ def huella_titulo(x):
     return x["t"], " ".join(re.findall(r"[a-z0-9]+", t))
 
 
-def fusionar(previas, nuevas, hoy):
-    """Une lo anterior con lo nuevo: sin duplicados, 30 días y con tope por empresa. Lo ya clasificado se conserva."""
+# ---------- el mismo hecho, una sola noticia ----------
+PALABRAS_VACIAS = frozenset(
+    "a al algo con como cómo cual cuando de del desde donde e el ella ella en entre es esta este esto ha han hay la las le les lo los me mi "
+    "mas más muy no o para pero por que qué se si sin sobre su sus tu un una uno unos unas y ya "
+    "a an and are as at be been by for from has have how in is it its of on or that the their this to was were what when why will with "
+    "stock stocks shares share acciones accion acción news noticias ceo cfo eeuu usa us black friday cyber monday wall street".split())
+MAYUSCULAS_COMUNES = frozenset("The El La Los Las Un Una Is Are Why How What When Will Should Can Does Do Que Qué Por Para Como Cómo Cuando".split())
+
+
+def _palabras(texto):
+    t = unicodedata.normalize("NFKD", (texto or "").lower()).encode("ascii", "ignore").decode()
+    return {w for w in re.findall(r"[a-z0-9]+", t) if w not in PALABRAS_VACIAS and (len(w) > 1 or w.isdigit())}
+
+
+def _claves(texto, propias):
+    """Nombres propios y cifras de un titular, sin lo que ya sabemos que comparten todas las noticias de la empresa."""
+    out = set()
+    for w in re.findall(r"[A-ZÁÉÍÓÚÑ][\w&.'-]+|\d[\d.,%]*", texto or ""):
+        if w in MAYUSCULAS_COMUNES:
+            continue
+        for p in _palabras(w):
+            if p not in propias:
+                out.add(p)
+    return out
+
+
+def _texto_de(x):
+    """Qué se compara: la línea que escribió la IA (siempre en castellano) o, sin ella, el titular."""
+    ia = (x.get("por") or {}).get("proveedor") not in (None, "reglas")
+    return (x.get("linea") if ia and x.get("linea") else x.get("titulo")) or "", ia
+
+
+def mismo_hecho(a, b, propias=frozenset()):
+    """¿Dos noticias de la misma empresa y el mismo día cuentan el mismo hecho? Mismo idioma: casi las mismas palabras.
+    Distinto idioma (o línea de la IA contra titular): los mismos nombres propios y cifras."""
+    ta, ia = _texto_de(a)
+    tb, ib = _texto_de(b)
+    pa, pb = _palabras(ta) - propias, _palabras(tb) - propias
+    if not pa or not pb:
+        return False
+    if (a.get("idioma") == b.get("idioma") or (ia and ib)) and len(pa & pb) / len(pa | pb) >= PARECIDO_TITULOS:
+        return True
+    if a.get("idioma") == b.get("idioma") and not ia and not ib:
+        return False  # dos titulares en el mismo idioma que no se parecen son hechos distintos aunque nombren a las mismas personas
+    if ia and ib and a.get("categoria") != b.get("categoria"):
+        return False
+    ka, kb = _claves(ta, propias), _claves(tb, propias)
+    comunes = ka & kb
+    if not comunes:
+        return False
+    parte = len(comunes) / min(len(ka), len(kb))
+    # entre dos titulares bastan dos nombres propios en común; con la línea de la IA de por medio, que casi se parezcan los tres
+    minimo = 3 if (ia or ib) else 2
+    return len(comunes) >= minimo and parte >= 0.6 or len(comunes) == 2 and parte >= 0.99
+
+
+def _propias(x, nombres):
+    """Palabras que comparten todas las noticias de una empresa: su ticker y su nombre."""
+    return frozenset(_palabras(f"{x['t']} {(nombres or {}).get(x['t'], '')}"))
+
+
+def agrupar(items, nombres=None, cuenta=None):
+    """Junta en una sola las noticias de Google News de la misma empresa, el mismo día y el mismo hecho (en el mismo idioma
+    o en español e inglés). La que queda lleva todas las fuentes (`fuentes`) y los identificadores de las que absorbió (`ids`),
+    así una noticia absorbida no vuelve a entrar en la próxima corrida. Las de la SEC no se juntan."""
+    grupos, resto = {}, []
+    for x in items:
+        (resto if x.get("fuente") == "SEC" else grupos.setdefault((x["t"], x["fecha"][:10]), [])).append(x)
+    salida = list(resto)
+    for (_, _), lista in sorted(grupos.items()):
+        lista.sort(key=lambda x: x["fecha"], reverse=True)
+        padre = list(range(len(lista)))
+
+        def raiz(i):
+            while padre[i] != i:
+                padre[i] = padre[padre[i]]
+                i = padre[i]
+            return i
+        propias = _propias(lista[0], nombres)
+        for i in range(len(lista)):
+            for j in range(i):
+                if raiz(i) != raiz(j) and mismo_hecho(lista[i], lista[j], propias):
+                    padre[raiz(i)] = raiz(j)
+        por_raiz = {}
+        for i, x in enumerate(lista):
+            por_raiz.setdefault(raiz(i), []).append(x)
+        for miembros in por_raiz.values():
+            if len(miembros) == 1:
+                salida.append(miembros[0])
+                continue
+            # queda la que ya clasificó un modelo (la más importante) y, si no, la que está en castellano
+            def preferencia(x):
+                ia = (x.get("por") or {}).get("proveedor") not in (None, "reglas")
+                return (not ia, -x.get("materialidad", 0) if ia else 0, x.get("idioma") != "es", x["fecha"])
+            miembros.sort(key=preferencia)
+            cabeza = dict(miembros[0])
+            fuentes, ids = {}, set(cabeza.get("ids") or [])
+            for x in miembros:
+                for f in x.get("fuentes") or [{"medio": x.get("medio"), "url": x["url"], "idioma": x.get("idioma")}]:
+                    fuentes.setdefault(f["url"], f)
+                if x is not miembros[0]:
+                    ids.add(x["id"])
+                    ids.update(x.get("ids") or [])
+            cabeza["fuentes"] = sorted(fuentes.values(), key=lambda f: (f.get("idioma") != "es", f.get("medio") or ""))
+            cabeza["ids"] = sorted(ids)
+            salida.append(cabeza)
+            if cuenta is not None:
+                cuenta["agrupadas"] = cuenta.get("agrupadas", 0) + len(miembros) - 1
+    return salida
+
+
+def tope_por_dia(items, cuenta=None, maximo=MAXIMO_POR_TICKER_DIA):
+    """De Google News, como mucho `maximo` por empresa y día: se conservan siempre las que las reglas o la IA ven relevantes
+    (materialidad 2 o más) y el resto, las más nuevas, hasta completar. Las de la SEC no tienen tope."""
+    por_dia, salida = {}, []
+    for x in items:
+        if x.get("fuente") == "SEC":
+            salida.append(x)
+        else:
+            por_dia.setdefault((x["t"], x["fecha"][:10]), []).append(x)
+    for lista in por_dia.values():
+        relevantes = [x for x in lista if x.get("materialidad", 0) >= 2]
+        otras = sorted((x for x in lista if x.get("materialidad", 0) < 2), key=lambda x: (x.get("materialidad", 0), x["fecha"]), reverse=True)
+        quedan = otras[:max(0, maximo - len(relevantes))]
+        salida += relevantes + quedan
+        if cuenta is not None:
+            cuenta["tope_por_dia"] = cuenta.get("tope_por_dia", 0) + len(otras) - len(quedan)
+    return salida
+
+
+def fusionar(previas, nuevas, hoy, cuenta=None, nombres=None):
+    """Une lo anterior con lo nuevo: sin duplicados, 30 días, el mismo hecho en una sola noticia, con tope por día y por
+    empresa. Lo ya clasificado se conserva. `cuenta` (opcional) recibe cuántas se descartaron y por qué."""
+    cuenta = {} if cuenta is None else cuenta
     desde = (dt.date.fromisoformat(hoy) - dt.timedelta(days=DIAS)).isoformat()
+    absorbidas = {i for x in previas for i in x.get("ids") or []}
     por_id, titulos = {}, {}
     for x in list(previas) + list(nuevas):
         previo = por_id.get(x["id"])
@@ -179,20 +314,28 @@ def fusionar(previas, nuevas, hoy):
             if x.get("extracto") and not previo.get("extracto"):
                 previo["extracto"] = x["extracto"]
             continue
+        if x["id"] in absorbidas:  # ya está dentro de otra noticia, con su fuente
+            cuenta["repetidas"] = cuenta.get("repetidas", 0) + 1
+            continue
         if x["fecha"][:10] < desde:
+            cuenta["vencidas"] = cuenta.get("vencidas", 0) + 1
             continue
         if x["fuente"] != "SEC":
             h = huella_titulo(x)
             if h in titulos:
+                cuenta["repetidas"] = cuenta.get("repetidas", 0) + 1
                 continue
             titulos[h] = x["id"]
         por_id[x["id"]] = dict(x)
-    orden = sorted(por_id.values(), key=lambda x: (x.get("materialidad", 1), x["fecha"]), reverse=True)
-    cuenta, elegidas = {}, []
+    items = tope_por_dia(agrupar(list(por_id.values()), nombres, cuenta), cuenta)
+    orden = sorted(items, key=lambda x: (x.get("materialidad", 1), x["fecha"]), reverse=True)
+    cuenta_t, elegidas = {}, []
     for x in orden:  # con el tope se quedan primero las más importantes y más nuevas
-        cuenta[x["t"]] = cuenta.get(x["t"], 0) + 1
-        if cuenta[x["t"]] <= MAXIMO_POR_TICKER:
+        cuenta_t[x["t"]] = cuenta_t.get(x["t"], 0) + 1
+        if cuenta_t[x["t"]] <= MAXIMO_POR_TICKER:
             elegidas.append(x)
+        else:
+            cuenta["tope_por_empresa"] = cuenta.get("tope_por_empresa", 0) + 1
     return sorted(elegidas[:MAXIMO_TOTAL], key=lambda x: (x["fecha"], x["id"]), reverse=True)
 
 
@@ -241,20 +384,46 @@ def buscar_sec(m, tickers, cik, desde, previas, limite):
     return nuevas, pedidos, fallas
 
 
-def buscar_google(m, tickers, cfg, cik, desde, limite):
+def _sin_acentos(t):
+    return " ".join(re.findall(r"[a-z0-9]+", unicodedata.normalize("NFKD", (t or "").lower()).encode("ascii", "ignore").decode()))
+
+
+def _nombra(titular, nombre):
+    """¿El titular nombra la empresa, como palabra entera? ("visa" está en "Visa Inc." pero no en "visado")."""
+    claro = _sin_acentos(nombre)
+    return bool(claro) and f" {claro} " in f" {_sin_acentos(titular)} "
+
+
+def buscar_google(m, tickers, cfg, cik, desde, limite, cuenta=None):
+    """Google News por empresa. Con un ticker de una o dos letras (V, C, T…) se busca por el nombre de la empresa y solo
+    valen los titulares que lo nombran; si no se sabe el nombre, no se busca (la letra sola trae cualquier cosa)."""
     nuevas, pedidos, fallas = [], 0, 0
     sin = set(cfg.get("sin_google") or [])
+    cuenta = {} if cuenta is None else cuenta
     for t in tickers:
         if t in sin:
+            continue
+        nombre = nombre_de(t, cfg, cik)
+        corto = len(t) <= 2
+        if corto and nombre.upper() == t.upper():
+            cuenta["sin_nombre"] = cuenta.get("sin_nombre", 0) + 1
+            print(f"noticias: {t} tiene un ticker de {len(t)} letras y no se sabe su nombre: no se busca en Google")
             continue
         for idioma, (region, consulta) in GOOGLE.items():
             if _reloj() > limite:
                 return nuevas, pedidos, fallas
-            q = urllib.parse.quote(consulta.format(nombre=nombre_de(t, cfg, cik)))
+            if corto and idioma == "es":
+                consulta = '"{nombre}" acciones when:7d'
+            q = urllib.parse.quote(consulta.format(nombre=nombre))
             pedidos += 1
             try:
                 texto = m.bajar(f"https://news.google.com/rss/search?q={q}&{region}", intentos=1, timeout=15)
-                nuevas += desde_rss(texto, t, idioma, desde)
+                hallazgos = desde_rss(texto, t, idioma, desde)
+                if corto:  # el nombre tiene que estar en el titular
+                    utiles = [x for x in hallazgos if _nombra(x["titulo"], nombre)]
+                    cuenta["sin_la_empresa"] = cuenta.get("sin_la_empresa", 0) + len(hallazgos) - len(utiles)
+                    hallazgos = utiles
+                nuevas += hallazgos
             except Exception as e:  # noqa: BLE001
                 fallas += 1
                 print(f"FALLA noticias {t} {idioma}: {type(e).__name__}")
@@ -286,14 +455,20 @@ def correr(m, tickers):
         n, p, f = buscar_sec(m, tickers, cik, desde, previas, inicio + PRESUPUESTO_SEGUNDOS / 2)
         nuevas += n
         fuentes["sec"] = _estado(fuentes.get("sec"), m, f, p)
-    n, p, f = buscar_google(m, tickers, cfg, cik, desde, inicio + PRESUPUESTO_SEGUNDOS)
+    descartadas = {}
+    n, p, f = buscar_google(m, tickers, cfg, cik, desde, inicio + PRESUPUESTO_SEGUNDOS, descartadas)
     nuevas += n
     fuentes["google"] = _estado(fuentes.get("google"), m, f, p)
     fuentes["byma"] = {"disponible": False, "nota": NOTA_BYMA}
     seguidos = set(tickers)
-    items = fusionar([x for x in previas if x.get("t") in seguidos], nuevas, hoy)
-    salida = {"generado": m.ahora(), "fuentes": fuentes, "items": items}
+    nombres = {t: nombre_de(t, cfg, cik) for t in seguidos}
+    antes = {x["id"] for x in previas}
+    items = fusionar([x for x in previas if x.get("t") in seguidos], nuevas, hoy, descartadas, nombres)
+    # cuántas entraron de las fuentes y cuántas se descartaron antes de mandarlas a la IA (lo anota clasificar.py en ia_uso.json)
+    corrida = {"entraron": len(nuevas), "nuevas_guardadas": len([x for x in items if x["id"] not in antes]),
+               "descartadas": dict(sorted(descartadas.items())), "guardadas": len(items)}
+    salida = {"generado": m.ahora(), "fuentes": fuentes, "corrida": corrida, "items": items}
     m.escribir("noticias.json", salida)
-    print(f"ok   noticias: {len(items)} guardadas (SEC {fuentes['sec']['fallas']}/{fuentes['sec']['pedidos']} fallas, "
-          f"Google {f}/{p} fallas)")
+    print(f"ok   noticias: {len(items)} guardadas, entraron {corrida['entraron']} y se descartaron {sum(descartadas.values())} {corrida['descartadas']} "
+          f"(SEC {fuentes['sec']['fallas']}/{fuentes['sec']['pedidos']} fallas, Google {f}/{p} fallas)")
     return salida

@@ -1,6 +1,6 @@
 // Radar de directivos: compras con puntaje (calculado por el Action), cuáles son accionables para vos y cuáles
 // pasan a ser carteras fantasma. Puro e informativo: nunca genera órdenes ni tareas.
-import { fechas } from './util.js';
+import { fechas, fmt } from './util.js';
 import { tickersPropios } from './estado.js';
 import { supuestos } from './supuestos.js';
 import { DIAS_ENTRE_SENALES } from './diario.js';
@@ -40,3 +40,19 @@ export function eventosSenales(e, hoy = e.hoy) {
   return senalesRadar(e, hoy).filter(x => !vistas[x.t] || Math.abs(fechas.dias(vistas[x.t], hoy)) >= DIAS_ENTRE_SENALES)
     .map(x => ({ tipo: 'fantasma', origen: 'radar', ticker: x.t, fecha: hoy, senal: x.id, puntaje: x.puntaje }));
 }
+
+// Una fila por empresa: cuántos directivos compraron, cuánto en total y el mejor puntaje; al tocarla, cada compra.
+export function porEmpresa(compras, umbral) {
+  const grupos = new Map();
+  for (const x of compras) {
+    if (!grupos.has(x.t)) grupos.set(x.t, { t: x.t, empresa: x.empresa, propio: x.propio, cedear: x.cedear, accionable: x.accionable, compras: [] });
+    grupos.get(x.t).compras.push(x);
+  }
+  return [...grupos.values()].map(g => ({
+    ...g, directivos: new Set(g.compras.map(x => x.dueno || x.id)).size,
+    monto: g.compras.reduce((a, x) => a + (x.monto || 0), 0), sinMonto: g.compras.some(x => x.monto == null),
+    mejor: Math.max(...g.compras.map(x => x.puntaje)), senal: g.accionable && g.compras.some(x => x.puntaje >= umbral),
+  })).sort((a, b) => b.mejor - a.mejor || a.t.localeCompare(b.t));
+}
+
+export const usdCorto = n => n >= 1e6 ? `USD ${fmt.num(n / 1e6, 1)} M` : n >= 1e3 ? `USD ${fmt.num(n / 1e3, 0)} mil` : fmt.usd(n);

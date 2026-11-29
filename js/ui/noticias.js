@@ -1,12 +1,14 @@
-// Noticias en pantalla: las materiales por empresa (Radar) y el aviso de la clasificación (Para saber).
+// Noticias en pantalla: las materiales por empresa (Radar).
 import { h, fmt } from '../util.js';
 import { chip } from './comun.js';
-import { noticiasMateriales, avisoIA, usoIA, porReglas, NOMBRE_MATERIALIDAD } from '../noticias.js';
+import { noticiasMateriales, usoIA, porReglas, fuentesDe, NOMBRE_MATERIALIDAD } from '../noticias.js';
 
-const A_LA_VISTA = 3;
+const A_LA_VISTA = 2;
 
+// Un enlace por fuente: una noticia que juntó el mismo hecho en español y en inglés lleva todas.
 export function enlaceFuente(x) {
-  return h('a', { href: x.url, target: '_blank', rel: 'noopener noreferrer', title: x.titulo }, `${x.medio || x.fuente} ↗`);
+  const fuentes = fuentesDe(x);
+  return fuentes.map((f, i) => [i ? ', ' : null, h('a', { href: f.url, target: '_blank', rel: 'noopener noreferrer', title: x.titulo }, `${f.medio || x.fuente} ↗`)]);
 }
 
 function noticia(x) {
@@ -27,11 +29,5 @@ export function seccionNoticias(e) {
         h('ul', g.items.slice(0, A_LA_VISTA).map(noticia)),
         g.items.length > A_LA_VISTA ? h('details.otra-forma', h('summary', `Ver ${g.items.length - A_LA_VISTA} más`), h('ul', g.items.slice(A_LA_VISTA).map(noticia))) : null))
         : h('p.nota', 'No hay noticias relevantes de lo que seguís.'),
-    e.noticias ? h('p.nota', `Solo las de materialidad 2 o más, de ${fmt.num(total)} guardadas. Fuentes: SEC EDGAR y Google News.${reglas ? ' «Por reglas» quiere decir que no las leyó una IA.' : ''}${uso.costo_usd > 0 ? ` Costo de la IA en 30 días: USD ${fmt.num(uso.costo_usd, 3)}.` : ''}`) : null);
-}
-
-// Una línea en "Para saber" si la última corrida terminó sin ningún modelo de IA.
-export function lineaIA(e) {
-  const a = avisoIA(e);
-  return a ? h('li.linea-contexto', h('span.punto.alerta', { 'aria-hidden': 'true' }), h('span', a.texto)) : null;
+    e.noticias ? h('p.nota', `Solo materialidad 2 o más, de ${fmt.num(total)} guardadas (SEC EDGAR y Google News).${reglas ? ' «Por reglas»: no la leyó una IA.' : ''}${uso.costo_usd > 0 ? ` IA en 30 días: USD ${fmt.num(uso.costo_usd, 3)}.` : ''}`) : null);
 }

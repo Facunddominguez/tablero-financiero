@@ -14,6 +14,7 @@ import { proximosFlujos } from './motor.js';
 import { derivarClave, cifrar, descifrar, esSobreCifrado } from './cripto.js';
 import { pruebasRonda2 } from './pruebas_ronda2.js';
 import { pruebasRonda3 } from './pruebas_ronda3.js';
+import { pruebasRonda4 } from './pruebas_ronda4.js';
 
 const cerca = (a, b, tol, que) => { if (!(Math.abs(a - b) <= tol)) throw new Error(`${que}: dio ${a}, esperado ≈ ${b}`); };
 
@@ -651,5 +652,6 @@ export function pruebasPublicas() {
     }],
     ...pruebasRonda2(),
     ...pruebasRonda3(),
+    ...pruebasRonda4(),
   ];
 }

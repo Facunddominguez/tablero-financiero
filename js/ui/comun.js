@@ -1,5 +1,5 @@
 // Piezas de interfaz compartidas: diálogos, campos, medidores y el registro de compras.
-import { h, fmt, fechas, aNumero, suma } from '../util.js';
+import { h, fmt, fechas, aNumero, suma, poner } from '../util.js';
 import { frescuraPrecios, avisoPrecioJusto } from '../precios.js';
 
 export function dialogo(titulo, cuerpo, { ancho } = {}) {
@@ -28,6 +28,23 @@ export function medidor({ valor, objetivo, rango, max, estado }) {
     rango ? h('span.medidor-rango', { style: `left:${pc(rango[0])};width:calc(${pc(rango[1])} - ${pc(rango[0])})` }) : null,
     h('span.medidor-valor.' + (estado || 'ok'), { style: `width:${pc(valor)}` }),
     h('span.medidor-obj', { style: `left:${pc(objetivo)}` }));
+}
+
+// Una sección plegada que arma su contenido recién cuando se abre (así no se calcula ni se dibuja lo que nadie mira).
+// `construir` puede devolver una promesa (por ejemplo, si antes hay que bajar un archivo). `abierto`: arranca abierta.
+export function plegable(titulo, construir, { clase = 'otra-forma', abierto = false } = {}) {
+  const cuerpo = h('div.plegable-cuerpo');
+  const d = h('details.' + clase, h('summary', titulo), cuerpo);
+  let armado = false;
+  const armar = () => {
+    if (!d.open || armado) return;
+    armado = true;
+    poner(cuerpo, h('p.cargando', 'Cargando…'));
+    Promise.resolve().then(construir).then(x => poner(cuerpo, x), () => poner(cuerpo, h('p.error', 'No se pudo armar esta sección. Probá de nuevo.'))).catch(() => {});
+  };
+  d.addEventListener('toggle', armar);
+  if (abierto) { d.open = true; armar(); }
+  return d;
 }
 
 export function tabla(columnas, filas, { clase = '', pie } = {}) {

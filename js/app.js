@@ -3,7 +3,7 @@ import { h, poner, fechas, fmt, uid, clon } from './util.js';
 import { db } from './db.js';
 import { derivarClave, descifrar, cifrar } from './cripto.js';
 import { guardarCifrado, leerCifrado, bloqueo } from './seguridad.js';
-import { sincronizar, leerRemoto, repoDeUbicacion, actualizarMercado, leerArchivosMercado, probarActions, publicarSeguimiento } from './sync.js';
+import { sincronizar, leerRemoto, repoDeUbicacion, actualizarMercado, leerArchivosMercado, probarActions, publicarSeguimiento, DIFERIDOS } from './sync.js';
 import { seguimiento } from './seguimiento.js';
 import { eventosSenales } from './directivos.js';
 import { aplicarEventos, valuar, snapshotDe, sinRetirados, eventoRetirado } from './estado.js';
@@ -14,6 +14,7 @@ import { vistaAportar } from './ui/aportar.js';
 import { vistaInformes } from './ui/informes.js';
 import { vistaRadar } from './ui/radar.js';
 import { abrirMenu } from './ui/menu.js';
+import { necesidades, ALIAS } from './rutas.js';
 
 const VISTAS = [
   { id: 'hoy', nombre: 'Hoy', vista: vistaHoy },
@@ -31,6 +32,7 @@ const S = {
   sync: { fecha: null, ids: new Set(), error: null, enCurso: false },
   precios: { enCurso: null, etapa: null, error: null }, // pedido de precios nuevos a GitHub
   seguimiento: { error: null }, // lista pública de tickers a seguir
+  cargados: new Set(), pidiendo: {}, // archivos grandes que se piden al abrir la vista que los usa (DIFERIDOS)
   aviso: null,
 };
 const raiz = document.getElementById('app');
@@ -110,10 +112,21 @@ async function publicarLista() {
   catch (err) { S.seguimiento = { error: err.message }; }
 }
 
+// Baja un archivo diferido. Con permiso se lee directo de GitHub (siempre al día); si no, de la página publicada.
+async function bajarDiferido(k) {
+  let valor = null;
+  if (S.gh) valor = (await leerArchivosMercado(S.gh, fetch, { extra: [k], soloExtra: true }).catch(() => ({})))[k] || null;
+  if (!valor) valor = await json(DIFERIDOS[k]);
+  S.ext = { ...S.ext, [k]: valor };
+  S.cargados.add(k);
+  delete S.pidiendo[k];
+  return valor;
+}
+
 // Con permiso, los precios se leen directo de GitHub: la página publicada tarda unos minutos en reflejar cada actualización.
 async function refrescarMercado() {
   if (!S.gh) return;
-  await usarMercado(await leerArchivosMercado(S.gh).catch(() => null));
+  await usarMercado(await leerArchivosMercado(S.gh, fetch, { extra: [...S.cargados] }).catch(() => null));
 }
 
 // Trae la copia más nueva directo de GitHub: la página publicada puede tardar varios minutos en actualizarse.
@@ -160,7 +173,7 @@ const ctx = {
     if (S.precios.enCurso) return S.precios.enCurso;
     const gh = S.gh;
     S.precios = { enCurso: null, etapa: 'pedido', error: null };
-    S.precios.enCurso = actualizarMercado(gh, { alAvanzar: etapa => { S.precios.etapa = etapa; pintarPrecios(); } })
+    S.precios.enCurso = actualizarMercado(gh, { alAvanzar: etapa => { S.precios.etapa = etapa; pintarPrecios(); }, extra: [...S.cargados] })
       .then(async nuevos => {
         if (!nuevos.mercado) throw new Error('GitHub terminó pero no pude leer los precios nuevos. Recargá la página en un rato.');
         S.precios = { enCurso: null, etapa: null, error: null };
@@ -182,6 +195,17 @@ const ctx = {
     await guardarCifrado('eventos', S.eventos, S.clave, S.sobre.salt);
     recalcular(); await guardarSnapshot(); pintar();
     programarSync();
+  },
+  // Archivos grandes (DIFERIDOS): se bajan la primera vez que una vista los necesita, no al abrir. Devuelve true si bajó algo nuevo.
+  // Quien llama vuelve a dibujar; acá solo se recalcula con lo nuevo. Si no se puede bajar, queda en null y la vista dice que no hay datos.
+  faltan: claves => [].concat(claves).filter(k => DIFERIDOS[k] && !S.cargados.has(k)),
+  async cargar(claves) {
+    const faltan = ctx.faltan(claves);
+    if (!faltan.length) return false;
+    await Promise.all(faltan.map(k => S.pidiendo[k] || (S.pidiendo[k] = bajarDiferido(k))));
+    recalcular();
+    if (faltan.includes('directivos')) registrarSenales().catch(() => {});
+    return true;
   },
   menu: (seccion, arg) => abrirMenu(ctx, seccion, arg),
   ir: destino => { location.hash = destino; },
@@ -333,7 +357,7 @@ async function leerLocal(k, frase) {
 
 let vigilando = false;
 async function cargarTodo(frase) {
-  const publicos = { mercado: 'data/market.json', calendario: 'data/calendario.json', insiders: 'data/insiders.json', historico: 'data/historico.json', ratios: 'tools/cedear_ratios.json', feriados: 'data/feriados_eeuu.json', feriadosAr: 'data/feriados_ar.json', argentina: 'data/argentina.json', clima: 'data/clima.json', largoPlazo: 'data/largo_plazo.json', supuestos: 'data/supuestos.json', agenda: 'data/agenda.json', eventosFijos: 'data/eventos.json', noticias: 'data/noticias.json', iaUso: 'data/ia_uso.json', directivos: 'data/directivos.json', resumen: 'data/resumen.json' };
+  const publicos = { mercado: 'data/market.json', calendario: 'data/calendario.json', insiders: 'data/insiders.json', historico: 'data/historico.json', ratios: 'tools/cedear_ratios.json', feriados: 'data/feriados_eeuu.json', feriadosAr: 'data/feriados_ar.json', largoPlazo: 'data/largo_plazo.json', supuestos: 'data/supuestos.json', agenda: 'data/agenda.json', eventosFijos: 'data/eventos.json', iaUso: 'data/ia_uso.json', resumen: 'data/resumen.json', semaforo: 'data/semaforo.json' };
   const ext = Object.fromEntries(await Promise.all(Object.entries(publicos).map(async ([k, url]) => [k, await json(url)])));
   const [eventos, snaps, local, gh, sync] = [await leerLocal('eventos', frase), await leerLocal('snapshots', frase), await leerLocal('base_local', frase), await leerLocal('github', frase), await leerLocal('sync', frase)];
   // Un respaldo importado manda hasta que se suba.
@@ -347,6 +371,7 @@ async function cargarTodo(frase) {
   S.gh = gh?.token ? gh : null;
   S.sync = { fecha: sync?.fecha || null, ids: new Set(sync?.ids || []), error: null, enCurso: false };
   S.ext = ext;
+  S.cargados = new Set(); S.pidiendo = {}; // al desbloquear de nuevo hay que volver a pedir los diferidos
   recalcular();
   await guardarSnapshot();
   armarMarco();
@@ -385,11 +410,21 @@ function pintarPrecios() {
 }
 
 function pintar() {
-  const [id, sub] = (location.hash.replace('#', '') || 'hoy').split('/');
+  const hash = location.hash.replace('#', '');
+  if (ALIAS[hash]) { history.replaceState(null, '', '#' + ALIAS[hash]); return pintar(); }
+  const [id, sub] = (hash || 'hoy').split('/');
   const v = VISTAS.find(x => x.id === id) || VISTAS[0];
   poner(nav, ...VISTAS.map(x => h('a', { href: '#' + x.id, 'aria-current': x === v ? 'page' : null }, x.nombre)));
-  poner(principal, S.aviso ? h('p.aviso.alerta.aviso-global', S.aviso) : null, v.vista(ctx, sub));
   document.title = v.id === 'hoy' ? 'Tablero' : `${v.nombre} · Tablero`;
+  const faltan = ctx.faltan(necesidades(v.id, sub));
+  if (faltan.length) {
+    poner(principal, h('div.vista', h('p.cargando', 'Cargando…')));
+    const hashAntes = location.hash;
+    ctx.cargar(faltan).catch(() => {}).then(() => { if (S.estado && location.hash === hashAntes) pintar(); });
+    pintarSync(); pintarPrecios();
+    return;
+  }
+  poner(principal, S.aviso ? h('p.aviso.alerta.aviso-global', S.aviso) : null, v.vista(ctx, sub));
   pintarSync(); pintarPrecios();
 }
 window.addEventListener('hashchange', () => { if (S.estado) { pintar(); window.scrollTo(0, 0); } });

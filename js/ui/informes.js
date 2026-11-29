@@ -11,7 +11,7 @@ import { seccionesArgentina } from './argentina.js';
 import { seccionClima } from './clima.js';
 import { informeCalendario } from './calendario.js';
 
-const INFORMES = [['mensual', 'Mensual'], ['rendimiento', 'Rendimiento'], ['proyeccion', 'Proyección'], ['trimestral', 'Trimestral'], ['calendario', 'Calendario'],['diario', 'Predicciones y fantasmas'], ['anual', 'Anual para el contador']];
+export const INFORMES = [['mes', 'Mes'], ['proyeccion', 'Proyección'], ['trimestral', 'Trimestral'], ['calendario', 'Calendario'], ['contador', 'Contador']];
 const dato = (etq, valor, sub) => h('div', h('p.dato-etq', etq), h('p.dato-valor', valor), sub ? h('p.dato-sub', sub) : null);
 const color = (n, txt) => h('span.' + (signoClase(n) || 'plano'), txt);
 const hoja = (titulo, sub, ...secciones) => h('article.informe', h('header.informe-cab', h('h1', titulo), h('p', sub)), secciones);
@@ -87,7 +87,8 @@ function seccionReferencias(ctx) {
 }
 
 const ORIGEN = { radar: 'Radar', watchlist: 'Watchlist' };
-function diario(ctx) {
+// Predicciones y carteras fantasma: es una sección de Radar (antes era una pestaña de Informes).
+export function seccionesDiario(ctx) {
   const e = ctx.estado, d = e.datos, p = puntajePredicciones(d.predicciones);
   const orden = (a, b) => a.vence < b.vence ? -1 : a.vence > b.vence ? 1 : 0;
   const abiertas = (d.predicciones || []).filter(x => typeof x.cumplio !== 'boolean').sort(orden);
@@ -100,7 +101,7 @@ function diario(ctx) {
     { titulo: 'Prob.', num: 1, celda: x => fmt.pct(x.probabilidad, 0) },
     { titulo: 'Vence', num: 1, celda: x => [fmt.fecha(x.vence), typeof x.cumplio !== 'boolean' && x.vence <= e.hoy ? h('div', chip('Falta marcarla', 'alerta')) : null] },
   ];
-  return hoja('Predicciones y fantasmas', `al ${fmt.fecha(e.hoy)}`,
+  return [
     sec('Qué tan bien predecís',
       p.resueltas ? [
         h('div.resumen',
@@ -128,13 +129,13 @@ function diario(ctx) {
           ...HORIZONTES.map(n => ({ titulo: `${n} ${n === 1 ? 'mes' : 'meses'}`, num: 1, celda: f => contra(f.plazos[n], 'SPY') })),
           { titulo: 'Hasta hoy', num: 1, celda: f => contra(f.hoy, 'SPY') },
         ], g.promedio ? [...g.filas, { ticker: 'Promedio', ...g.promedio }] : g.filas))),
-      fantasmas.grupos.length ? null : h('p.nota', 'Todavía no hay ninguna.')));
+      fantasmas.grupos.length ? null : h('p.nota', 'Todavía no hay ninguna.'))];
 }
 
 // ---------- Mensual ----------
 function mensual(ctx) {
   const e = ctx.estado, d = e.datos, mes = fechas.mes(e.hoy), inicio = mes + '-01';
-  // Mismos números que Informes → Rendimiento → "Este mes".
+  // Mismos números que Informes → Mes → Rendimiento → "Este mes".
   const { historia, bench } = datosRendimiento(e);
   const R = resumenPeriodo(e, historia, bench, 'mes');
   const f0 = R.f0 || e.hoy;
@@ -297,7 +298,7 @@ function rendimientoInforme(ctx) {
 // ---------- Trimestral ----------
 function trimestral(ctx) {
   const e = ctx.estado, d = e.datos, c = costosAnuales(e), R = Object.fromEntries(ctx.plan.reglas.map(x => [x.id, x]));
-  // Mismos números que Informes → Rendimiento → "Desde el inicio".
+  // Mismos números que Informes → Mes → Rendimiento → "Desde el inicio".
   const { historia, bench } = datosRendimiento(e);
   const T = resumenPeriodo(e, historia, bench, 'todo');
   const br = brechaAportes(e);
@@ -373,10 +374,11 @@ function anual(ctx) {
     h('p.descargo', 'Los valores en pesos usan el dólar MEP indicado arriba; para Bienes Personales corresponde la valuación oficial al 31/12.'));
 }
 
-const FN = { mensual, rendimiento: rendimientoInforme, proyeccion: informeProyeccion, trimestral, calendario: ctx => informeCalendario(ctx, { hoja, sec }), diario, anual };
+// Mes: el informe mensual y, debajo, el rendimiento. Los nombres viejos de las pestañas siguen abriendo lo que corresponde (js/app.js).
+const FN = { mes: ctx => [mensual(ctx), rendimientoInforme(ctx)], proyeccion: informeProyeccion, trimestral, calendario: ctx => informeCalendario(ctx, { hoja, sec }), contador: anual };
 
 export function vistaInformes(ctx, sub) {
-  const id = FN[sub] ? sub : 'mensual';
+  const id = FN[sub] ? sub : 'mes';
   return h('div.vista.informes',
     h('header.vista-cab', h('h1', 'Informes')),
     h('nav.selector', { 'aria-label': 'Informes' }, INFORMES.map(([k, n]) => h('a', { href: '#informes/' + k, 'aria-current': k === id ? 'page' : null }, n))),

@@ -227,6 +227,17 @@ export function porQueSeMovio(e, ticker, diaUsd) {
   return `En EE.UU. ${subyacente} se movió ${fmt.pctSigno(afuera)} y el dólar implícito contra el MEP puso ${fmt.pctSigno((1 + diaUsd) / (1 + afuera) - 1)}.`;
 }
 
+// La ventana en pocas palabras, para la línea principal de un paso: "hoy de 11:30 a 17:30" o "hoy no se opera; la próxima, el lunes 1 de diciembre".
+export function ventanaCorta(calendario, hoy) {
+  const v = ventanaDelDia(calendario, hoy);
+  if (!v.cerrado) return `hoy de ${v.abre} a ${v.cierra}`;
+  for (let i = 1; i <= 15; i++) {
+    const f = fechas.sumar(hoy, i), w = ventanaDelDia(calendario, f);
+    if (!w.cerrado) return `hoy no se opera (${v.cerrado}); la próxima ventana es el ${DIAS[diaSemana(f)]} ${fmt.fechaLarga(f)}, de ${w.abre} a ${w.cierra}`;
+  }
+  return `hoy no se opera (${v.cerrado})`;
+}
+
 // La frase que acompaña a los pasos de compra (o de venta): cuándo conviene operar, a partir de `hoy`.
 export function textoVentana(calendario, hoy, { vender = false } = {}) {
   const v = ventanaDelDia(calendario, hoy), [hacer, noHagas] = vender ? ['Vendé', 'no vendas'] : ['Comprá', 'no compres'];

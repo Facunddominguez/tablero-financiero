@@ -1,0 +1,118 @@
+{
+ "etiqueta": "antes",
+ "viewport": "390x844",
+ "vistas": [
+  {
+   "vista": "hoy",
+   "alto_px": 5515,
+   "pantallas": 6.53,
+   "palabras": 1057
+  },
+  {
+   "vista": "radar",
+   "alto_px": 2872,
+   "pantallas": 3.4,
+   "palabras": 533
+  },
+  {
+   "vista": "cartera",
+   "alto_px": 2065,
+   "pantallas": 2.45,
+   "palabras": 260
+  },
+  {
+   "vista": "aportar",
+   "alto_px": 1777,
+   "pantallas": 2.11,
+   "palabras": 258
+  },
+  {
+   "vista": "informes/mensual",
+   "alto_px": 2259,
+   "pantallas": 2.68,
+   "palabras": 267
+  },
+  {
+   "vista": "informes/rendimiento",
+   "alto_px": 3521,
+   "pantallas": 4.17,
+   "palabras": 574
+  },
+  {
+   "vista": "informes/proyeccion",
+   "alto_px": 2632,
+   "pantallas": 3.12,
+   "palabras": 452
+  },
+  {
+   "vista": "informes/trimestral",
+   "alto_px": 8218,
+   "pantallas": 9.74,
+   "palabras": 1198
+  },
+  {
+   "vista": "informes/calendario",
+   "alto_px": 1740,
+   "pantallas": 2.06,
+   "palabras": 240
+  },
+  {
+   "vista": "informes/diario",
+   "alto_px": 967,
+   "pantallas": 1.15,
+   "palabras": 103
+  },
+  {
+   "vista": "informes/anual",
+   "alto_px": 2403,
+   "pantallas": 2.85,
+   "palabras": 323
+  }
+ ],
+ "menu": {
+  "alto_px": 809,
+  "palabras": 86
+ },
+ "descarga_al_abrir_bytes": 82421,
+ "archivos_al_abrir": {
+  "data/historico.json": 31726,
+  "tools/cedear_ratios.json": 12843,
+  "data/resumen.json": 9636,
+  "data/cartera.enc.json": 6973,
+  "data/clima.json": 4615,
+  "data/largo_plazo.json": 3606,
+  "data/directivos.json": 3404,
+  "data/noticias.json": 2898,
+  "data/argentina.json": 1889,
+  "data/market.json": 1702,
+  "data/supuestos.json": 957,
+  "data/agenda.json": 710,
+  "data/eventos.json": 460,
+  "data/feriados_eeuu.json": 345,
+  "data/ia_uso.json": 281,
+  "data/feriados_ar.json": 240,
+  "data/calendario.json": 124,
+  "data/insiders.json": 12
+ },
+ "descarga_visitando_todo_bytes": 82421,
+ "archivos_visitando_todo": {
+  "data/historico.json": 31726,
+  "tools/cedear_ratios.json": 12843,
+  "data/resumen.json": 9636,
+  "data/cartera.enc.json": 6973,
+  "data/clima.json": 4615,
+  "data/largo_plazo.json": 3606,
+  "data/directivos.json": 3404,
+  "data/noticias.json": 2898,
+  "data/argentina.json": 1889,
+  "data/market.json": 1702,
+  "data/supuestos.json": 957,
+  "data/agenda.json": 710,
+  "data/eventos.json": 460,
+  "data/feriados_eeuu.json": 345,
+  "data/ia_uso.json": 281,
+  "data/feriados_ar.json": 240,
+  "data/calendario.json": 124,
+  "data/insiders.json": 12
+ }
+}

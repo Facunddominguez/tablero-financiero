@@ -1,14 +1,10 @@
-// Pantalla Hoy: estado en una línea, próximos pasos e indicadores.
+// Pantalla Hoy: patrimonio, próximos pasos, tres líneas para saber y los indicadores en una fila. Lo demás está en otra vista.
 import { h, fmt, fechas, aNumero } from '../util.js';
-import { dialogo, campo, entrada, boton, chip, medidor, dialogoCompras, signoClase, NIVEL, proximaFecha, botonPrecios, notaPrecios } from './comun.js';
-import { proyeccion } from '../motor.js';
+import { dialogo, campo, entrada, boton, chip, medidor, dialogoCompras, signoClase, NIVEL, proximaFecha, botonPrecios } from './comun.js';
 import { marcarPrediccion } from './diario.js';
-import { simular, textoHito } from '../simulacion.js';
-import { lineaSemaforo } from './argentina.js';
-import { lineaClima, lineaAporteExtra } from './clima.js';
-import { lineaCalendario } from './calendario.js';
-import { lineaIA } from './noticias.js';
-import { seccionResumen } from './resumen.js';
+import { lineasParaSaber, paraSaber, unaOracion } from '../hoy.js';
+import { resumenSinLeer } from './resumen.js';
+import { avisoPrecioJusto, frescuraPrecios } from '../precios.js';
 
 function antiguedad(e) {
   if (e.precios.origen === 'archivo') return `precios del resumen del ${fmt.fecha(e.precios.fecha_archivo)}`;
@@ -89,71 +85,99 @@ async function aceptarRatio(ctx, paso) {
     { tipo: 'decision', fecha: ctx.estado.hoy, texto: `Ratio de ${a.ticker}: acepté el de BYMA del ${fmt.fecha(a.lista)}, ${num(a.ratio)} (antes ${num(a.anterior)})` });
 }
 
+// El paso en dos renglones: título y una línea principal; el resto (por qué, cómo, precio justo, hora de los precios y papeles
+// salteados) queda detrás de "Detalle".
 function tarjetaPaso(ctx, paso, n) {
   const visto = () => ctx.registrar({ tipo: 'paso', paso_id: paso.id, estado: 'descartado', titulo: paso.titulo, fecha: ctx.estado.hoy, nota: 'visto' });
+  const principal = paso.compacto?.principal || unaOracion(paso.porque, 170);
+  const resto = paso.compacto ? [paso.porque ? h('p.paso-porque', paso.porque) : null] : [paso.porque && paso.porque !== principal ? h('p.paso-porque', paso.porque.slice(principal.length).trim()) : null];
+  const hayDetalle = resto.some(Boolean) || paso.como.length || (paso.usaPrecios && ctx.estado.ratios);
   return h('li.paso' + (paso.informativo ? '.informativo' : ''),
     h('span.paso-n', { 'aria-hidden': 'true' }, paso.informativo ? '·' : n),
     h('div.paso-cuerpo',
       paso.etiqueta ? chip(paso.etiqueta, 'neutro') : null,
       h('h3', paso.titulo),
-      h('p.paso-porque', paso.porque),
-      paso.como.length ? h('ol.paso-como', paso.como.map(c => h('li', c))) : null,
-      paso.usaPrecios ? notaPrecios(ctx) : null,
+      principal ? h('p.paso-principal', principal) : null,
       h('div.paso-botones',
         paso.informativo ? [paso.accion?.tipo === 'ratio' ? boton('Usar el ratio nuevo', () => aceptarRatio(ctx, paso), 'chico') : null, boton('Visto', visto, 'chico')]
           : [boton('Hecho', () => hecho(ctx, paso), 'primario.chico'),
             paso.accion?.tipo === 'ir' ? h('a.boton.chico', { href: paso.accion.destino }, paso.accion.etiqueta) : null,
             paso.accion?.extra ? h('a.boton.chico', { href: paso.accion.extra.destino }, paso.accion.extra.etiqueta) : null,
             paso.accion?.tipo === 'menu' ? boton(paso.accion.etiqueta, () => ctx.menu(paso.accion.seccion, paso.accion.arg), 'chico') : null,
-            boton('Posponer', () => posponer(ctx, paso), 'fantasma.chico'), boton('Descartar', () => descartar(ctx, paso), 'fantasma.chico')])));
+            boton('Posponer', () => posponer(ctx, paso), 'fantasma.chico'), boton('Descartar', () => descartar(ctx, paso), 'fantasma.chico')]),
+      hayDetalle ? h('details.paso-detalle', h('summary', 'Detalle'),
+        resto,
+        paso.como.length ? h('ol.paso-como', paso.como.map(c => h('li', c))) : null,
+        paso.usaPrecios ? notaPreciosDetalle(ctx) : null) : null));
 }
 
+// Con la ventana abierta y los precios viejos, lo único que importa antes de operar va a la vista, una sola vez para todos los pasos.
+function alertaPrecios(ctx, tareas) {
+  const e = ctx.estado, f = e.ratios && tareas.some(p => p.usaPrecios) ? frescuraPrecios(e) : null;
+  if (!f?.sugerir || avisoPrecioJusto(e)) return null;
+  return h('p.paso-alerta', `Los precios de los límites tienen ${f.minutos < 120 ? `${f.minutos} minutos` : `más de ${Math.floor(f.minutos / 60)} horas`}: actualizalos antes de operar.`,
+    ctx.permiso ? [' ', botonPrecios(ctx)] : null);
+}
+
+// La hora de los precios y, con la ventana abierta y precios viejos, el botón para pedirlos.
+function notaPreciosDetalle(ctx) {
+  const e = ctx.estado, f = e.ratios ? frescuraPrecios(e) : null;
+  if (!f) return null;
+  return h('div.nota-precios',
+    !avisoPrecioJusto(e) ? h('p.nota', `Precio justo y límite calculados con precios ${f.hora}.`) : null,
+    f.sugerir ? h('div.aviso.alerta', ctx.permiso ? botonPrecios(ctx) : h('small', 'Para pedir precios nuevos desde acá, activá la sincronización (⋯ → Sincronizar).')) : null);
+}
+
+// Núcleo, emergencia y YPF en una fila. Las fechas estimadas de cada objetivo están en Informes → Proyección.
 function indicadores(e) {
-  const d = e.datos, [nMin, nMax] = d.nucleo.rango_LP, R6 = d.reglas.find(r => r.id === 'R6');
-  const pr = proyeccion(e), sim = simular(e);
-  // Con la simulación, un rango de fechas; sin ella, la fecha "si los precios no cambian".
-  const cuando = (id, verbo) => {
-    const rango = textoHito(sim?.hitos[id], sim?.horizonte);
-    if (rango) return h('a.indicador-rango', { href: '#informes/proyeccion' }, `${verbo}: ${rango}`);
-    return !sim && pr[id] ? h('span.indicador-rango', `${verbo} en ${fmt.mes(pr[id].fecha)}, si los precios no cambian`) : null;
-  };
-  const ind = (titulo, valor, meta, med) => h('div.indicador', h('p.indicador-etq', titulo), h('p.indicador-valor', valor), med, h('p.indicador-meta', meta));
-  return h('section.indicadores', { 'aria-label': 'Indicadores' },
-    ind('Núcleo en largo plazo', fmt.pct(e.nucleo_lp), [`objetivo ${fmt.pct(d.nucleo.peso_en_LP_objetivo, 0)} · rango ${fmt.pct(nMin, 0)}–${fmt.pct(nMax, 0)}`, e.nucleo_lp < nMin ? cuando('nucleo', `Llega al ${fmt.pct(nMin, 0)}`) : null],
+  const d = e.datos, [nMin, nMax] = d.nucleo.rango_LP, R6 = d.reglas.find(r => r.id === 'R6'), objYpf = R6?.objetivo ?? 0.1;
+  const ind = (titulo, valor, meta, med) => h('a.indicador', { href: '#informes/proyeccion', title: 'Ver cuándo llega cada objetivo (Informes → Proyección)' }, h('p.indicador-etq', titulo), h('p.indicador-valor', valor), med, h('p.indicador-meta', meta));
+  return h('section.indicadores.compactos', { 'aria-label': 'Indicadores' },
+    ind('Núcleo', fmt.pct(e.nucleo_lp), `objetivo ${fmt.pct(d.nucleo.peso_en_LP_objetivo, 0)}`,
       medidor({ valor: e.nucleo_lp, objetivo: d.nucleo.peso_en_LP_objetivo, rango: [nMin, nMax], max: 1, estado: e.nucleo_lp < nMin ? 'alerta' : 'ok' })),
-    ind('Fondo de emergencia', fmt.num(e.meses_emergencia, 1) + ' meses', `objetivo ${d.emergencia.meses_obj} meses · ${fmt.usd(e.emergencia_usd)} de ${fmt.usd(d.emergencia.objetivo_usd)}`,
+    ind('Emergencia', `${fmt.num(e.meses_emergencia, 1)} m`, `objetivo ${d.emergencia.meses_obj} meses`,
       medidor({ valor: e.meses_emergencia, objetivo: d.emergencia.meses_obj, rango: [d.emergencia.meses_min, d.emergencia.meses_obj * 4 / 3], max: d.emergencia.meses_obj * 4 / 3, estado: e.meses_emergencia < d.emergencia.meses_min ? 'mal' : 'ok' })),
-    ind('YPF consolidada', fmt.pct(e.ypf_lp), [`objetivo ${fmt.pct(R6?.objetivo ?? 0.1, 0)} de largo plazo · bono + acción`, e.ypf_lp > (R6?.objetivo ?? 0.1) ? cuando('ypf', 'Llega al objetivo') : null],
-      medidor({ valor: e.ypf_lp, objetivo: R6?.objetivo ?? 0.1, max: 0.3, estado: e.ypf_lp > (R6?.objetivo ?? 0.1) ? 'alerta' : 'ok' })));
+    ind('YPF', fmt.pct(e.ypf_lp), `objetivo ${fmt.pct(objYpf, 0)}`,
+      medidor({ valor: e.ypf_lp, objetivo: objYpf, max: 0.3, estado: e.ypf_lp > objYpf ? 'alerta' : 'ok' })));
 }
 
-function vigentes(plan) {
-  if (!plan.vigentes.length) return null;
-  return h('section.vigentes',
-    h('h2', 'Reglas que mandan hoy'),
-    h('p.nota', 'No son tareas: ya están aplicadas en los pasos de arriba y en la calculadora de aportes.'),
-    h('ul', plan.vigentes.map(r => h('li',
-      h('span.regla-id', r.id), h('div', h('p.regla-accion', r.accion || r.politica), h('p.regla-detalle', r.detalle)),
-      chip(NIVEL[r.nivel][0], NIVEL[r.nivel][1])))));
+const PUNTO = { ok: 'ok', alerta: 'alerta', mal: 'mal', acento: 'acento', neutro: 'neutro' };
+function lineaSaber(x) {
+  return h('li.linea-contexto', h('span.punto.' + (PUNTO[x.color] || 'neutro'), { 'aria-hidden': 'true' }),
+    h('p', x.texto, x.destino ? [' ', h('a', { href: x.destino }, 'Ver →')] : null));
 }
 
-export function vistaHoy(ctx) {
+// Todo lo que hay para saber, con los avisos como tarjetas (con su "Visto") y las reglas vigentes.
+function vistaSaber(ctx) {
+  const e = ctx.estado, plan = ctx.plan, avisos = plan.pasos.filter(p => p.informativo);
+  const lineas = lineasParaSaber(e, plan, { resumen: resumenSinLeer(e) });
+  return h('div.vista.hoy.saber',
+    h('header.vista-cab', h('a.enlace', { href: '#hoy' }, '← Hoy'), h('h1', 'Para saber'), h('p.nota', 'Nada de esto es una tarea.')),
+    lineas.length ? h('ul.lineas-contexto', lineas.map(lineaSaber)) : h('p.nota', 'No hay nada para saber hoy.'),
+    avisos.length ? [h('h2.sub', 'Avisos'), h('ol.lista-pasos', avisos.map(p => tarjetaPaso(ctx, p)))] : null,
+    plan.vigentes.length ? h('section.vigentes',
+      h('h2', 'Reglas que mandan hoy'),
+      h('p.nota', 'No son tareas: ya están aplicadas en los pasos de Hoy y en la calculadora de aportes. El estado de todas está en Informes → Trimestral.'),
+      h('ul', plan.vigentes.map(r => h('li',
+        h('span.regla-id', r.id), h('div', h('p.regla-accion', r.accion || r.politica), h('p.regla-detalle', r.detalle)),
+        chip(NIVEL[r.nivel][0], NIVEL[r.nivel][1]))))) : null);
+}
+
+export function vistaHoy(ctx, sub) {
+  if (sub === 'saber') return vistaSaber(ctx);
   const e = ctx.estado, plan = ctx.plan;
-  const tareas = plan.pasos.filter(p => !p.informativo), avisos = plan.pasos.filter(p => p.informativo);
-  const lineas = [lineaAporteExtra(e), lineaSemaforo(e), lineaClima(e), lineaCalendario(e), lineaIA(e)].filter(Boolean);
+  const tareas = plan.pasos.filter(p => !p.informativo);
+  const saber = paraSaber(lineasParaSaber(e, plan, { resumen: resumenSinLeer(e) }));
   let n = 0;
   return h('div.vista.hoy',
     estadoLinea(ctx),
     h('section.pasos',
       h('h2', 'Próximos pasos'),
+      alertaPrecios(ctx, tareas),
       tareas.length
         ? h('ol.lista-pasos', tareas.map(p => tarjetaPaso(ctx, p, ++n)))
         : h('div.todo-en-orden', h('p.todo-titulo', 'Todo en orden.'),
           plan.proxima ? h('p', `Próxima acción: ${proximaFecha(plan.proxima.fecha)}, ${plan.proxima.texto}.`) : null),
-      avisos.length || lineas.length ? [h('h2.sub', 'Para saber'),
-        lineas.length ? h('ul.lineas-contexto', lineas) : null,
-        avisos.length ? h('ol.lista-pasos', avisos.map(p => tarjetaPaso(ctx, p))) : null] : null),
-    seccionResumen(ctx),
-    indicadores(e),
-    vigentes(plan));
+      saber.length ? [h('h2.sub', 'Para saber'), h('ul.lineas-contexto', saber.map(lineaSaber))] : null),
+    indicadores(e));
 }
