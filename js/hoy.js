@@ -66,7 +66,7 @@ export function lineasParaSaber(e, plan, { resumen = null } = {}) {
   const l = [];
   if (resumen) {
     const n = contarResumen(resumen);
-    l.push({ clave: 'resumen', color: 'acento', texto: `Resumen del sábado: ${plural(n.cartera, 'novedad', 'novedades')} de tu cartera y ${plural(n.senales, 'señal', 'señales')}.`, destino: '#radar' });
+    l.push({ clave: 'resumen', color: 'acento', texto: `Resumen del sábado: ${plural(n.cartera, 'novedad', 'novedades')} de tu cartera y ${plural(n.senales, 'señal', 'señales')}.`, destino: '#radar/resumen' });
   }
   const violadas = (plan?.reglas || []).filter(r => r.nivel === 'violada');
   if (violadas.length) l.push({

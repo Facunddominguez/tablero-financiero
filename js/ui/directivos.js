@@ -2,7 +2,8 @@
 import { h, fmt } from '../util.js';
 import { tabla, chip, aviso } from './comun.js';
 import { botonFantasma } from './diario.js';
-import { comprasPuntuadas, ventasDestacadas, umbralRadar, NOMBRE_RUTINA, NOMBRE_PARTE } from '../directivos.js';
+import { comprasPuntuadas, ventasDestacadas, umbralRadar, porEmpresa, usdCorto, NOMBRE_RUTINA, NOMBRE_PARTE } from '../directivos.js';
+import { tickersPropios } from '../estado.js';
 
 const externo = (url, texto) => h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, texto);
 
@@ -27,17 +28,42 @@ function tablaCompras(ctx, filas, umbral) {
   ], filas, { clase: 'compacta.directivos-tabla' });
 }
 
+function filaEmpresa(ctx, g, umbral) {
+  return h('details.empresa-fila',
+    h('summary',
+      h('span.empresa-nombre', h('strong.num', g.t), h('span.empresa', g.empresa)),
+      h('span.empresa-datos', `${g.directivos === 1 ? '1 directivo' : `${g.directivos} directivos`} · ${g.monto ? usdCorto(g.monto) : 'monto sin dato'}${g.sinMonto && g.monto ? '+' : ''}`),
+      h('strong.num.empresa-puntaje' + (g.mejor >= umbral ? '.alto' : ''), { title: 'Mejor puntaje, de 0 a 100' }, fmt.num(g.mejor)),
+      h('span.marcas', g.propio ? chip(g.propio === g.t ? 'En tu cartera' : `En tu cartera (${g.propio})`, 'acento') : null, g.cedear ? chip('Hay CEDEAR', 'ok') : null, g.senal ? chip('Señal', 'alerta') : null)),
+    tablaCompras(ctx, g.compras, umbral));
+}
+
+const filas = (ctx, compras, umbral) => h('div.empresas', porEmpresa(compras, umbral).map(g => filaEmpresa(ctx, g, umbral)));
+
+// Lo que sigue o tenés (con CEDEAR): una fila por empresa, y las ventas de empresas que tenés.
 export function seccionDirectivos(ctx) {
   const e = ctx.estado, d = e.directivos;
   if (!d || (d.aviso && !(d.compras || []).length)) return d?.aviso ? h('section', h('h2', 'Compras de directivos con puntaje'), aviso(`${d.aviso}: sin eso no se pueden leer los formularios de la SEC.`, 'alerta')) : null;
-  const { accionables, otras } = comprasPuntuadas(e), ventas = ventasDestacadas(e), umbral = umbralRadar(e);
+  const { accionables } = comprasPuntuadas(e), umbral = umbralRadar(e), mios = tickersPropios(e.posiciones);
+  const ventas = ventasDestacadas(e).filter(v => mios.has(v.t));
   return h('section.directivos',
-    h('h2', 'Compras de directivos con puntaje · últimos 30 días'),
+    h('h2', 'Compras de directivos · 30 días'),
     d.stale ? aviso('La última lectura de la SEC falló: se muestra el dato anterior.', 'alerta') : null,
-    accionables.length ? tablaCompras(ctx, accionables, umbral) : h('p.nota', 'No hay compras de directivos en lo que seguís ni en empresas con CEDEAR.'),
-    otras.length ? h('details.otra-forma', h('summary', `Sin CEDEAR, para mirar aparte (${otras.length})`), tablaCompras(ctx, otras, umbral)) : null,
-    ventas.length ? [h('h3', 'Ventas de 3 o más directivos'),
-      h('ul.lista-simple', ventas.map(v => h('li', h('strong.num', v.t + ' '), `${v.vendedores} directivos vendieron${v.monto ? ` por ${fmt.usd(v.monto)}` : ''} entre el ${fmt.fecha(v.desde)} y el ${fmt.fecha(v.hasta)}. `, externo(v.url, 'Ver un formulario ↗'))))] : null,
-    h('p.nota', { style: 'margin-top:.75rem' },
-      `Solo compras y ventas en el mercado, de los formularios 4 de la SEC. El puntaje (0 a 100) pondera si la compra no es de rutina, el cargo, cuánto sube su tenencia, el monto contra el tamaño de la empresa, la caída previa y cuántos compran: los pesos son criterio propio, a calibrar. Desde ${fmt.num(umbral)} puntos, lo accionable se sigue solo como cartera fantasma.${d.pendientes ? ` Quedan ${fmt.num(d.pendientes)} lecturas para la próxima actualización.` : ''}`));
+    accionables.length ? filas(ctx, accionables, umbral) : h('p.nota', 'No hay compras de directivos en lo que seguís ni en empresas con CEDEAR.'),
+    ventas.length ? [h('h3', 'Ventas de 3 o más directivos en lo que tenés'), listaVentas(ventas)] : null,
+    h('p.nota', { style: 'margin-top:.5rem' }, `Puntaje de 0 a 100 (criterio propio). Tocá una empresa para ver cada compra; desde ${fmt.num(umbral)} se sigue como fantasma.${d.pendientes ? ` Quedan ${fmt.num(d.pendientes)} lecturas.` : ''}`));
+}
+
+const listaVentas = ventas => h('ul.lista-simple', ventas.map(v => h('li', h('strong.num', v.t + ' '), `${v.vendedores} directivos vendieron${v.monto ? ` por ${fmt.usd(v.monto)}` : ''} entre el ${fmt.fecha(v.desde)} y el ${fmt.fecha(v.hasta)}. `, externo(v.url, 'Ver un formulario ↗'))));
+
+// Para "Ver más señales": las compras de empresas sin CEDEAR que no tenés y las ventas de empresas que no tenés.
+export function masSenalesDirectivos(ctx) {
+  const e = ctx.estado, d = e.directivos;
+  if (!d) return [];
+  const { otras } = comprasPuntuadas(e), umbral = umbralRadar(e), mios = tickersPropios(e.posiciones);
+  const ventas = ventasDestacadas(e).filter(v => !mios.has(v.t));
+  return [
+    otras.length ? h('div', h('h3', `Compras de directivos en empresas sin CEDEAR (${new Set(otras.map(x => x.t)).size})`), filas(ctx, otras, umbral)) : null,
+    ventas.length ? h('div', h('h3', `Ventas de 3 o más directivos en empresas que no tenés (${ventas.length})`), listaVentas(ventas)) : null,
+  ].filter(Boolean);
 }

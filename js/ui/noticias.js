@@ -3,7 +3,7 @@ import { h, fmt } from '../util.js';
 import { chip } from './comun.js';
 import { noticiasMateriales, usoIA, porReglas, fuentesDe, NOMBRE_MATERIALIDAD } from '../noticias.js';
 
-const A_LA_VISTA = 3;
+const A_LA_VISTA = 2;
 
 // Un enlace por fuente: una noticia que juntó el mismo hecho en español y en inglés lleva todas.
 export function enlaceFuente(x) {
@@ -29,5 +29,5 @@ export function seccionNoticias(e) {
         h('ul', g.items.slice(0, A_LA_VISTA).map(noticia)),
         g.items.length > A_LA_VISTA ? h('details.otra-forma', h('summary', `Ver ${g.items.length - A_LA_VISTA} más`), h('ul', g.items.slice(A_LA_VISTA).map(noticia))) : null))
         : h('p.nota', 'No hay noticias relevantes de lo que seguís.'),
-    e.noticias ? h('p.nota', `Solo las de materialidad 2 o más, de ${fmt.num(total)} guardadas. Fuentes: SEC EDGAR y Google News.${reglas ? ' «Por reglas» quiere decir que no las leyó una IA.' : ''}${uso.costo_usd > 0 ? ` Costo de la IA en 30 días: USD ${fmt.num(uso.costo_usd, 3)}.` : ''}`) : null);
+    e.noticias ? h('p.nota', `Solo materialidad 2 o más, de ${fmt.num(total)} guardadas (SEC EDGAR y Google News).${reglas ? ' «Por reglas»: no la leyó una IA.' : ''}${uso.costo_usd > 0 ? ` IA en 30 días: USD ${fmt.num(uso.costo_usd, 3)}.` : ''}`) : null);
 }

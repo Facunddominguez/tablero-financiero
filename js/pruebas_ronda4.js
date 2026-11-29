@@ -3,6 +3,7 @@ import { fuentesDe } from './noticias.js';
 import { igual, si, mundo } from './pruebas_ronda2.js';
 import { planificador } from './motor.js';
 import { ventanaCorta } from './precios.js';
+import { comprasPuntuadas, porEmpresa, usdCorto, ventasDestacadas } from './directivos.js';
 import { unaOracion, lecturasParaHoy, textoSemaforoHoy, textoClimaHoy, contarResumen, lineasParaSaber, paraSaber, MAXIMO_LINEAS } from './hoy.js';
 
 function etapa1() {
@@ -71,7 +72,7 @@ function etapa2() {
       const e = mundo().e, plan = planificador(e, e.hoy);
       const todas = lineasParaSaber(e, plan, { resumen: { id: '2026-11-28', hechos: { cartera: { noticias: [1, 2], agenda: [1], alertas: [], semaforo: { cambios: [] } }, senales: { directivos: [1], analistas: [] } } } });
       igual(todas[0].texto, 'Resumen del sábado: 3 novedades de tu cartera y 1 señal.', 'el resumen en una línea');
-      igual(todas[0].destino, '#radar', 'abre el resumen completo arriba de Radar');
+      igual(todas[0].destino, '#radar/resumen', 'abre el resumen completo arriba de Radar');
       si(todas.every(x => x.texto && x.destino), 'cada línea con su enlace');
       si(todas.every(x => !/\.\s+[A-ZÁÉÍÓÚ]/.test(x.texto)), 'una oración: ' + todas.map(x => x.texto).join(' | '));
       const cortas = paraSaber(todas);
@@ -90,6 +91,29 @@ function etapa2() {
   ];
 }
 
+// ---------- etapa 3 · Radar más corto ----------
+function etapa3() {
+  return [
+    ['Radar: una fila por empresa con cuántos directivos, el monto total y el mejor puntaje', async () => {
+      const e = mundo().e, { accionables, otras } = comprasPuntuadas(e);
+      const filas = porEmpresa(accionables, 60);
+      igual(filas.map(f => f.t), ['NVDA', 'KO', 'AAPL'], 'las empresas accionables, la de mejor puntaje primero');
+      const nvda = filas[0];
+      si(nvda.directivos === 2 && nvda.monto === 300000 && nvda.mejor === 74 && nvda.senal && nvda.compras.length === 2, JSON.stringify({ ...nvda, compras: nvda.compras.length }));
+      si(!filas.find(f => f.t === 'AAPL').senal && filas.find(f => f.t === 'KO').senal, 'la señal es de lo accionable que llega al umbral');
+      igual(porEmpresa(otras, 60).map(f => [f.t, f.directivos, f.mejor]), [['SINCEDEAR', 1, 88]], 'sin CEDEAR, aparte');
+      // un directivo con dos compras cuenta una vez; sin monto no se inventa uno
+      const doble = porEmpresa([{ t: 'X', empresa: 'X', dueno: 'A', puntaje: 50, monto: 1000 }, { t: 'X', empresa: 'X', dueno: 'A', puntaje: 70, monto: null }], 60);
+      si(doble[0].directivos === 1 && doble[0].monto === 1000 && doble[0].sinMonto && doble[0].mejor === 70, JSON.stringify(doble[0]));
+      igual([usdCorto(22931000), usdCorto(48106), usdCorto(950)].map(t => t.replace(/\s/g, ' ')), ['USD 22,9 M', 'USD 48 mil', 'USD 950'], 'montos cortos');
+    }],
+    ['Radar: las ventas de empresas que no tenés quedan aparte de las de lo que tenés', async () => {
+      const e = mundo().e, ventas = ventasDestacadas(e);
+      igual(ventas.map(v => v.t), ['NVDA'], 'solo las de 3 o más directivos');
+    }],
+  ];
+}
+
 export function pruebasRonda4() {
-  return [...etapa1(), ...etapa2()];
+  return [...etapa1(), ...etapa2(), ...etapa3()];
 }

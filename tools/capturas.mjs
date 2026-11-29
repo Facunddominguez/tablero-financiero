@@ -28,7 +28,7 @@ for (const [k, n] of Object.entries(ARCHIVOS)) if (ext[k]) writeFileSync(join(si
 const publico = n => join(raiz, 'data', n);
 // REALES=1: noticias, formularios 4 y uso de la IA reales (públicos) en lugar de los de ejemplo, para ver Radar con una carga de verdad.
 if (process.env.REALES) for (const n of ['noticias.json', 'directivos.json', 'ia_uso.json', 'agenda.json']) if (existsSync(publico(n))) cpSync(publico(n), join(sitio, 'data', n));
-if (existsSync(publico('resumen.json'))) cpSync(publico('resumen.json'), join(sitio, 'data/resumen.json'));
+if (!process.env.SIN_RESUMEN && existsSync(publico('resumen.json'))) cpSync(publico('resumen.json'), join(sitio, 'data/resumen.json'));
 if (existsSync(publico('semaforo.json'))) cpSync(publico('semaforo.json'), join(sitio, 'data/semaforo.json'));
 const salt = btoa(String.fromCharCode(...new Uint8Array(16).fill(7)));
 const clave = await derivarClave(CLAVE, salt);

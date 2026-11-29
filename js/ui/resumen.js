@@ -1,6 +1,7 @@
 // "Desde la última vez": el resumen del sábado en Hoy, hasta que lo marcás leído. Informativo.
 import { h, fmt, fechas } from '../util.js';
 import { boton } from './comun.js';
+import { contarResumen } from '../hoy.js';
 
 export const DIAS_VIGENTE = 14;
 
@@ -13,13 +14,13 @@ export function resumenSinLeer(e) {
 
 const lista = l => h('ul.lista-simple', (l || []).map(x => h('li', x)));
 
-export function seccionResumen(ctx) {
+// Arriba de Radar: plegado con el título del resumen; abierto si se llega desde la línea de Hoy (#radar/resumen).
+export function seccionResumen(ctx, { abierto = false } = {}) {
   const r = resumenSinLeer(ctx.estado);
   if (!r) return null;
-  const s = r.secciones;
-  return h('section.resumen-semana', { 'aria-label': 'Desde la última vez' },
-    h('h2.sub', 'Desde la última vez'),
-    h('p.nota', `Resumen del sábado ${fmt.fecha(r.id)}.`),
+  const s = r.secciones, n = contarResumen(r);
+  return h('details.resumen-semana', { 'aria-label': 'Desde la última vez', open: abierto },
+    h('summary', h('strong', `Resumen del sábado ${fmt.fecha(r.id).slice(0, 5)}`), h('span.nota', ` · ${n.cartera} de tu cartera, ${n.senales} ${n.senales === 1 ? 'señal' : 'señales'}`)),
     h('h3', 'Tu cartera'), lista(s.cartera),
     h('h3', 'Señales explícitas'), lista(s.senales),
     h('p.resumen-contexto', s.contexto),
