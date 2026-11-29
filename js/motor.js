@@ -2,7 +2,7 @@
 import { fechas, fmt, suma } from './util.js';
 import { costoEntradaLote, costosAnuales, brechaAportes, volatilidadReciente, ADR_DE_LOCAL } from './finanzas.js';
 import { tickersPropios } from './estado.js';
-import { precioJusto, precioLimite, primaMaxima, conDolares, dolaresEnCaja, textoVentana, porQueSeMovio, avisoPrecioJusto, horaPrecios, paraVender, textoPrima } from './precios.js';
+import { precioJusto, precioLimite, primaMaxima, conDolares, dolaresEnCaja, textoVentana, ventanaCorta, porQueSeMovio, avisoPrecioJusto, horaPrecios, paraVender, textoPrima } from './precios.js';
 
 const PRIORIDAD = { emergencia: 1, regla: 2, aporte: 3, flujo: 4, datos: 5, trimestral: 6, pendiente: 7, prediccion: 7, anual: 8, aviso: 9, senal: 10 };
 
@@ -278,6 +278,20 @@ export function comoVender(e, p, cantidad) {
     j?.barato ? `Hoy ${p.ticker} está ${textoPrima(j.prima)} contra su precio justo: esperá a que se acomode antes de vender` : null,
     p.tipo === 'cedear' ? avisoPrecioJusto(e) : null].filter(Boolean);
 }
+// La línea principal de un paso de compra o de venta: qué, cuánto, límite y ventana. El precio justo, la hora de los precios
+// y lo salteado quedan en el detalle (`como`).
+const unidos = l => l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} y ${l.at(-1)}`;
+const montoLimite = (c, limite, precio) => `${limite ? '' : '≈ '}${c.moneda === 'USD' ? 'USD ' + fmt.num(limite || precio, 2) : fmt.ars(limite || precio)}`;
+export function lineaCompra(e, hoy, rep) {
+  const ventana = ventanaCorta(e.feriados, hoy);
+  if (!rep.compras.length) return `Hoy conviene esperar${rep.salteados?.length ? `: ${unidos(rep.salteados.map(s => `${s.ticker} está ${fmt.pct(s.prima)} caro contra su precio justo`))}` : ''}. Ventana: ${ventana}.`;
+  const que = rep.compras.map(c => `${fmt.cant(c.cantidad)} ${c.moneda === 'USD' ? c.especie : c.ticker} (límite ${montoLimite(c, c.limite, c.precio)})`);
+  return `Comprá ${unidos(que)}; ${ventana}.`;
+}
+export function lineaVenta(e, p, cantidad) {
+  const j = paraVender(e, p.ticker);
+  return `Vendé ${fmt.cant(cantidad)} ${p.ticker} (límite ${montoLimite(p, j?.limite, p.precio_ars)}); ${ventanaCorta(e.feriados, e.hoy)}.`;
+}
 // La ventana, las compras, lo salteado por precio y, si no hay precio justo por el horario, por qué.
 const comoComprar = (e, hoy, rep) => [textoVentana(e.feriados, hoy), ...rep.compras.map(textoCompra), ...(rep.salteados || []).map(s => s.motivo), avisoPrecioJusto(e)].filter(Boolean);
 
@@ -373,7 +387,7 @@ export function planificador(e, hoy = e.hoy) {
         id: `duro-${p.ticker}-${mes}`, tipo: 'regla', titulo: `Reducí ${p.ticker}: vendé ${fmt.cant(vender)} unidades`,
         porque: `Regla ${id}: ${p.ticker} pesa ${fmt.pct(p.pct_lp)} de LP y el tope duro es ${fmt.pct(r.duro, 0)}. Es la única regla que pide vender.`,
         como: [r.antes_de_vender || 'Revisá el costo de ida y vuelta antes de vender', ...comoVender(e, p, vender), 'Con lo que entre, comprá núcleo (aparece como paso cuando registres la venta)', 'Registrá la venta en ⋯ → Registrar cobro o venta'],
-        usaPrecios: true,
+        usaPrecios: true, compacto: { principal: lineaVenta(e, p, vender) },
       });
     }
   }
@@ -400,7 +414,7 @@ export function planificador(e, hoy = e.hoy) {
         como: [`Transferí ${fmt.usd(paraNucleo)} a Balanz (≈ ${fmt.ars(paraNucleo * e.mep)})`, ...comoComprar(e, hoy, rep),
           `Costo estimado ${fmt.usd(rep.costo_usd, 2)} (${fmt.pct(rep.costo_pct, 2)}) · sobran ≈ ${fmt.usd(rep.sobrante_usd, 2)} en caja`],
         accion: { tipo: 'aporte', usd: paraNucleo, compras: rep.compras, extra: cierre ? null : { destino: '#aportar/mes', etiqueta: 'Calcular con el extracto' } },
-        usaPrecios: true,
+        usaPrecios: true, compacto: { principal: lineaCompra(e, hoy, rep) },
       });
     }
   }
@@ -432,7 +446,7 @@ export function planificador(e, hoy = e.hoy) {
       titulo: rep.compras.length ? `Reinvertí ${fmt.usd(rep.invertido_usd)} de caja en el núcleo` : `Reinvertí ${fmt.usd(e.caja_usd)} de caja: hoy conviene esperar`,
       porque: `Hay ${fmt.usd(e.caja_usd, 2)} sin invertir en la cuenta (cupones, dividendos o sobrantes). Cupones y dividendos van al núcleo.`,
       como: comoComprar(e, hoy, rep), accion: rep.compras.length ? { tipo: 'compra', usd: e.caja_usd, compras: rep.compras } : undefined,
-      usaPrecios: true,
+      usaPrecios: true, compacto: { principal: lineaCompra(e, hoy, rep) },
     });
   }
 

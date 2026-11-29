@@ -1,7 +1,7 @@
-// Noticias en pantalla: las materiales por empresa (Radar) y el aviso de la clasificación (Para saber).
+// Noticias en pantalla: las materiales por empresa (Radar).
 import { h, fmt } from '../util.js';
 import { chip } from './comun.js';
-import { noticiasMateriales, avisoIA, usoIA, porReglas, fuentesDe, NOMBRE_MATERIALIDAD } from '../noticias.js';
+import { noticiasMateriales, usoIA, porReglas, fuentesDe, NOMBRE_MATERIALIDAD } from '../noticias.js';
 
 const A_LA_VISTA = 3;
 
@@ -30,10 +30,4 @@ export function seccionNoticias(e) {
         g.items.length > A_LA_VISTA ? h('details.otra-forma', h('summary', `Ver ${g.items.length - A_LA_VISTA} más`), h('ul', g.items.slice(A_LA_VISTA).map(noticia))) : null))
         : h('p.nota', 'No hay noticias relevantes de lo que seguís.'),
     e.noticias ? h('p.nota', `Solo las de materialidad 2 o más, de ${fmt.num(total)} guardadas. Fuentes: SEC EDGAR y Google News.${reglas ? ' «Por reglas» quiere decir que no las leyó una IA.' : ''}${uso.costo_usd > 0 ? ` Costo de la IA en 30 días: USD ${fmt.num(uso.costo_usd, 3)}.` : ''}`) : null);
-}
-
-// Una línea en "Para saber" si la última corrida terminó sin ningún modelo de IA.
-export function lineaIA(e) {
-  const a = avisoIA(e);
-  return a ? h('li.linea-contexto', h('span.punto.alerta', { 'aria-hidden': 'true' }), h('span', a.texto)) : null;
 }

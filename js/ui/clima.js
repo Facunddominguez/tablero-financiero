@@ -1,20 +1,10 @@
-// Clima de mercado en pantalla: la línea de "Para saber" y, en el Trimestral, cada indicador con su historia.
+// Clima de mercado en pantalla: en el Trimestral, cada indicador con su historia.
 import { h, fmt } from '../util.js';
-import { climaMercado, textoClima, aporteExtra, caidaNucleo, ajustesAporteExtra } from '../clima.js';
-import { linea } from './argentina.js';
+import { climaMercado, caidaNucleo, ajustesAporteExtra } from '../clima.js';
 import { chip, boton, cargarScript, CDN, coloresSeries } from './comun.js';
 
 const CHIP = { tranquilo: 'ok', atento: 'alerta', tenso: 'mal' };
 const nombre = l => l ? l[0].toUpperCase() + l.slice(1) : 'Sin dato';
-
-export function lineaClima(e) {
-  const c = climaMercado(e);
-  return c.lectura ? linea({ color: CHIP[c.lectura], texto: textoClima(c), destino: '#informes/trimestral' }) : null;
-}
-export function lineaAporteExtra(e) {
-  const a = aporteExtra(e);
-  return a ? linea({ color: 'acento', texto: a.texto, destino: '#aportar', extra: 'Es una sugerencia que activaste vos en Configuración: no es un paso pendiente.' }) : null;
-}
 
 // Un gráfico chico por indicador, con sus dos umbrales como líneas punteadas.
 function grafico(i) {

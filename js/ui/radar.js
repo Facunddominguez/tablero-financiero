@@ -7,6 +7,7 @@ import { simular, textoHito } from '../simulacion.js';
 import { tickersPropios } from '../estado.js';
 import { seccionNoticias } from './noticias.js';
 import { seccionDirectivos } from './directivos.js';
+import { seccionResumen } from './resumen.js';
 
 // Cuándo se podría abrir una tesis nueva, con rango (misma simulación que Informes → Proyección).
 function cuandoTesis(e) {
@@ -34,6 +35,8 @@ export function vistaRadar(ctx) {
   return h('div.vista.radar',
     h('header.vista-cab', h('h1', 'Radar'), h('p.nota', 'Lo que conviene tener a la vista: noticias de lo que seguís, qué compran los directivos y tu lista de seguimiento.')),
     ctx.plan.solo_observacion ? aviso('Nuevas tesis bloqueadas por regla R7: solo observación.', 'alerta.fijo') : null,
+
+    seccionResumen(ctx),
 
     seccionNoticias(e),
 

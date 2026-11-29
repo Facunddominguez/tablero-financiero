@@ -76,7 +76,7 @@ button, input, select { font: inherit; color: inherit; }
 .pie { max-width: var(--ancho); margin: 0 auto; padding: 1.5rem 1rem 2.5rem; color: var(--tinta-3); font-size: .8rem; text-align: center; }
 .nota, small { color: var(--tinta-2); font-size: .875rem; }
 h2 { font: 600 .78rem/1.2 var(--f-texto); letter-spacing: .09em; text-transform: uppercase; color: var(--tinta-3); margin-bottom: .75rem; }
-h2.sub { margin-top: 2rem; }
+h2.sub { margin-top: 1.4rem; }
 
 @media (max-width: 43rem) {
   /* sin backdrop-filter: si no, la barra pasa a ser el contenedor de la navegación fija */
@@ -88,7 +88,7 @@ h2.sub { margin-top: 2rem; }
 }
 
 /* ---------- Hoy: estado ---------- */
-.estado { padding: 1rem 0 2.25rem; }
+.estado { padding: .75rem 0 1.5rem; }
 .estado-etq { font-size: .78rem; letter-spacing: .09em; text-transform: uppercase; color: var(--tinta-3); }
 .estado-total { font: 500 clamp(2.9rem, 13vw, 4.6rem)/1.02 var(--f-num); letter-spacing: -.055em; font-variant-numeric: tabular-nums; margin: .15rem 0 .5rem; }
 .estado-total .moneda { font: 500 .3em/1 var(--f-texto); letter-spacing: .08em; color: var(--tinta-3); margin-right: .5em; vertical-align: .95em; }
@@ -98,18 +98,25 @@ h2.sub { margin-top: 2rem; }
 
 /* ---------- Hoy: pasos ---------- */
 .lista-pasos { border-top: 1px solid var(--linea-fuerte); }
-.paso { display: grid; grid-template-columns: 2.6rem 1fr; gap: 0 .5rem; padding: 1.35rem 0 1.4rem; border-bottom: 1px solid var(--linea); animation: entrar .25s ease both; }
-.paso-n { font: italic 500 2.1rem/1 var(--f-titulo); color: var(--acento); padding-top: .05rem; }
+.paso { display: grid; grid-template-columns: 2.2rem 1fr; gap: 0 .5rem; padding: 1rem 0 1.05rem; border-bottom: 1px solid var(--linea); animation: entrar .25s ease both; }
+.paso-n { font: italic 500 1.8rem/1 var(--f-titulo); color: var(--acento); padding-top: .05rem; }
 .paso h3 { font: 600 1.3rem/1.25 var(--f-titulo); letter-spacing: -.01em; text-wrap: balance; }
-.paso:first-child h3 { font-size: 1.6rem; }
+.paso:first-child h3 { font-size: 1.4rem; }
 .paso-porque { margin-top: .4rem; color: var(--tinta-2); font-size: .93rem; max-width: 38rem; }
 .paso-como { margin: .9rem 0 0; display: grid; gap: .4rem; counter-reset: como; }
 .paso-como li { position: relative; padding-left: 1.5rem; font-size: .96rem; }
 .paso-como li::before { counter-increment: como; content: counter(como); position: absolute; left: 0; top: .22em; width: 1.05rem; height: 1.05rem; border: 1px solid var(--linea-fuerte); border-radius: 50%; font: 600 .62rem/1rem var(--f-num); text-align: center; color: var(--tinta-2); }
-.paso-botones { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1.1rem; }
+.paso-botones { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .75rem; }
 .paso.informativo .paso-n { color: var(--tinta-3); }
 .paso.informativo h3 { font-size: 1.08rem; }
 .paso .chip { margin-bottom: .45rem; }
+.paso-principal { margin-top: .35rem; font-size: .96rem; color: var(--tinta); max-width: 38rem; }
+.paso-alerta { margin: -.4rem 0 .9rem; font-size: .85rem; color: var(--alerta); }
+.paso-alerta .linea-sync { font-size: inherit; }
+.paso-detalle { margin-top: .75rem; font-size: .93rem; }
+.paso-detalle summary { cursor: pointer; color: var(--tinta-2); font-size: .85rem; list-style: none; }
+.paso-detalle summary::before { content: '▸ '; } .paso-detalle[open] summary::before { content: '▾ '; }
+.paso-detalle[open] summary { margin-bottom: .4rem; }
 .todo-en-orden { padding: 1.6rem 0 1.8rem; border-block: 1px solid var(--linea-fuerte); }
 .todo-titulo { font: 600 1.7rem/1.2 var(--f-titulo); margin-bottom: .25rem; }
 .todo-en-orden p:last-child { color: var(--tinta-2); }
@@ -344,6 +351,11 @@ input[type="file"] { width: 100%; font-size: .9rem; }
 .leyenda-linea i { width: 1rem; height: 3px; border-radius: 2px; margin-right: .45rem; }
 .leyenda-linea i.punteada { height: 0; border-radius: 0; border-top: 2px dashed var(--tinta-2); }
 .leyenda-linea i.franja { height: .7rem; background: color-mix(in srgb, var(--serie-1) 22%, transparent); }
+.indicadores.compactos { grid-template-columns: repeat(3, 1fr); gap: .75rem; margin-top: 1.25rem; }
+.indicadores.compactos .indicador { display: block; color: inherit; text-decoration: none; min-width: 0; }
+.indicadores.compactos .indicador-etq { font-size: .68rem; letter-spacing: .06em; }
+.indicadores.compactos .indicador-valor { font-size: 1.3rem; margin: .1rem 0 .4rem; }
+.indicadores.compactos .indicador-meta { font-size: .72rem; margin-top: .4rem; }
 .indicador-rango { display: block; margin-top: .3rem; text-decoration-color: var(--linea-fuerte); text-underline-offset: 3px; }
 .tabla-hitos .tabla td:first-child { white-space: normal; min-width: 8.5rem; }
 .tabla-hitos .tabla td.num, .tabla-hitos .tabla th { font-size: .82rem; }
