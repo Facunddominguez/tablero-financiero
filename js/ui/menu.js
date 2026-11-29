@@ -129,7 +129,7 @@ function importarExcel(ctx) {
       } catch (err) { poner(salida, aviso(err.message, 'mal')); }
     },
   });
-  const d = dialogo('Importar el Excel de Balanz', h('div.formulario',
+  const d = dialogo('Excel de Balanz', h('div.formulario',
     h('ol.pasos-ayuda', h('li', 'En Balanz web, descargá el reporte de resultados por lotes (Excel o CSV).'), h('li', 'Tiene que traer las columnas Cantidad, Ticker, Fecha, Precio de compra, Moneda, Gastos y Dolar MEP.'), h('li', 'Elegilo acá abajo. Vas a ver las diferencias antes de confirmar.')),
     campo('Archivo de resultados por lotes (.xlsx o .csv)', archivo), salida), { ancho: '36rem' });
   return d;
@@ -497,7 +497,7 @@ function respaldo(ctx) {
 const SECCIONES = {
   importar: ['Excel de Balanz', 'Actualiza lotes y cantidades', importarExcel],
   movimiento: ['Registrar un movimiento', 'Dividendo, cupón, venta o un aporte viejo', registrarMovimiento],
-  decisiones: ['Anotar una decisión', 'Qué hiciste y por qué; ahí también se lee el registro', decisiones],
+  decisiones: ['Anotar una decisión', 'Qué hiciste y por qué', decisiones],
   prediccion: ['Anotar una predicción', 'Qué esperás, con qué probabilidad y hasta cuándo', nuevaPrediccion],
   sincronizar: ['Sincronizar', 'Ver tus cambios en otros dispositivos', sincronizar],
   configuracion: ['Configuración', 'Ingreso, día de cobro, apariencia', configuracion],

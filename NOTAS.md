@@ -11,12 +11,16 @@ Herramienta personal de seguimiento de inversiones.
 ## Uso diario
 
 1. Abrí el link. La primera vez en cada dispositivo pide la clave; con "Recordar en este dispositivo" no la vuelve a pedir (salvo que se bloquee por inactividad).
-2. **Hoy** dice qué hacer. Cada paso tiene Hecho / Posponer / Descartar.
+2. **Hoy** entra en una pantalla y media: el patrimonio (con de cuándo son los precios y el estado de la sincronización), **Próximos pasos**, **Para saber** y tres indicadores en una fila.
+   - Cada paso tiene Hecho / Posponer / Descartar. Un paso de compra trae **una línea principal** (qué, cuánto, límite y ventana); el precio justo, la hora de los precios y los papeles salteados están detrás de **Detalle**.
+   - Si los precios tienen más de una hora con la ventana abierta, arriba de los pasos aparece **Actualizar ahora**.
+   - **Para saber** son tres líneas como máximo, de una oración y con su enlace: el resumen del sábado, una regla incumplida, avisos, el semáforo argentino o el clima (solo el día que cambian de color y el siguiente; si siguen en rojo o tenso, los lunes), el aporte extra, el próximo evento del calendario. Si hay más, la tercera dice cuántas quedan y abre **Hoy → Para saber** (`#hoy/saber`) con todo, los avisos como tarjetas con su "Visto" y las reglas que mandan hoy. Nada de eso es una tarea.
 3. Una vez por mes: **Aportar → ¿Cuánto invierto este mes?** Cargás el extracto del banco y, en seis pasos, sale cuánto invertir y en qué.
 4. Para comprar o vender, mirá la ventana que dice el paso. Si dice que no hay precio justo, o los precios tienen más de una hora, tocá **Actualizar ahora** dentro de la ventana.
-5. Debajo del patrimonio se ve siempre de cuándo son los precios (tocá para ver cada fuente) y el estado de la sincronización.
-6. **Para saber** junta lo informativo: el semáforo argentino, el clima de mercado, lo que viene en 14 días y los avisos. Nada de eso es una tarea.
-7. Los sábados aparece **Desde la última vez** con el resumen de la semana, hasta que lo marcás leído.
+5. Los sábados, la línea **Resumen del sábado: N novedades de tu cartera y N señales → Ver** abre el resumen completo arriba de **Radar** (`#radar/resumen`), hasta que lo marcás leído.
+6. **Radar** es lo que conviene tener a la vista: noticias (2 por empresa), compras de directivos (una fila por empresa) y, plegado, el resto (más señales, watchlist, reglas para abrir una tesis, predicciones y carteras fantasma).
+7. **Informes** tiene cinco pestañas: Mes (mensual y rendimiento), Proyección, Trimestral (con riesgo, semáforo y clima), Calendario y Contador. Los nombres viejos (Mensual, Rendimiento, Anual, Predicciones y fantasmas) siguen abriendo lo que corresponde.
+8. El menú **⋯** tiene dos grupos. **Cargar**: Excel de Balanz, movimiento, decisión y predicción. **Ajustes**: sincronizar, configuración, supuestos, seguridad, respaldo y fuentes.
 
 ## Qué seguir
 
@@ -26,7 +30,7 @@ Una acción local se sigue por su ADR (PAMP → PAM, YPFD → YPF), una ON del b
 
 ## Calendario
 
-**Hoy → Para saber** muestra los próximos 14 días; **Informes → Calendario**, los próximos 90: balances y fechas ex dividendo de lo que seguís, reuniones de la Fed, publicación de la inflación de EE.UU. y del INDEC, la revisión anual de MSCI, las elecciones, feriados y cupones.
+**Informes → Calendario** muestra los próximos 90 días (en **Hoy → Para saber** hay una línea con el próximo evento de los 14 días siguientes): balances y fechas ex dividendo de lo que seguís, reuniones de la Fed, publicación de la inflación de EE.UU. y del INDEC, la revisión anual de MSCI, las elecciones, feriados y cupones.
 
 - Junto a cada balance cercano (45 días o menos) va el **movimiento que descuentan las opciones**: compra y venta de la base más cercana al precio, primer vencimiento posterior al balance, ÷ precio. Solo con puntas válidas: si no las hay, no se muestra. No dice para qué lado.
 - Las fechas de balance salen de Yahoo Finance y pueden cambiar. Yahoo no publica la próxima fecha ex dividendo de los ETF.
@@ -34,17 +38,19 @@ Una acción local se sigue por su ADR (PAMP → PAM, YPFD → YPF), una ON del b
 
 ## Noticias
 
-**Radar → Noticias importantes** muestra, por empresa, las de materialidad 2 o más de los últimos 30 días, con su fuente.
+**Radar → Noticias importantes** muestra, por empresa, las de materialidad 2 o más de los últimos 30 días, con su fuente: dos a la vista y el resto en "Ver más". Cuando varios medios cuentan el mismo hecho (misma empresa y mismo día, en el mismo idioma o en español e inglés), es una sola noticia con todos sus enlaces.
 
 - Fuentes: SEC EDGAR (8-K con sus ítems, 10-Q, 10-K, 6-K de los ADR con un extracto, y formulario 4 agrupado por día) y Google News en español e inglés. Sin duplicados, 30 días, hasta 40 por empresa (`data/noticias.json`). De SPY, EFA, EEM, IWM, SMH y ARGT no se buscan noticias en Google (`noticias.sin_google` en `tools/mercado_config.json`).
 - **BYMA y CNV** no tienen un acceso público estable a los hechos relevantes: para las argentinas se usan sus 6-K y Google News.
 - **Clasificación**: materialidad 0 a 3, categoría, si un analista recomienda comprar o vender, y una línea en castellano. La IA solo clasifica lo que se le pasa: si la línea trae un número que no está en la noticia, o una recomendación propia, se muestra el título original. "Por reglas" quiere decir que no la leyó una IA.
 - **Proveedor** (`ia.proveedor` en `tools/mercado_config.json`): hoy `gemini` (decisión del dueño, 27/11/2026); también `haiku` (`claude-haiku-5-5`) o `ninguno`. Con Gemini: cadena de modelos (`modelos_gemini`), saltea los que ya no existen, 30 s por pedido, 2 reintentos con espera creciente, descarta un modelo tras 3 fallas seguidas, y pasa a Haiku o al filtro por reglas. Los formularios 4 no gastan IA.
 - Cada corrida clasifica solo lo nuevo (hasta 60 noticias, 60.000 tokens, 150 s); lo que falta queda para la próxima. Si una corrida termina sin ningún modelo, aparece en "Para saber" y en el resumen.
+- **Señal explícita de analista solo si la empresa que seguís es la recomendada**, no la que recomienda: "JPMorgan recomienda comprar Deere" es una señal sobre Deere, no sobre JPM. La IA devuelve el `sujeto` de la recomendación (y se contrasta con la empresa seguida) y un filtro por reglas descarta los titulares donde la empresa es el único banco o analista que nombra el titular; también corrige lo ya guardado. Una recomendación descartada pasa a materialidad 1, como un precio objetivo suelto.
+- **Menos noticias, sin subir el tope de 60 por corrida**: Google News busca por el nombre de la empresa cuando el ticker tiene 1 o 2 letras (y solo vale el titular que la nombra; sin nombre conocido no se busca), como mucho 3 por empresa y día de Google News (siempre se conservan las de materialidad 2 o más) y se juntan los duplicados antes de mandarlos a la IA. En `data/ia_uso.json` cada corrida anota `entraron`, `descartadas` (por motivo: repetidas, agrupadas, tope por día, sin la empresa…) y `sin_clasificar`.
 
 ## Compras de directivos
 
-**Radar → Compras de directivos con puntaje**: formularios 4 de los últimos 30 días de lo que seguís y de las empresas del filtro de OpenInsider. Solo compras y ventas en el mercado; las ventas se destacan si son de 3 o más directivos.
+**Radar → Compras de directivos**: formularios 4 de los últimos 30 días de lo que seguís y de las empresas del filtro de OpenInsider. Solo compras y ventas en el mercado; las ventas se destacan si son de 3 o más directivos. Hay **una fila por empresa** (cuántos directivos, monto total y mejor puntaje) y, al tocarla, cada compra. Detrás de **Ver más señales** quedan las empresas sin CEDEAR que no tenés, las ventas de empresas que no tenés y las compras en grupo generales (OpenInsider).
 
 - Puntaje 0 a 100: no rutinaria (30), cargo (20), cuánto sube su tenencia (15), monto contra el tamaño de la empresa (15), caída en los 6 meses previos (10) y cantidad de compradores (10). Pesos y topes en `data/supuestos.json` (`radar_directivos`), **criterio propio, a calibrar**. Lo que no se puede saber suma cero.
 - "Rutinaria" (Cohen, Malloy y Pomorski): operó en ese mismo mes los tres años anteriores. Para ser "oportunista" tiene que haber presentado algo en cada uno de esos tres años; si no, "sin historia" (vale la mitad). Es una aproximación: se miran las presentaciones del directivo, no solo sus operaciones de mercado.
@@ -52,7 +58,7 @@ Una acción local se sigue por su ADR (PAMP → PAM, YPFD → YPF), una ON del b
 
 ## Resumen del sábado
 
-Sábados 12:00 (workflow "Resumen del sábado", también con *Run workflow* o desde cron-job.org: la guía está en ⋯ → Fuentes y fechas). Orden fijo: tu cartera (noticias materiales, eventos de 7 días, alertas y cambios del semáforo), señales explícitas (compras de directivos accionables con buen puntaje y recomendaciones de analistas) y una línea de contexto. Lo redacta el proveedor de IA (Gemini, con Claude de reserva si hay clave, o Claude Haiku) a partir de un JSON de hechos; si trae un número o una empresa que no está en los hechos, o una recomendación, se usa la plantilla. Sin clave, siempre plantilla. Llega por ntfy con el link y queda en `data/resumen.json`.
+En **Hoy** es una línea con el conteo y un enlace que lo abre completo arriba de **Radar**. Sábados 12:00 (workflow "Resumen del sábado", también con *Run workflow* o desde cron-job.org: la guía está en ⋯ → Fuentes y fechas). Orden fijo: tu cartera (noticias materiales, eventos de 7 días, alertas y cambios del semáforo), señales explícitas (compras de directivos accionables con buen puntaje y recomendaciones de analistas) y una línea de contexto. Lo redacta el proveedor de IA (Gemini, con Claude de reserva si hay clave, o Claude Haiku) a partir de un JSON de hechos; si trae un número o una empresa que no está en los hechos, o una recomendación, se usa la plantilla. Sin clave, siempre plantilla. Llega por ntfy con el link y queda en `data/resumen.json`.
 
 Es público: no lleva montos ni cantidades tuyas. Usa los umbrales de `data/supuestos.json`, no los que cambiaste en la app (esos están cifrados).
 
@@ -92,13 +98,13 @@ Cada corrida anota proveedor, modelo, pedidos, errores, tokens y costo en `data/
 ## Predicciones y carteras fantasma
 
 - **Editar y borrar**: cada predicción y cada cartera fantasma tiene "Editar" y "Borrar" (y "Quitar" para un ticker). En una predicción resuelta se corrige el resultado, no la probabilidad.
-- **Predicciones**: ⋯ → Anotar una predicción (o Radar → "Antes de abrir una tesis nueva"). Cuando vence, aparece en Hoy para marcar si se cumplió. **Informes → Predicciones y fantasmas** muestra el puntaje de Brier (0 es perfecto) y el acierto por rango de probabilidad.
+- **Predicciones**: ⋯ → Anotar una predicción (o Radar → "Antes de abrir una tesis nueva"). Cuando vence, aparece en Hoy para marcar si se cumplió. **Radar → Predicciones y carteras fantasma** muestra el puntaje de Brier (0 es perfecto) y el acierto por rango de probabilidad.
 - **Fantasmas**: "Seguir como fantasma" en Radar, o solas desde el radar de directivos. Se comparan con SPY a 1, 3, 6 y 12 meses. Su historia se baja sola después de sincronizar.
 - **Satélites contra su referencia**: en el Trimestral, con **Cambiar las referencias**. Las predeterminadas están en `js/diario.js` (sin referencia propia, SPY).
 
 ## Proyección con rangos
 
-**Informes → Proyección** (y los indicadores de Hoy, y Radar) simulan 2.000 caminos mensuales con semilla fija: los mismos datos dan el mismo resultado.
+**Informes → Proyección** (y "cuándo se podría abrir una tesis" en Radar) simulan 2.000 caminos mensuales con semilla fija: los mismos datos dan el mismo resultado.
 
 - Cada mes entra el aporte de la proyección de siempre (promedio de los últimos cierres; si no hay, ingreso menos gasto habitual), todo al núcleo y primero a lo más atrasado. No se vende nada.
 - Para R3, R5, R6 y "lugar para una tesis nueva": la fecha para la que ya se logró en 1, en 5 y en 9 de cada 10 caminos, y la chance antes de 12 y 24 meses.
@@ -113,7 +119,7 @@ Cada corrida anota proveedor, modelo, pedidos, errores, tokens y costo en `data/
 
 ## Semáforo argentino, reserva en pesos y elecciones
 
-En **Hoy → Para saber** (una línea) e **Informes → Trimestral**.
+En **Informes → Trimestral** y, en **Hoy → Para saber**, una línea solo el día que el semáforo cambia de color (y el siguiente) o, si sigue en rojo, los lunes. Lo lee del registro diario `data/semaforo.json`, así Hoy no necesita bajar el detalle.
 
 - **Semáforo**: riesgo país, canje, brecha MEP contra oficial, e YPF y PAM contra SPY a 30 días. Toma el peor y dice cuál lo puso así. En rojo solo sugiere revisar R6B y la parte en pesos de la reserva.
 - **Reserva en pesos**: mes a mes, cuánto tenía que subir el MEP para que el fondo en dólares le ganara a la tasa de plazo fijo, cuánto subió y qué rindieron tus fondos en pesos.
@@ -122,7 +128,7 @@ En **Hoy → Para saber** (una línea) e **Informes → Trimestral**.
 
 ## Clima de mercado y aporte extra
 
-- Línea en "Para saber" e Informes → Trimestral: sobretasa de bonos de alto riesgo, curva 10 años contra 3 meses, VIX, SPY contra su promedio de 200 ruedas y condiciones financieras (NFCI), cada uno "tranquilo", "atento" o "tenso", con su historia.
+- Informes → Trimestral y, con la misma regla que el semáforo (el día que cambia de lectura o los lunes si sigue "tenso"), una línea en "Para saber": sobretasa de bonos de alto riesgo, curva 10 años contra 3 meses, VIX, SPY contra su promedio de 200 ruedas y condiciones financieras (NFCI), cada uno "tranquilo", "atento" o "tenso", con su historia.
 - **Calibrar umbrales**: ⋯ → Supuestos → "Proponer umbrales del semáforo y del clima con la historia". Calcula percentiles (75 y 90, editables) y completa los campos; nada cambia hasta "Guardar".
 - **Aporte extra** (⋯ → Configuración), apagado de fábrica: si la reserva tiene excedente (R1) y el núcleo cae más de 15% desde su máximo, sugiere usar la mitad del excedente (los dos valores se cambian). No es un paso y nunca sugiere vender ni frenar aportes. El máximo se mide con la historia diaria disponible (desde junio de 2024).
 
@@ -225,9 +231,11 @@ Se edita `privado/datos_iniciales.json` y se vuelve a cifrar con `cifrar` (mismo
 | `js/sync.js` | Leer, fusionar y subir el archivo cifrado a GitHub; pedir precios nuevos (`actualizarMercado`). |
 | `js/seguridad.js` | Fortaleza de la clave, generador de frases, guardado local cifrado, bloqueo. |
 | `js/cripto.js`, `js/db.js` | WebCrypto e IndexedDB. |
+| `js/hoy.js` | Qué se cuenta en Hoy además de los pasos: las tres líneas de "Para saber", cuándo mostrar el semáforo y el clima, el conteo del resumen. Puro. |
+| `js/rutas.js` | Qué archivos grandes usa cada vista y los nombres viejos de las pestañas. Puro. |
 | `js/ui/*.js` | Pantallas, menú y el paso a paso del mes (`mes.js`). |
 | `js/pruebas.js` | Pruebas; corren en `tests.html` y con `node tools/pruebas_node.mjs`. |
-| `js/pruebas_publicas.js`, `js/pruebas_ronda2.js`, `js/pruebas_ronda3.js` | Pruebas que no usan datos privados; también corren en cada PR. |
+| `js/pruebas_publicas.js`, `js/pruebas_ronda2.js`, `js/pruebas_ronda3.js`, `js/pruebas_ronda4.js` | Pruebas que no usan datos privados; también corren en cada PR. |
 | `tools/mercado.py` | Escribe `data/market.json`, `data/insiders.json`, `data/historico.json` y `data/feriados_ar.json`. Si una fuente falla, conserva el último dato y lo marca `stale`. |
 | `tools/contexto.py` | Escribe `data/argentina.json` (riesgo país, tasa, cuotapartes, elección), `data/clima.json` y `data/largo_plazo.json`, con el mismo criterio y un tope de tiempo por corrida. |
 | `tools/senales.py` | Corre lo de abajo, cada parte por separado: `sec.py` (SEC y CIK), `calendario.py` (`agenda.json`), `noticias.py` (`noticias.json`), `clasificar.py` (`ia_uso.json`) y `directivos.py` (`directivos.json`). |
@@ -300,6 +308,12 @@ Lo de funciones que se sacaron se ignora al leer y no se vuelve a guardar (`sinR
 | Elección 2027 | Kalshi `/trade-api/v2/events?series_ticker=KXARGENTINAPRES`; Polymarket `gamma-api.polymarket.com/events?slug=…` (solo desde GitHub) |
 | Histórico de lo que tenés | Yahoo Finance: `data/seguimiento.json` más `historico_extra` de `tools/mercado_config.json` (solo para reconstruir la evolución de tu cartera antes de los registros diarios; si un ticker falla no frena al resto) |
 
+## Archivos que se piden al abrir una vista
+
+Para que abrir la app baje poco (en la copia real, unos 265 KB en lugar de unos 870 KB), `noticias.json`, `directivos.json`, `clima.json` y `argentina.json` no se piden al arrancar: se piden la primera vez que se abre una vista que los usa (`ctx.cargar` en `js/app.js`; la tabla está en `js/rutas.js`). Hoy y Aportar no usan ninguno. Cartera pide `argentina.json` (para el riesgo); Informes → Proyección, también; Informes → Trimestral, `argentina.json` y `clima.json`; Radar, `noticias.json` y `directivos.json` (y `argentina.json` al abrir la watchlist, por la simulación); ⋯ → Fuentes y fechas y ⋯ → Supuestos, los que necesitan. Con permiso de GitHub se leen directo de la API y se refrescan junto con los precios; sin permiso, de la página publicada. Mientras bajan se ve "Cargando…".
+
+Una consecuencia: las **señales de directivos** que entran solas como carteras fantasma se anotan cuando se abre Radar (que es cuando se baja `directivos.json`), no al abrir la app.
+
 ## Probar en la computadora
 
 ```bash
@@ -315,6 +329,15 @@ node tools/chequear_modulos.mjs && node tools/pruebas_publicas.mjs
 python tools/pruebas_alertas.py && python tools/pruebas_mercado.py
 ```
 
+En un navegador, con la cartera inventada de `js/ejemplo.js` cifrada con una clave de prueba (nada privado; necesita Playwright, no forma parte de las pruebas públicas):
+
+```bash
+NODE_PATH=$(npm root -g) node tools/humo.mjs                 # recorre las vistas, abre lo plegado y el menú, y comprueba la carga diferida
+NODE_PATH=$(npm root -g) node tools/capturas.mjs docs/capturas despues   # capturas de 390 x 844 y alto de cada vista
+```
+
+`REALES=1` usa las noticias y los formularios 4 reales (públicos) en lugar de los de ejemplo, y `SIN_RESUMEN=1` quita el resumen del sábado. Las capturas de la ronda 4, antes y después, están en `docs/capturas/`.
+
 Las respuestas grabadas de `tools/grabadas/` que dicen `formato` se armaron a mano con el formato de la fuente (SEC `company_tickers` y 6-K, Gemini y Claude): no hubo clave ni contacto declarado para grabarlas.
 
 El Action de mercado instala `yfinance` desde `tools/requirements.txt` (rango acotado a la versión mayor actual) y deja la versión en el registro de la corrida.
@@ -323,7 +346,7 @@ Los cambios de código van por rama y PR; a `main` solo escriben directo el Acti
 
 ## Cómo se mide el rendimiento (Informes)
 
-Una sola vara en Rendimiento, Mensual y Trimestral: **rendimiento por tiempo** en USD MEP, sin descontar inflación salvo la columna "Descontando inflación".
+Una sola vara en Informes → Mes (mensual y rendimiento) y Trimestral: **rendimiento por tiempo** en USD MEP, sin descontar inflación salvo la columna "Descontando inflación".
 
 - **Tu cartera**: encadena la variación de un punto al siguiente descontando lo que entró (los aportes no cuentan como ganancia).
   - Desde el primer registro diario: los valores guardados cada día que se abre la app (solo con precios de mercado). Un aporte cargado con fecha anterior cuenta el día en que se cargó, que es cuando aparece en los registros.

@@ -455,7 +455,7 @@ export function planificador(e, hoy = e.hoy) {
   if (antig > cfg.dias_resumen_viejo) agregar({
     id: `excel-${e.fecha_resumen}`, tipo: 'datos', titulo: 'Subí el Excel de lotes de Balanz',
     porque: `El último resumen cargado es del ${fmt.fecha(e.fecha_resumen)} (hace ${antig} días). Sin eso, cantidades y costos pueden estar desactualizados.`,
-    como: ['En Balanz web: Reportes → Resultados por lotes', 'Elegí la fecha de hoy y descargá en Excel', 'Acá: menú ⋯ → Importar Excel de Balanz y elegí el archivo'],
+    como: ['En Balanz web: Reportes → Resultados por lotes', 'Elegí la fecha de hoy y descargá en Excel', 'Acá: menú ⋯ → Cargar → Excel de Balanz y elegí el archivo'],
     accion: { tipo: 'importar' },
   });
 
