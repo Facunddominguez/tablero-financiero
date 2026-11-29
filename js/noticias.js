@@ -9,6 +9,12 @@ const PRIORIDAD = { cartera: 0, watchlist: 1, fantasma: 2 };
 // ¿La clasificó un modelo o el filtro por reglas?
 export const porReglas = x => !x.por || x.por.proveedor === 'reglas';
 
+// Las fuentes de una noticia: si el Action juntó varias que contaban el mismo hecho, todas; si no, la suya.
+export function fuentesDe(x) {
+  const lista = (x.fuentes || []).filter(f => f?.url);
+  return lista.length ? lista : [{ medio: x.medio || x.fuente, url: x.url, idioma: x.idioma }];
+}
+
 // Noticias de materialidad `minimo` o más de los últimos `dias` días, agrupadas por empresa:
 // [{ ticker, nombre, en, items }] — primero lo que tenés en cartera y, dentro de cada lista, lo más nuevo.
 export function noticiasMateriales(e, { minimo = MINIMO_MATERIAL, dias = 30, hoy = e.hoy } = {}) {

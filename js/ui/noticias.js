@@ -1,12 +1,14 @@
 // Noticias en pantalla: las materiales por empresa (Radar) y el aviso de la clasificación (Para saber).
 import { h, fmt } from '../util.js';
 import { chip } from './comun.js';
-import { noticiasMateriales, avisoIA, usoIA, porReglas, NOMBRE_MATERIALIDAD } from '../noticias.js';
+import { noticiasMateriales, avisoIA, usoIA, porReglas, fuentesDe, NOMBRE_MATERIALIDAD } from '../noticias.js';
 
 const A_LA_VISTA = 3;
 
+// Un enlace por fuente: una noticia que juntó el mismo hecho en español y en inglés lleva todas.
 export function enlaceFuente(x) {
-  return h('a', { href: x.url, target: '_blank', rel: 'noopener noreferrer', title: x.titulo }, `${x.medio || x.fuente} ↗`);
+  const fuentes = fuentesDe(x);
+  return fuentes.map((f, i) => [i ? ', ' : null, h('a', { href: f.url, target: '_blank', rel: 'noopener noreferrer', title: x.titulo }, `${f.medio || x.fuente} ↗`)]);
 }
 
 function noticia(x) {

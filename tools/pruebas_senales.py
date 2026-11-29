@@ -816,6 +816,132 @@ def radar_con_tope_y_sin_contacto():
     assert g["stale"] and "SEC_CONTACTO" in g["aviso"] and g["compras"] == r["compras"]
 
 
+# ---------- ronda 4 · menos ruido y recomendaciones del lado correcto ----------
+def recomendacion_solo_si_es_la_recomendada():
+    def x(t, titulo, **mas):
+        return dict({"t": t, "titulo": titulo, "fuente": "Google News", "recomendacion": "compra", "materialidad": 2,
+                     "categoria": "recomendación explícita de analista"}, **mas)
+    jpm = "JPMORGAN CHASE"
+    # el caso real del 27/11/2026: JPMorgan recomienda comprar Deere, y eso no es una señal sobre JPM
+    for titulo in ("Deere & Company : Obtiene una recomendación de compra de JPMorgan Chase", "Camden Property Trust : JPMorgan Chase da una recomendación de compra",
+                   "JPMorgan upgrades Deere to overweight"):
+        n = x("JPM", titulo)
+        assert clasificar.corregir_recomendacion(n, jpm) and n["recomendacion"] == "ninguna" and n["materialidad"] == 1, titulo
+    deere = x("DE", "Deere & Company : Obtiene una recomendación de compra de JPMorgan Chase")
+    assert not clasificar.corregir_recomendacion(deere, "Deere") and deere["recomendacion"] == "compra", "para Deere sí es una señal"
+    # si otro banco recomienda al banco, o el titular habla de sus acciones, sí cuenta
+    for titulo in ("Goldman Sachs upgrades JPMorgan to buy", "JPMorgan stock upgraded to buy by UBS"):
+        assert not clasificar.corregir_recomendacion(x("JPM", titulo), jpm), titulo
+    assert not clasificar.corregir_recomendacion(x("JNJ", "Erste Group retoma calificación de Johnson & Johnson con Compra"), "JOHNSON & JOHNSON")
+    # la IA devuelve el sujeto de la recomendación
+    assert clasificar.es_el_sujeto("Deere & Company", "DE", "Deere") and not clasificar.es_el_sujeto("Deere & Company", "JPM", jpm)
+    assert clasificar.es_el_sujeto("JPMorgan", "JPM", jpm) and not clasificar.es_el_sujeto("", "JPM", jpm)
+    n = x("JPM", "Un banco recomienda una acción")
+    assert clasificar.corregir_recomendacion(n, jpm, sujeto="Deere") and n["recomendacion"] == "ninguna"
+    n = x("JPM", "Un banco recomienda una acción")
+    assert not clasificar.corregir_recomendacion(n, jpm, sujeto="JPMorgan Chase") and n["recomendacion"] == "compra"
+    n = x("JPM", "Un banco recomienda una acción")
+    assert clasificar.corregir_recomendacion(n, jpm, sujeto="") and n["recomendacion"] == "ninguna", "recomienda pero sin sujeto: no se sostiene"
+    assert not clasificar.corregir_recomendacion(dict(x("JPM", "nada"), recomendacion="ninguna"), jpm)
+    assert "sujeto" in clasificar.ESQUEMA["properties"]["noticias"]["items"]["required"]
+    ok = '{"noticias":[{"id":"n1","materialidad":2,"categoria":"otro","recomendacion":"compra","sujeto":"Deere","linea":"a"}]}'
+    assert clasificar.leer_respuesta(ok)["n1"]["sujeto"] == "Deere"
+    # de punta a punta: lo que dijo la IA se contrasta con la empresa seguida
+    class CadenaFalsa:
+        def __init__(self, cfg, entorno, registro):
+            self.modelos = [("gemini", "m", "k")]
+        disponibles = lambda self: [1]  # noqa: E731
+        hay_margen = lambda self: True  # noqa: E731
+
+        def pedir(self, usuario):
+            fila = lambda i, suj: {"id": f"n{i}", "materialidad": 2, "categoria": "recomendación explícita de analista", "recomendacion": "compra", "sujeto": suj, "linea": "Hay una recomendación de compra."}  # noqa: E731,E501
+            return {"n1": fila(1, "Deere & Company"), "n2": fila(2, "Johnson & Johnson")}, "gemini", "m"
+        _anotar = lambda *a, **k: None  # noqa: E731
+    cola = [{"id": "a", "t": "JPM", "fuente": "Google News", "fecha": "2026-11-27T10:00:00Z", "titulo": "Un banco recomienda comprar una acción"},
+            {"id": "b", "t": "JNJ", "fuente": "Google News", "fecha": "2026-11-27T09:00:00Z", "titulo": "Un banco recomienda comprar una acción"}]
+    with parches((clasificar, "Cadena", CadenaFalsa)):
+        r = clasificar.clasificar(cola, config_ia(proveedor="gemini"), CLAVES, "x", {"JPM": jpm, "JNJ": "JOHNSON & JOHNSON"})
+    assert [c["recomendacion"] for c in cola] == ["ninguna", "compra"] and r["recomendaciones_del_emisor"] == 1, (cola, r)
+    assert cola[1]["sujeto"] == "Johnson & Johnson" and "sujeto" not in cola[0] or cola[0]["sujeto"] == "Deere & Company"
+
+
+def mismo_hecho_una_sola_noticia():
+    def n(i, fecha, titulo, idioma, medio, **mas):
+        return dict({"id": i, "t": "JNJ", "fecha": fecha, "titulo": titulo, "fuente": "Google News", "idioma": idioma, "medio": medio, "url": f"https://news.google.com/{i}"}, **mas)
+    es1 = n("e1", "2026-11-27T10:00:00Z", "Erste Group retoma calificación de Johnson & Johnson con Compra", "es", "Investing")
+    es2 = n("e2", "2026-11-27T11:00:00Z", "Erste Group reanuda su calificación de Johnson & Johnson con Compra", "es", "MarketScreener")
+    en1 = n("n1", "2026-11-27T12:00:00Z", "Erste Group resumes Johnson & Johnson stock rating with Buy on growth outlook", "en", "Yahoo")
+    otra = n("o1", "2026-11-27T13:00:00Z", "Johnson & Johnson pierde un juicio por talco en Missouri", "es", "Infobae")
+    ayer = n("y1", "2026-11-26T10:00:00Z", "Erste Group inicia la cobertura de Johnson & Johnson", "es", "Otro")
+    cuenta = {}
+    r = noticias.agrupar([es1, es2, en1, otra, ayer], {"JNJ": "Johnson & Johnson"}, cuenta)
+    assert len(r) == 3 and cuenta == {"agrupadas": 2}, [x["titulo"] for x in r]
+    junta = next(x for x in r if x.get("fuentes"))
+    assert {f["medio"] for f in junta["fuentes"]} == {"Investing", "MarketScreener", "Yahoo"} and len(junta["fuentes"]) == 3, junta
+    assert set(junta["ids"]) | {junta["id"]} == {"e1", "e2", "n1"} and junta["idioma"] == "es", "queda la que está en castellano"
+    assert {x["id"] for x in r} >= {"o1", "y1"}, "otro hecho u otro día no se junta"
+    # en cuanto una noticia entra en otra, no vuelve a entrar sola en la próxima corrida
+    r2 = noticias.fusionar(r, [es2, en1], "2026-11-28", cuenta={})
+    assert sum(1 for x in r2 if x["id"] in ("e1", "e2", "n1")) == 1 and not any(x["id"] in ("e2", "n1") for x in r2 if not x.get("ids"))
+    # con la línea de la IA (siempre en castellano) se juntan titulares en idiomas distintos que no se parecían
+    a = n("a", "2026-11-27T10:00:00Z", "Pfizer rival J&J wins approval for lung drug", "en", "X", linea="J&J obtuvo la aprobación de un fármaco para el pulmón.", categoria="otro",
+          por={"proveedor": "gemini"}, materialidad=2)
+    b = n("b", "2026-11-27T11:00:00Z", "J&J consigue luz verde para un medicamento pulmonar", "es", "Y", linea="J&J obtuvo la aprobación de un medicamento para el pulmón.", categoria="otro",
+          por={"proveedor": "gemini"}, materialidad=2)
+    assert len(noticias.agrupar([a, b], {"JNJ": "Johnson & Johnson"})) == 1
+    sec_a = dict(es1, id="s1", fuente="SEC"), dict(es1, id="s2", fuente="SEC")
+    assert len(noticias.agrupar(list(sec_a))) == 2, "las de la SEC no se juntan"
+
+
+def menos_noticias_y_conteo():
+    def n(i, hora, titulo, **mas):
+        return dict({"id": i, "t": "AAA", "fecha": f"2026-11-27T{hora}:00:00Z", "titulo": titulo, "fuente": "Google News", "idioma": "es", "url": f"https://x/{i}", "materialidad": 0}, **mas)
+    temas = ["Lanzan un nuevo producto", "Cambia la tasa de interés", "Inauguran una planta en Neuquén", "Presentan un informe de sostenibilidad",
+             "Anuncian un acuerdo con proveedores", "Récord de ventas en octubre"]
+    nuevas = [n(f"i{k}", f"{8 + k:02d}", t) for k, t in enumerate(temas)]
+    nuevas += [n("m", "20", "Fusión grande anunciada", materialidad=2), n("repe", "21", "Cambia la tasa de interés!")]
+    cuenta = {}
+    r = noticias.fusionar([], nuevas, "2026-11-28", cuenta)
+    del_dia = [x for x in r if x["t"] == "AAA"]
+    assert len(del_dia) == noticias.MAXIMO_POR_TICKER_DIA and any(x["id"] == "m" for x in del_dia), "tope por día, y lo relevante se queda"
+    assert cuenta == {"repetidas": 1, "tope_por_dia": 4}, cuenta
+    # empresas de una o dos letras: se busca por el nombre de la empresa y el titular tiene que nombrarla
+    rss = RSS_CORTO
+    cfg = dict(mercado.CFG, noticias={"nombres": {"V": "Visa"}, "sin_google": []})
+    pedidos = []
+
+    def probar():
+        m = mercado
+        cuenta2 = {}
+        hallazgos, p, f = noticias.buscar_google(m, ["V", "C"], cfg["noticias"], {"mapa": {}}, "2026-11-01", noticias._reloj() + 100, cuenta2)
+        assert [x["t"] for x in hallazgos] == ["V"] * 4 and p == 2 and f == 0, (hallazgos, p, f)
+        assert {x["titulo"] for x in hallazgos} == {"Visa amplía su programa de pagos", "Visa y Mastercard: qué cambia para los comercios"}
+        assert cuenta2 == {"sin_nombre": 1, "sin_la_empresa": 4}, cuenta2
+        assert all("Visa" in u and "q=%22V%22" not in u for u in pedidos) and len(pedidos) == 2 and "acciones" in pedidos[0], pedidos
+    with parches((mercado, "bajar", lambda url, **k: pedidos.append(url) or rss), (noticias, "_dormir", lambda s: None)):
+        probar()
+
+
+RSS_CORTO = """<?xml version="1.0"?><rss><channel>
+<item><title>Visa amplía su programa de pagos - Reuters</title><link>https://news.google.com/a</link><source>Reuters</source><pubDate>Thu, 26 Nov 2026 10:00:00 GMT</pubDate></item>
+<item><title>Venezuela elimina el requisito de visado para panameños - Otro</title><link>https://news.google.com/b</link><source>Otro</source><pubDate>Thu, 26 Nov 2026 11:00:00 GMT</pubDate></item>
+<item><title>Visa y Mastercard: qué cambia para los comercios - Ámbito</title><link>https://news.google.com/c</link><source>Ámbito</source><pubDate>Thu, 26 Nov 2026 12:00:00 GMT</pubDate></item>
+<item><title>El canciller anuncia cambios en el visado - Otro2</title><link>https://news.google.com/d</link><source>Otro2</source><pubDate>Thu, 26 Nov 2026 13:00:00 GMT</pubDate></item>
+</channel></rss>"""
+
+
+def la_corrida_anota_entradas_y_descartes():
+    previa = {"items": [], "corrida": {"entraron": 40, "nuevas_guardadas": 12, "descartadas": {"tope_por_dia": 20, "agrupadas": 6}, "guardadas": 12}}
+    items = [{"id": "gn-1", "t": "NVDA", "fuente": "Google News", "fecha": "2026-11-24T10:00:00Z", "medio": "A", "idioma": "es", "url": "https://x/1", "titulo": "Nvidia revenue up 99%"},
+             {"id": "gn-2", "t": "NVDA", "fuente": "Google News", "fecha": "2026-11-24T11:00:00Z", "medio": "B", "idioma": "en", "url": "https://x/2", "titulo": "Nvidia revenue up 99% in the quarter"}]
+    previa["items"] = items
+    with datos_temporales(noticias=previa, ia_uso={"corridas": []}), sdk_falso(["ok"], []), parches((mercado, "CFG", dict(mercado.CFG, ia=dict(mercado.CFG.get("ia") or {}, proveedor="haiku")))):
+        clasificar.correr(mercado, entorno=CLAVES)
+        u = mercado.leer("ia_uso.json")["corridas"][-1]
+    assert u["entraron"] == 40 and u["descartadas"]["tope_por_dia"] == 20 and u["descartadas"]["agrupadas"] == 6, u
+    assert u["sin_clasificar"] == 0 and u["pendientes"] == 0, u
+
+
 PRUEBAS = [
     ("Directivos: lee el formulario 4 y cuenta solo compras y ventas de mercado", leer_formulario_4),
     ("Directivos: cargo y cuánto sube la tenencia", roles_y_tenencia),
@@ -841,6 +967,10 @@ PRUEBAS = [
     ("Noticias: sin duplicados, 30 días, tope por empresa y clasificación conservada", sin_duplicados_y_con_tope),
     ("Noticias: SEC y Google en español e inglés; si fallan conservan lo anterior", noticias_completas),
     ("Noticias: sin SEC_CONTACTO sigue Google y avisa", noticias_sin_contacto),
+    ("IA: una recomendación solo cuenta si la empresa seguida es la recomendada, no quien la emite", recomendacion_solo_si_es_la_recomendada),
+    ("Noticias: el mismo hecho en español y en inglés es una sola, con todas sus fuentes", mismo_hecho_una_sola_noticia),
+    ("Noticias: tope por empresa y día, nombre para tickers cortos y descartes contados", menos_noticias_y_conteo),
+    ("IA: la corrida anota cuántas noticias entraron y cuántas se descartaron", la_corrida_anota_entradas_y_descartes),
     ("Calendario: movimiento descontado por las opciones, solo con puntas válidas", straddle),
     ("Calendario: próximas fechas de balance y ex dividendo", fechas_de_yahoo),
     ("Calendario: escribe lo que seguís, no repite pedidos y conserva lo anterior si falla", agenda_completa),
