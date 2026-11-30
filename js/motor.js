@@ -35,10 +35,16 @@ export function evaluarReglas(e) {
       `Ahorro promedio de ${meses.length} ${meses.length === 1 ? 'mes' : 'meses'}: ${fmt.pct(tasa, 0)} (meta ${fmt.pct(d.perfil.meta_tasa_ahorro, 0)}, piso ${fmt.pct(d.perfil.piso_tasa_ahorro, 0)}).`);
   }
 
-  // R3 · Núcleo sobre LP
-  const pr = proyeccion(e);
-  fila('R3', e.nucleo_lp < nMin ? 'alerta' : 'ok', fmt.pct(e.nucleo_lp),
-    `El núcleo es ${fmt.pct(e.nucleo_lp)} de la cartera de largo plazo (rango ${fmt.pct(nMin, 0)}–${fmt.pct(nMax, 0)}, objetivo ${fmt.pct(d.nucleo.peso_en_LP_objetivo, 0)}).${e.nucleo_lp < nMin && pr.nucleo ? ` ${pr.nucleo.texto}` : e.nucleo_lp >= nMin && e.nucleo_lp < d.nucleo.peso_en_LP_objetivo && R.R3.accion_en_rango ? ` Entre el mínimo y el objetivo: ${R.R3.accion_en_rango.toLowerCase()}.` : ''}`);
+  // R3 · Núcleo sobre LP: abajo del mínimo es alerta; arriba del máximo es solo información (no se vende: los aportes
+  // ya van a los satélites que estén abajo de su objetivo, o hay que cargar objetivos, abrir una tesis o subir el rango).
+  const pr = proyeccion(e), arriba = e.nucleo_lp > nMax;
+  const detalleR3 = e.nucleo_lp < nMin || !arriba
+    ? `El núcleo es ${fmt.pct(e.nucleo_lp)} de la cartera de largo plazo (rango ${fmt.pct(nMin, 0)}–${fmt.pct(nMax, 0)}, objetivo ${fmt.pct(d.nucleo.peso_en_LP_objetivo, 0)}).${e.nucleo_lp < nMin && pr.nucleo ? ` ${pr.nucleo.texto}` : e.nucleo_lp >= nMin && e.nucleo_lp < d.nucleo.peso_en_LP_objetivo && R.R3.accion_en_rango ? ` Entre el mínimo y el objetivo: ${R.R3.accion_en_rango.toLowerCase()}.` : ''}`
+    : `El núcleo es ${fmt.pct(e.nucleo_lp)} de LP, arriba del máximo de ${fmt.pct(nMax, 0)}. ${satelitesHabilitados(e).length
+      ? 'No hace falta vender: los aportes ya van a los satélites que están abajo de su objetivo.'
+      : 'Ningún satélite puede recibir aportes. Para volver al rango: cargá objetivos, abrí una tesis o subí el rango del núcleo.'}`;
+  fila('R3', e.nucleo_lp < nMin ? 'alerta' : arriba ? 'info' : 'ok', fmt.pct(e.nucleo_lp), detalleR3);
+  if (arriba && e.nucleo_lp >= nMin) out.find(x => x.id === 'R3').explicar = true; // en Informes se lee la frase, no solo el estado
 
   // R3B-E · Pesos internos del núcleo
   const banda = d.nucleo.banda_interna_pp;

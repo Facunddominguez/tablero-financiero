@@ -17,7 +17,7 @@ const color = (n, txt) => h('span.' + (signoClase(n) || 'plano'), txt);
 const hoja = (titulo, sub, ...secciones) => h('article.informe', h('header.informe-cab', h('h1', titulo), h('p', sub)), secciones);
 const sec = (titulo, ...c) => h('section', h('h2', titulo), c);
 const tablaReglas = reglas => tabla([
-  { titulo: 'Regla', celda: r => h('strong.num', r.id) }, { titulo: 'Política', celda: r => r.politica },
+  { titulo: 'Regla', celda: r => h('strong.num', r.id) }, { titulo: 'Política', celda: r => r.explicar ? [r.politica, h('small.desglose', r.detalle)] : r.politica },
   { titulo: 'Valor', num: 1, celda: r => r.valor }, { titulo: 'Estado', celda: r => chip(NIVEL[r.nivel][0], NIVEL[r.nivel][1]) },
 ], reglas);
 

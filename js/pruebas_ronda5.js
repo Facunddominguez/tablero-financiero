@@ -153,6 +153,33 @@ function etapa1b() {
   ];
 }
 
+// ---------- etapa 2 · el techo del núcleo ----------
+const r3 = e => evaluarReglas(e).find(r => r.id === 'R3');
+
+function etapa2() {
+  return [
+    ['R3: con el núcleo arriba del máximo del rango es información, no alerta, y no va a Hoy', async () => {
+      const { e } = mundoSatelites({ nucleo: 0.88, nvda: 0.03, pamp: 0.02, ypf: 0.05 });
+      si(e.nucleo_lp > e.datos.nucleo.rango_LP[1], 'el núcleo pasa el máximo: ' + e.nucleo_lp);
+      const r = r3(e);
+      igual([r.nivel, r.activa], ['info', false], 'nivel');
+      const plan = planificador(e, e.hoy);
+      si(!plan.vigentes.some(x => x.id === 'R3') && !plan.pasos.some(p => /R3/.test(p.porque || '') && !p.id.startsWith('aporte-')), 'R3 no va a Hoy');
+      igual(r3(mundoSatelites({ nucleo: 0.8 }).e).nivel, 'ok', 'dentro del rango: ok');
+      igual(r3(mundo().e).nivel, 'alerta', 'abajo del mínimo: alerta como siempre');
+    }],
+    ['R3: arriba del máximo, el texto dice si los aportes ya van a los satélites o si ninguno puede recibirlos', async () => {
+      const con = r3(mundoSatelites({ nucleo: 0.88, nvda: 0.03, pamp: 0.02, ypf: 0.05 }).e);
+      si(/^El núcleo es 8\d,\d% de LP, arriba del máximo de 85%\. No hace falta vender: los aportes ya van a los satélites que están abajo de su objetivo\.$/.test(con.detalle), con.detalle);
+      const sin = r3(mundoSatelites({ nucleo: 0.88, nvda: 0.03, pamp: 0.02, ypf: 0.05, ajustar: x => { x.datos.objetivos_por_activo = {}; } }).e);
+      si(/arriba del máximo de 85%\. Ningún satélite puede recibir aportes\. Para volver al rango: cargá objetivos, abrí una tesis o subí el rango del núcleo\.$/.test(sin.detalle), sin.detalle);
+      const apagado = r3(mundoSatelites({ nucleo: 0.88, nvda: 0.03, pamp: 0.02, ypf: 0.05, ajustar: x => { x.datos.config.aportes_a_satelites = false; } }).e);
+      si(/Ningún satélite puede recibir aportes/.test(apagado.detalle), 'con el interruptor apagado tampoco hay satélites habilitados');
+      si(con.explicar && sin.explicar, 'Informes muestra la frase');
+    }],
+  ];
+}
+
 export function pruebasRonda5() {
-  return [...etapa1(), ...etapa1b()];
+  return [...etapa1(), ...etapa1b(), ...etapa2()];
 }
