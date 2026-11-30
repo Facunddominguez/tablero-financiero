@@ -35,7 +35,7 @@ function etapa1() {
       igual(repartirAporteTotal(e2, 400).compras, repartirAporte(e2, 400).compras, 'núcleo abajo con un satélite habilitado');
     }],
     ['Aporte en cascada: con el núcleo en su objetivo y NVDA abajo del suyo, parte va a NVDA y el núcleo queda en su objetivo', async () => {
-      const { e } = mundoSatelites();
+      const { e } = mundoSatelites({ nvda: 0.03 }); // NVDA 2 puntos abajo de su 5%
       cerca(e.nucleo_lp, 0.75, 0.003, 'núcleo de partida');
       const r = repartirAporteTotal(e, 600);
       igual(r.satelites.map(s => s.ticker), ['NVDA'], 'quién recibe');
@@ -49,7 +49,7 @@ function etapa1() {
       const nucleoDespues = e.nucleo_usd + r.compras.filter(c => ['SPY', 'EFA', 'EEM', 'IWM'].includes(c.ticker)).reduce((a, c) => a + c.monto_usd, 0);
       cerca(nucleoDespues / (e.lp_usd + 600), 0.75, 0.01, 'núcleo después del aporte');
       // el texto dice por qué
-      si(/^El núcleo está en su objetivo \(75%\): USD\s\d+ van al núcleo para sostenerlo y USD\s\d+ a NVDA, que está [\d,]+ puntos abajo del suyo\./.test(r.texto), r.texto);
+      si(/^El núcleo está en su objetivo \(75%\): USD\s\d+ van al núcleo para sostenerlo y USD\s\d+ a NVDA, que está 2,0 puntos abajo del suyo\./.test(r.texto), r.texto);
     }],
   ];
 }
