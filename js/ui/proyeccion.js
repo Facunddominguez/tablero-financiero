@@ -19,7 +19,8 @@ function tablaHitos(sim) {
       { titulo: '9 de 10', num: 1, celda: x => fecha(x, 'f90') },
       { titulo: 'Chance en 12 y 24 meses', num: 1, celda: x => x.cumplida ? '—' : `${fmt.pct(x.en12, 0)} · ${fmt.pct(x.en24, 0)}` },
     ], filas)),
-    h('p.nota', { style: 'margin-top:.6rem' }, `Sin vender nada, solo con aportes de ${fmt.usd(sim.aporte)} por mes al núcleo. Las tres fechas dicen para cuándo ya se logró en 1, en la mitad y en 9 de cada 10 caminos; la última columna, la chance de lograrlo (al menos una vez) antes de cada plazo.`),
+    h('p.nota', { style: 'margin-top:.6rem' }, `Sin vender nada, solo con aportes de ${fmt.usd(sim.aporte)} por mes. Las tres fechas dicen para cuándo ya se logró en 1, en la mitad y en 9 de cada 10 caminos; la última columna, la chance de lograrlo (al menos una vez) antes de cada plazo.`),
+    sim.a_satelites.usd >= 1 ? h('p.nota', `Cuando el núcleo llega a su objetivo, parte del aporte sigue al núcleo para sostenerlo y el resto va a los satélites que están abajo del suyo, con las mismas reglas que el aporte del mes. En ${sim.a_satelites.meses / 12} años, en el camino del medio, irían unos ${fmt.usd(sim.a_satelites.usd)} a los satélites.`) : null,
   ];
 }
 

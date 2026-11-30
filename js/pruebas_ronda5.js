@@ -1,6 +1,7 @@
 // Pruebas públicas de la ronda 5 (sin datos privados): qué pasa con los aportes cuando el núcleo llega a su objetivo.
 // Corren junto con js/pruebas_publicas.js.
 import { igual, si, cerca, mundo } from './pruebas_ronda2.js';
+import { simular, modelo, baseReparto, repartoSimulado } from './simulacion.js';
 import { repartirAporte, repartirAporteTotal, cascadaAporte, planificador, evaluarReglas, accionesPorActivo, satelitesHabilitados, cambiosDeObjetivos } from './motor.js';
 
 // Ajusta la cartera de ejemplo ({ datos, ext }) para que el núcleo, los satélites y YPF pesen lo que se pida (fracción de LP);
@@ -219,6 +220,59 @@ function etapa3() {
   ];
 }
 
+// ---------- etapa 4 · la proyección usa el mismo reparto ----------
+// Los dólares que la cascada manda a cada lado, en el aporte del mes y en la proyección, con los mismos valores de hoy.
+const reparto = (e, usd) => {
+  const m = modelo(e), real = repartirAporteTotal(e, usd), sim = repartoSimulado(baseReparto(e, m.items), m.items.map(x => x.usd), usd);
+  const r6 = x => Math.round(x * 1e6) / 1e6, usdPor = l => Object.fromEntries(l.map(s => [s.ticker, r6(s.usd)]));
+  return { real: { estado: real.reparto.estado, nucleo: r6(real.reparto.nucleo_usd), satelites: usdPor(real.satelites) }, sim: { estado: sim.estado, nucleo: r6(sim.nucleo), satelites: usdPor(sim.satelites) } };
+};
+const SIN_VOLATILIDAD = { escala_volatilidad: 0 };
+
+function etapa4() {
+  return [
+    ['Proyección: el reparto del mes simulado es el del aporte del mes, en los casos de la etapa 1', async () => {
+      const casos = {
+        'núcleo abajo': mundo(),
+        'núcleo en su objetivo': mundoSatelites(),
+        'núcleo arriba del máximo': mundoSatelites({ nucleo: 0.88, nvda: 0.03, pamp: 0.02, ypf: 0.05 }),
+        'R4 en alerta': mundoSatelites({ pamp: 0.11, ypf: 0.02, ajustar: x => { x.datos.objetivos_por_activo.PAMP.objetivo = 0.15; } }),
+        'R5 lleno': mundoSatelites({ nvda: 0.06, pamp: 0.05, ypf: 0.095, ajustar: x => { x.datos.objetivos_por_activo.NVDA.objetivo = 0.1; x.datos.objetivos_por_activo.PAMP.objetivo = 0.1; } }),
+        'R6B en alerta': mundoSatelites({ ajustar: x => { x.datos.posiciones.find(p => p.ticker === 'FCIP').riesgo_ar = true; x.datos.objetivos_por_activo.PAMP.objetivo = 0.05; } }),
+        'tope de R6B': mundoSatelites({ ajustar: y => { y.datos.objetivos_por_activo.PAMP.objetivo = 0.05; y.datos.config.aporte_minimo_satelite_usd = 10; y.datos.reglas.find(q => q.id === 'R6B').objetivo = 0.09; } }),
+        'mínimo por satélite': mundoSatelites({ nvda: 0.045 }),
+        'recibe_aportes en no': mundoSatelites({ ajustar: x => { x.datos.objetivos_por_activo.NVDA.recibe_aportes = false; } }),
+        'interruptor apagado': mundoSatelites({ ajustar: x => { x.datos.config.aportes_a_satelites = false; } }),
+        'sin objetivos': mundoSatelites({ ajustar: x => { x.datos.objetivos_por_activo = {}; } }),
+      };
+      for (const [nombre, w] of Object.entries(casos)) for (const usd of [150, 500, 2000]) {
+        const r = reparto(w.e, usd);
+        igual(r.sim, r.real, `${nombre} con USD ${usd}`);
+      }
+      si(Object.keys(reparto(casos['núcleo en su objetivo'].e, 500).sim.satelites).length > 0, 'el caso de la cascada reparte de verdad');
+    }],
+    ['Proyección: con el núcleo abajo de su objetivo no va nada a los satélites; en su objetivo, sí', async () => {
+      const quieto = x => { x.datos.supuestos = SIN_VOLATILIDAD; x.ext.calendario = { flujos: [] }; };
+      const en = simular(mundoSatelites({ ajustar: quieto }).e, { escenarios: 4 });
+      si(en.a_satelites.usd > 0 && en.a_satelites.meses === 60, 'NVDA recibe: ' + JSON.stringify(en.a_satelites));
+      si(en.a_satelites.usd <= en.aporte * 60 * 0.25 + 1e-6, 'a los satélites va, como mucho, lo que no sostiene al núcleo');
+      const apagado = simular(mundoSatelites({ ajustar: x => { quieto(x); x.datos.config.aportes_a_satelites = false; } }).e, { escenarios: 4 });
+      igual(apagado.a_satelites.usd, 0, 'apagado: nada');
+      // con el núcleo lejos de su objetivo, durante el primer año todo va al núcleo (la cuenta es la de siempre)
+      const abajo = simular(mundo({ ajustar: x => { quieto(x); x.datos.perfil.ingreso_mensual_usd = 600; } }).e, { escenarios: 4, horizonte: 12 });
+      igual(abajo.a_satelites.usd, 0, 'núcleo abajo: nada');
+    }],
+    ['Proyección: hito "núcleo en su objetivo" con su fecha, entre los de siempre', async () => {
+      const sim = simular(mundo({ ajustar: x => { x.datos.supuestos = SIN_VOLATILIDAD; x.ext.calendario = { flujos: [] }; } }).e, { escenarios: 5 });
+      igual(Object.keys(sim.hitos), ['nucleo', 'nucleo_objetivo', 'satelites', 'ypf', 'tesis'], 'los hitos de siempre más uno');
+      const h = sim.hitos.nucleo_objetivo;
+      si(!h.cumplida && h.regla === 'R3' && /Núcleo en su objetivo \(75%\)/.test(h.meta), JSON.stringify(h));
+      si(h.m50 > sim.hitos.nucleo.m50 && /^\d{4}-\d{2}-\d{2}$/.test(h.f50), 'llega al objetivo después de entrar al rango: ' + JSON.stringify(h));
+      si(simular(mundoSatelites().e, { escenarios: 5 }).hitos.nucleo_objetivo.cumplida, 'si ya está, "ya se cumple"');
+    }],
+  ];
+}
+
 export function pruebasRonda5() {
-  return [...etapa1(), ...etapa1b(), ...etapa2(), ...etapa3()];
+  return [...etapa1(), ...etapa1b(), ...etapa2(), ...etapa3(), ...etapa4()];
 }

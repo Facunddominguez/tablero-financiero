@@ -311,7 +311,7 @@ const puntos = x => fmt.num(x * 100, 1);
 //   minimo, apagado                  monto mínimo por satélite; interruptor general
 // Devuelve { estado: 'abajo' | 'objetivo', nucleo, sostener, satelites: [{ ticker, usd, pct, objetivo }], excluidos: [{ ticker, motivo }], habilitados }.
 // `habilitados` son los que cumplen todo antes de mirar montos, precio del día y mínimo.
-export function cascadaAporte({ usd, lp, nucleo, objNucleo, satTotal, objSatTotal = null, arg = null, sats, minimo = APORTE_MINIMO_SATELITE_USD, apagado = false }) {
+export function cascadaAporte({ usd, lp, nucleo, objNucleo, satTotal, objSatTotal = null, arg = null, sats, minimo = APORTE_MINIMO_SATELITE_USD, apagado = false, explicar = true }) {
   usd = Math.max(0, usd || 0);
   const L = lp + usd, pct = v => lp > 0 ? v / lp : 0;
   const abajo = nucleo < objNucleo * lp - TOL;
@@ -319,17 +319,18 @@ export function cascadaAporte({ usd, lp, nucleo, objNucleo, satTotal, objSatTota
   const argEnAlerta = !!arg && arg.invertible > 0 && arg.usd > arg.alerta * arg.invertible + TOL;
   const argTope = arg ? arg.objetivo * (arg.invertible + usd) - arg.usd : Infinity;
   const excluidos = [], habilitados = [];
-  const sale = (s, motivo) => excluidos.push({ ticker: s.ticker, motivo });
+  // los motivos son frases: la proyección corre esto miles de veces y no las necesita (explicar: false)
+  const sale = (s, motivo) => { if (explicar) excluidos.push({ ticker: s.ticker, motivo: typeof motivo === 'function' ? motivo() : motivo }); };
   for (const s of sats) {
     const x = pct(s.valor);
     if (apagado) sale(s, 'los aportes a satélites están apagados');
     else if (s.excluir) sale(s, s.excluir);
     else if (!(s.objetivo > 0)) sale(s, 'no tiene objetivo cargado');
-    else if (x >= s.objetivo - TOL) sale(s, `ya está en su objetivo (${fmt.pct(x)} de LP; objetivo ${fmt.pct(s.objetivo, 0)})`);
-    else if (s.alerta != null && x > s.alerta + TOL) sale(s, `está en alerta de ${s.regla} (${fmt.pct(x)} de LP; alerta desde ${fmt.pct(s.alerta, 0)})`);
-    else if (r5Lleno) sale(s, `los satélites ya están en su objetivo total (R5: ${fmt.pct(pct(satTotal))} de LP; objetivo ${fmt.pct(objSatTotal, 0)})`);
-    else if (s.argentino && argEnAlerta) sale(s, `R6B no está en orden (riesgo argentino ${fmt.pct(arg.usd / arg.invertible)} del patrimonio invertible)`);
-    else if (s.argentino && argTope <= TOL) sale(s, `pasaría el objetivo de R6B (riesgo argentino ${fmt.pct(arg.usd / arg.invertible)}; objetivo ${fmt.pct(arg.objetivo, 0)})`);
+    else if (x >= s.objetivo - TOL) sale(s, () => `ya está en su objetivo (${fmt.pct(x)} de LP; objetivo ${fmt.pct(s.objetivo, 0)})`);
+    else if (s.alerta != null && x > s.alerta + TOL) sale(s, () => `está en alerta de ${s.regla} (${fmt.pct(x)} de LP; alerta desde ${fmt.pct(s.alerta, 0)})`);
+    else if (r5Lleno) sale(s, () => `los satélites ya están en su objetivo total (R5: ${fmt.pct(pct(satTotal))} de LP; objetivo ${fmt.pct(objSatTotal, 0)})`);
+    else if (s.argentino && argEnAlerta) sale(s, () => `R6B no está en orden (riesgo argentino ${fmt.pct(arg.usd / arg.invertible)} del patrimonio invertible)`);
+    else if (s.argentino && argTope <= TOL) sale(s, () => `pasaría el objetivo de R6B (riesgo argentino ${fmt.pct(arg.usd / arg.invertible)}; objetivo ${fmt.pct(arg.objetivo, 0)})`);
     else habilitados.push(s);
   }
   const out = { estado: abajo ? 'abajo' : 'objetivo', nucleo: usd, sostener: usd, satelites: [], excluidos, habilitados: habilitados.map(s => s.ticker) };
@@ -342,8 +343,8 @@ export function cascadaAporte({ usd, lp, nucleo, objNucleo, satTotal, objSatTota
     if (s.caro) { sale(s, s.motivoCaro || 'está caro contra su precio justo'); continue; }
     const tope = Math.min(s.objetivo * L - s.valor, s.alerta != null ? s.alerta * L - s.valor : Infinity, satLeft, s.argentino ? argLeft : Infinity);
     const monto = Math.min(resto, tope);
-    if (monto < minimo - TOL) { sale(s, `le tocarían USD ${fmt.num(Math.max(0, monto), 0)}, menos del mínimo de USD ${fmt.num(minimo, 0)} por satélite`); continue; }
-    if (s.unidadUsd > 0 && monto < s.unidadUsd - TOL) { sale(s, `con USD ${fmt.num(monto, 0)} no alcanza para una unidad`); continue; }
+    if (monto < minimo - TOL) { sale(s, () => `le tocarían USD ${fmt.num(Math.max(0, monto), 0)}, menos del mínimo de USD ${fmt.num(minimo, 0)} por satélite`); continue; }
+    if (s.unidadUsd > 0 && monto < s.unidadUsd - TOL) { sale(s, () => `con USD ${fmt.num(monto, 0)} no alcanza para una unidad`); continue; }
     out.satelites.push({ ticker: s.ticker, usd: monto, pct: pct(s.valor), objetivo: s.objetivo });
     resto -= monto; satLeft -= monto; if (s.argentino) argLeft -= monto;
   }
@@ -352,30 +353,44 @@ export function cascadaAporte({ usd, lp, nucleo, objNucleo, satTotal, objSatTota
   return out;
 }
 
-// Lo que la cascada necesita saber de la cartera.
-function entradaCascada(e, usd) {
+// Lo que la cascada necesita saber de la cartera y no cambia de un mes al otro: objetivos, topes y reglas. La proyección
+// arma esto una vez y le va poniendo los valores de cada camino; el aporte del mes se lo pone con `entradaCascada`.
+// `valor`, `caro` y `unidadUsd` de cada satélite se completan después.
+export function plantillaCascada(e) {
   const d = e.datos, R = id => d.reglas.find(r => r.id === id);
-  const riesgoAr = new Map(d.posiciones.map(p => [p.ticker, !!p.riesgo_ar]));
-  const c = d.config.costo_entrada_estimado, maxPrima = primaMaxima(e);
+  const riesgoAr = new Set(d.posiciones.filter(p => p.riesgo_ar).map(p => p.ticker));
   const sats = e.posiciones.filter(p => p.grupo === 'satelite' || p.grupo === 'ypf').map(p => {
     const o = d.objetivos_por_activo?.[p.ticker], regla = p.bloque === 'satelite_volatil' ? 'R4B' : 'R4';
-    const j = p.tipo === 'cedear' ? precioJusto(e, p.ticker) : null, justo = j && !j.revisar ? j : null;
     return {
-      ticker: p.ticker, valor: p.valor_usd, objetivo: o?.objetivo ?? null, alerta: R(regla)?.alerta ?? null, regla, argentino: !!riesgoAr.get(p.ticker),
+      ticker: p.ticker, valor: 0, objetivo: o?.objetivo ?? null, alerta: R(regla)?.alerta ?? null, regla, argentino: riesgoAr.has(p.ticker),
       excluir: p.grupo === 'ypf' ? 'es del bloque YPF: sale por dilución (R6)'
         : o?.recibe_aportes === false ? 'tiene "Recibe aportes" en no'
           : !['cedear', 'accion_ar'].includes(p.tipo) ? 'solo se compran CEDEAR y acciones locales'
             : !(p.precio_ars > 0) ? 'no tiene precio' : null,
-      caro: !!justo && justo.prima > maxPrima,
-      motivoCaro: justo ? `está ${fmt.pct(justo.prima)} caro contra su precio justo (el máximo es ${fmt.pct(maxPrima)})` : null,
-      unidadUsd: p.precio_ars > 0 ? p.precio_ars * (1 + c) / e.mep : 0,
+      caro: false, motivoCaro: null, unidadUsd: 0,
     };
   });
   const R5 = R('R5'), R6B = R('R6B');
   return {
-    usd, lp: e.lp_usd, nucleo: e.nucleo_usd, objNucleo: d.nucleo.peso_en_LP_objetivo, satTotal: e.satelites_usd, objSatTotal: R5?.objetivo ?? null,
-    arg: R6B ? { usd: e.argentina_usd, invertible: e.invertible_usd, objetivo: R6B.objetivo, alerta: R6B.alerta } : null,
-    sats, minimo: d.config.aporte_minimo_satelite_usd ?? APORTE_MINIMO_SATELITE_USD, apagado: d.config.aportes_a_satelites === false,
+    sats, argentinos: [...riesgoAr], objNucleo: d.nucleo.peso_en_LP_objetivo, objSatTotal: R5?.objetivo ?? null,
+    r6b: R6B ? { objetivo: R6B.objetivo, alerta: R6B.alerta } : null, restaInvertible: d.emergencia.meses_min * d.perfil.gasto_habitual_mensual_usd,
+    minimo: d.config.aporte_minimo_satelite_usd ?? APORTE_MINIMO_SATELITE_USD, apagado: d.config.aportes_a_satelites === false,
+  };
+}
+
+function entradaCascada(e, usd) {
+  const P = plantillaCascada(e), c = e.datos.config.costo_entrada_estimado, maxPrima = primaMaxima(e);
+  for (const s of P.sats) {
+    const p = e.posiciones.find(x => x.ticker === s.ticker);
+    const j = p.tipo === 'cedear' ? precioJusto(e, p.ticker) : null, justo = j && !j.revisar ? j : null;
+    s.valor = p.valor_usd; s.caro = !!justo && justo.prima > maxPrima;
+    s.motivoCaro = justo ? `está ${fmt.pct(justo.prima)} caro contra su precio justo (el máximo es ${fmt.pct(maxPrima)})` : null;
+    s.unidadUsd = p.precio_ars > 0 ? p.precio_ars * (1 + c) / e.mep : 0;
+  }
+  return {
+    usd, lp: e.lp_usd, nucleo: e.nucleo_usd, objNucleo: P.objNucleo, satTotal: e.satelites_usd, objSatTotal: P.objSatTotal,
+    arg: P.r6b ? { usd: e.argentina_usd, invertible: e.invertible_usd, ...P.r6b } : null,
+    sats: P.sats, minimo: P.minimo, apagado: P.apagado,
   };
 }
 

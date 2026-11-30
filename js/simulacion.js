@@ -2,10 +2,12 @@
 // de siempre. Puro y con semilla fija: los mismos datos dan siempre el mismo resultado.
 //
 // Cada mes cada cosa se mueve según su retorno esperado y su volatilidad, junto con las demás según su
-// correlación; después entra el aporte al núcleo, primero a lo más atrasado. No se vende nada.
+// correlación; después entra el aporte, repartido con la misma cascada que el aporte del mes (motor.js: `cascadaAporte`):
+// el núcleo hasta su objetivo, los satélites habilitados y lo que sobra, al núcleo, primero a lo más atrasado.
+// No se vende nada. Acá no hay unidades enteras, precios del día ni "caro": las reglas de habilitación son las mismas.
 // Los cupones de las ON que tenés salen de su valor y entran al núcleo ese mes; al vencer, devuelven el capital.
 import { fechas, fmt, suma } from './util.js';
-import { proyeccion } from './motor.js';
+import { proyeccion, cascadaAporte, plantillaCascada } from './motor.js';
 import { itemsDeRiesgo, medida, parametros, valores, historiaRiesgo } from './riesgo.js';
 import { supuestos } from './supuestos.js';
 
@@ -168,15 +170,45 @@ export function objetivosConFecha(e) {
   return [...propios, ...externos].sort((a, b) => a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0);
 }
 
+// El reparto de un mes con los valores de un camino: la misma cascada que el aporte del mes, con lo que la proyección sabe.
+// `cobros` (cupones y capital de las ON) van al núcleo y cuentan como largo plazo. `v`: valor de cada item; `base`: lo que
+// no cambia entre meses (ver `baseReparto`). Devuelve el resultado de `cascadaAporte` (sin frases).
+export function repartoSimulado(base, v, aporte, cobros = 0) {
+  const { P, grupo, satI, sats, argI } = base;
+  let n = 0, lp = 0, total = 0, sat = 0, arg = 0;
+  for (let i = 0; i < v.length; i++) {
+    const x = v[i], g = grupo[i];
+    total += x;
+    if (g === 'emergencia') continue;
+    lp += x;
+    if (g === 'nucleo') n += x; else if (g === 'satelite' || g === 'ypf') sat += x;
+  }
+  for (const i of argI) arg += v[i];
+  for (let k = 0; k < sats.length; k++) sats[k].valor = v[satI[k]];
+  return cascadaAporte({
+    usd: aporte, lp: lp + cobros, nucleo: n + cobros, objNucleo: P.objNucleo, satTotal: sat, objSatTotal: P.objSatTotal,
+    arg: P.r6b ? { usd: arg, invertible: total + cobros - P.restaInvertible, ...P.r6b } : null, sats, minimo: P.minimo, apagado: P.apagado, explicar: false,
+  });
+}
+// Lo que no cambia de un mes al otro, para `repartoSimulado`: reglas de la cartera y dónde está cada satélite entre los items.
+export function baseReparto(e, items) {
+  const P = plantillaCascada(e), idx = P.sats.map(s => items.findIndex(x => x.ticker === s.ticker));
+  return {
+    P, grupo: items.map(x => x.grupo), sats: P.sats.filter((_, k) => idx[k] >= 0), satI: idx.filter(i => i >= 0),
+    argI: items.map((x, i) => P.argentinos.includes(x.ticker) ? i : -1).filter(i => i >= 0),
+  };
+}
+
 // ---------- simulación ----------
 const cuantil = (ordenados, q) => ordenados[Math.max(0, Math.min(ordenados.length - 1, Math.ceil(q * ordenados.length - TOL) - 1))];
 
 // Reglas que se miden: cada una con su condición sobre (núcleo, satélites, YPF, largo plazo).
 function metas(e) {
-  const d = e.datos, nMin = d.nucleo.rango_LP[0], R5 = d.reglas.find(r => r.id === 'R5'), R6 = d.reglas.find(r => r.id === 'R6');
+  const d = e.datos, nMin = d.nucleo.rango_LP[0], objN = d.nucleo.peso_en_LP_objetivo, R5 = d.reglas.find(r => r.id === 'R5'), R6 = d.reglas.find(r => r.id === 'R6');
   const techo = R5?.techo, ypf = R6?.objetivo;
   return [
     { id: 'nucleo', regla: 'R3', meta: `Núcleo en su rango (desde ${fmt.pct(nMin, 0)})`, ok: (n, s, y, lp) => n >= nMin * lp - TOL },
+    { id: 'nucleo_objetivo', regla: 'R3', meta: `Núcleo en su objetivo (${fmt.pct(objN, 0)}): desde ahí parte del aporte va a los satélites`, ok: (n, s, y, lp) => n >= objN * lp - TOL },
     techo != null && { id: 'satelites', regla: 'R5', meta: `Satélites bajo el techo (${fmt.pct(techo, 0)})`, ok: (n, s, y, lp) => s <= techo * lp + TOL },
     ypf != null && { id: 'ypf', regla: 'R6', meta: `YPF en su objetivo (${fmt.pct(ypf, 0)})`, ok: (n, s, y, lp) => y <= ypf * lp + TOL },
     { id: 'tesis', regla: 'R7', meta: 'Lugar para una tesis nueva (núcleo en rango y satélites bajo el techo)', ok: (n, s, y, lp) => n >= nMin * lp - TOL && (techo == null || s <= techo * lp + TOL) },
@@ -184,7 +216,7 @@ function metas(e) {
 }
 
 const memo = new WeakMap();
-// { aporte, escenarios, hitos: { nucleo, satelites, ypf, tesis }, abanico: [{ mes, fecha, p10, p50, p90, aportado }],
+// { aporte, escenarios, hitos: { nucleo, nucleo_objetivo, satelites, ypf, tesis }, a_satelites, abanico: [{ mes, fecha, p10, p50, p90, aportado }],
 //   anios: [{ anios, ... }], objetivos, modelo } o null si faltan supuestos o no hay cartera.
 export function simular(e, { escenarios = ESCENARIOS, semilla = SEMILLA, horizonte = HORIZONTE_MESES } = {}) {
   const defecto = escenarios === ESCENARIOS && semilla === SEMILLA && horizonte === HORIZONTE_MESES;
@@ -202,6 +234,7 @@ function correr(e, N, semilla, H) {
   const mensual = Float64Array.from(items, x => x.deriva / 12), desvio = Float64Array.from(items, x => x.vol / Math.sqrt(12));
   const grupo = items.map(x => x.grupo), factor = items.map(x => x.factor);
   const nucleoI = items.map((x, i) => x.grupo === 'nucleo' && pesos[x.ticker] != null ? i : -1).filter(i => i >= 0);
+  const reparto = baseReparto(e, items), indiceDe = new Map(reparto.sats.map((s, k) => [s.ticker, reparto.satI[k]]));
   const reglas = metas(e);
   const pagos = new Map();
   for (const p of m.pagos) pagos.set(p.mes, [...(pagos.get(p.mes) || []), p]);
@@ -214,6 +247,7 @@ function correr(e, N, semilla, H) {
   const ultimo = puntos.at(-1);
   const totales = puntos.map(() => new Float64Array(N));
   const primera = reglas.map(() => new Float64Array(N).fill(Infinity));
+  const aSatelites = new Float64Array(N); // cuánto de los aportes de los primeros cinco años fue a los satélites, en cada camino
 
   const z = new Float64Array(nF), y = new Float64Array(nF), v = new Float64Array(nI), deficit = new Float64Array(nI);
   const normal = normales(semilla);
@@ -237,10 +271,14 @@ function correr(e, N, semilla, H) {
         for (let f = 0; f < nF; f++) z[f] = normal();
         for (let f = 0; f < nF; f++) { let a = 0; const fila = A[f]; for (let j = 0; j < nF; j++) a += fila[j] * z[j]; y[f] = a; }
         for (let i = 0; i < nI; i++) v[i] *= Math.exp(mensual[i] + desvio[i] * y[factor[i]]);
-        let entra = aporte;
+        let entra = aporte, cobrado = 0;
         const cobros = pagos.get(k);
-        if (cobros) for (const p of cobros) { v[p.i] = p.fin ? 0 : Math.max(0, v[p.i] - p.usd); entra += p.usd; }
-        // el aporte (y lo cobrado) va al núcleo, primero a lo más lejos de su peso
+        if (cobros) for (const p of cobros) { v[p.i] = p.fin ? 0 : Math.max(0, v[p.i] - p.usd); entra += p.usd; cobrado += p.usd; }
+        // el aporte se reparte con la cascada (núcleo hasta su objetivo, satélites habilitados, el resto al núcleo); lo cobrado va al núcleo
+        const r = repartoSimulado(reparto, v, aporte, cobrado);
+        for (const s of r.satelites) { v[indiceDe.get(s.ticker)] += s.usd; if (k <= MESES_ABANICO) aSatelites[c] += s.usd; }
+        entra = r.nucleo + cobrado;
+        // lo que va al núcleo, primero a lo más lejos de su peso
         let enNucleo = entra;
         for (const i of nucleoI) enNucleo += v[i];
         let total = 0;
@@ -273,8 +311,11 @@ function correr(e, N, semilla, H) {
   };
   const abanico = puntos.filter(k => k <= MESES_ABANICO).map(resumen);
 
+  const sat5 = Float64Array.from(aSatelites).sort();
   return {
     aporte, escenarios: N, horizonte: H, hitos, abanico,
+    // lo que iría a los satélites en los primeros cinco años (el camino del medio): solo cuando el núcleo ya está en su objetivo
+    a_satelites: { meses: Math.min(H, MESES_ABANICO), usd: cuantil(sat5, 0.5) },
     anios: ANIOS_PATRIMONIO.filter(a => a * 12 <= Math.min(H, MESES_ABANICO)).map(a => ({ anios: a, ...resumen(a * 12) })),
     objetivos: objetivos.map(o => {
       if (o.meses < 0) return { ...o, vencido: true };
