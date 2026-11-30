@@ -1,6 +1,7 @@
 // Abre la app en Chromium con la cartera INVENTADA de js/ejemplo.js cifrada con una clave de prueba: nada es privado.
 // Lo usan tools/capturas.mjs y tools/humo.mjs. Necesita `playwright` (no forma parte de las pruebas públicas).
-// Variables: REALES=1 (noticias, formularios 4, agenda y uso de la IA reales y públicos), SIN_RESUMEN=1 (sin resumen del sábado).
+// Variables: REALES=1 (noticias, formularios 4, agenda y uso de la IA reales y públicos), SIN_RESUMEN=1 (sin resumen del sábado),
+// NUCLEO_EN_OBJETIVO=1 (el núcleo en su 75% de LP y los satélites abajo de su objetivo: el aporte se reparte con ellos).
 import { createServer } from 'node:http';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -8,6 +9,7 @@ import { join, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { ejemplo } from '../js/ejemplo.js';
+import { ajustarSatelites } from '../js/pruebas_ronda5.js';
 import { derivarClave, cifrar } from '../js/cripto.js';
 
 export const ANCHO = 390, ALTO = 844, HOY = '2026-11-30', CLAVE = 'clave-de-prueba-solo-para-capturas';
@@ -21,6 +23,7 @@ export async function abrirApp() {
   mkdirSync(join(sitio, 'data')); mkdirSync(join(sitio, 'tools'));
   cpSync(join(raiz, 'tools/cedear_ratios.json'), join(sitio, 'tools/cedear_ratios.json'));
   const { datos, ext } = ejemplo({ hoy: HOY });
+  if (process.env.NUCLEO_EN_OBJETIVO) ajustarSatelites({ datos, ext }, { hoy: HOY });
   for (const [k, n] of Object.entries(ARCHIVOS)) if (ext[k]) writeFileSync(join(sitio, 'data', n + '.json'), JSON.stringify(ext[k]));
   const publico = n => join(raiz, 'data', n);
   if (process.env.REALES) for (const n of ['noticias.json', 'directivos.json', 'ia_uso.json', 'agenda.json']) if (existsSync(publico(n))) cpSync(publico(n), join(sitio, 'data', n));

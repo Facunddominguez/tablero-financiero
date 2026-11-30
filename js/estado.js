@@ -59,6 +59,7 @@ export function aplicarEventos(base, eventosLocales = []) {
   d.cobros = d.cobros || []; d.realizados = d.realizados || []; d.snapshots = d.snapshots || {};
   d.predicciones = d.predicciones || []; d.fantasmas = d.fantasmas || [];
   d.senales_radar = d.senales_radar || {}; // empresa → cuándo se anotó sola su última señal
+  d.objetivos_por_activo = d.objetivos_por_activo || {};
   const vistos = new Set();
   const todos = [...(base.eventos || []), ...eventosLocales]
     .filter(e => !eventoRetirado(e) && !vistos.has(e.id) && vistos.add(e.id))
@@ -181,6 +182,13 @@ export function aplicarEventos(base, eventosLocales = []) {
       case 'objetivo': { // una meta de patrimonio con fecha (un evento nuevo con el mismo objetivo la reemplaza)
         const o = { id: e.objetivo_id, nombre: e.nombre, monto_usd: e.monto_usd, fecha: e.fecha };
         d.objetivos = [...(d.objetivos || []).filter(x => x.id !== o.id), o];
+        break;
+      }
+      case 'objetivo_activo': { // objetivo (fracción de LP) de un satélite y si recibe aportes; un evento nuevo reemplaza lo que ese ticker tenía
+        const o = { ...d.objetivos_por_activo[e.ticker] };
+        if ('objetivo' in e) { if (e.objetivo > 0) o.objetivo = e.objetivo; else delete o.objetivo; }
+        if ('recibe_aportes' in e) { if (e.recibe_aportes === false) o.recibe_aportes = false; else delete o.recibe_aportes; }
+        d.objetivos_por_activo[e.ticker] = o;
         break;
       }
       case 'objetivo_borrar': d.objetivos = (d.objetivos || []).filter(x => x.id !== e.ref); break;

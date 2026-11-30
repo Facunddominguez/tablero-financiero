@@ -218,6 +218,29 @@ export function objetivoDe(e, p) {
   return d.objetivos_por_activo[p.ticker]?.objetivo ?? null;
 }
 
+// Objetivos de los satélites cargados desde la app. `edits`: { TICKER: { objetivo, recibe } } con `objetivo` en fracción de LP
+// (null: sin objetivo; undefined: no se toca) y `recibe` true o false. Valida que cada objetivo sea razonable y que la suma
+// de los objetivos de los satélites no pase el objetivo de R5. Devuelve { cambios: [{ ticker, objetivo?, recibe_aportes? }],
+// suma, maximo, error }: con `error` no hay que guardar nada.
+export function cambiosDeObjetivos(e, edits) {
+  const d = e.datos, R5 = d.reglas.find(r => r.id === 'R5'), maximo = R5?.objetivo ?? null;
+  const previo = t => d.objetivos_por_activo?.[t] || {};
+  const cambios = [];
+  for (const [ticker, x] of Object.entries(edits)) {
+    const c = { ticker };
+    if (x.objetivo !== undefined && (x.objetivo ?? null) !== (previo(ticker).objetivo ?? null)) c.objetivo = x.objetivo;
+    if (x.recibe !== undefined && x.recibe !== (previo(ticker).recibe_aportes !== false)) c.recibe_aportes = x.recibe;
+    if (Object.keys(c).length > 1) cambios.push(c);
+  }
+  const final = Object.fromEntries(Object.entries(d.objetivos_por_activo || {}).map(([t, o]) => [t, o.objetivo ?? null]));
+  for (const c of cambios) if ('objetivo' in c) final[c.ticker] = c.objetivo;
+  const suma_ = suma(Object.values(final).filter(v => v > 0));
+  let error = null;
+  for (const c of cambios) if ('objetivo' in c && c.objetivo != null && !(c.objetivo > 0 && c.objetivo <= 1)) error = `El objetivo de ${c.ticker} tiene que estar entre 0 y 100% de LP.`;
+  if (!error && maximo != null && suma_ > maximo + 1e-9) error = `Los objetivos de los satélites suman ${fmt.pct(suma_)} de LP y el objetivo de R5 es ${fmt.pct(maximo, 0)}: bajá alguno. No se guardó nada.`;
+  return { cambios, suma: suma_, maximo, error };
+}
+
 // ---------- Aporte ----------
 // Reparte `usd` en unidades enteras entre los activos habilitados (el núcleo), priorizando el más subponderado.
 // Entre dos igual de subponderados va primero el que está más barato contra su precio justo, y el que está más

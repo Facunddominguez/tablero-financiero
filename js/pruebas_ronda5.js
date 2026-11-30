@@ -1,26 +1,24 @@
 // Pruebas públicas de la ronda 5 (sin datos privados): qué pasa con los aportes cuando el núcleo llega a su objetivo.
 // Corren junto con js/pruebas_publicas.js.
 import { igual, si, cerca, mundo } from './pruebas_ronda2.js';
-import { repartirAporte, repartirAporteTotal, cascadaAporte, planificador, evaluarReglas, accionesPorActivo, satelitesHabilitados } from './motor.js';
+import { repartirAporte, repartirAporteTotal, cascadaAporte, planificador, evaluarReglas, accionesPorActivo, satelitesHabilitados, cambiosDeObjetivos } from './motor.js';
 
-// Mundo de ejemplo con el núcleo, los satélites y YPF en el peso (fracción de LP) que se pida. El resto del ejemplo no cambia.
-// `ajustar` puede tocar datos y archivos después de armar las cantidades; `eventos` se aplican encima.
-export function mundoSatelites({ lp = 6000, nucleo = 0.752, nvda = 0.035, pamp = 0.025, ypf = 0.08, hoy = '2026-11-30', ajustar, eventos = [] } = {}) {
+// Ajusta la cartera de ejemplo ({ datos, ext }) para que el núcleo, los satélites y YPF pesen lo que se pida (fracción de LP);
+// lo que falta para completar `lp` queda en la caja. El resto del ejemplo no cambia. También lo usan las capturas (tools/sitio_ejemplo.mjs).
+export function ajustarSatelites(x, { lp = 6000, nucleo = 0.752, nvda = 0.035, pamp = 0.025, ypf = 0.08, hoy = '2026-11-30' } = {}) {
   const base = mundo({ hoy });
   const precio = t => base.e.posiciones.find(p => p.ticker === t).precio_ars;
   const cantidad = (t, usd) => Math.max(1, Math.round(usd * base.e.mep / precio(t)));
-  const pesos = base.datos.nucleo.pesos_internos;
-  return mundo({
-    hoy, eventos,
-    ajustar: x => {
-      const q = Object.fromEntries([...Object.entries(pesos).map(([t, w]) => [t, cantidad(t, nucleo * lp * w)]), ['NVDA', cantidad('NVDA', nvda * lp)], ['PAMP', cantidad('PAMP', pamp * lp)], ['ON1', cantidad('ON1', ypf * lp)]]);
-      for (const p of x.datos.posiciones) if (q[p.ticker] != null) p.cantidad = q[p.ticker];
-      for (const p of x.datos.posiciones) if (p.ticker === 'FCIP') p.riesgo_ar = false; // para que R6B no tape lo demás
-      // lo que no es núcleo, satélites ni YPF queda en la caja (el largo plazo es `lp` en total)
-      x.datos.caja.USD_MEP = Math.max(0, lp * (1 - nucleo - nvda - pamp - ypf) - x.datos.caja.ARS / base.e.mep);
-      ajustar?.(x);
-    },
-  });
+  const q = Object.fromEntries([...Object.entries(base.datos.nucleo.pesos_internos).map(([t, w]) => [t, cantidad(t, nucleo * lp * w)]), ['NVDA', cantidad('NVDA', nvda * lp)], ['PAMP', cantidad('PAMP', pamp * lp)], ['ON1', cantidad('ON1', ypf * lp)]]);
+  for (const p of x.datos.posiciones) if (q[p.ticker] != null) p.cantidad = q[p.ticker];
+  for (const p of x.datos.posiciones) if (p.ticker === 'FCIP') p.riesgo_ar = false; // para que R6B no tape lo demás
+  // lo que no es núcleo, satélites ni YPF queda en la caja (el largo plazo es `lp` en total)
+  x.datos.caja.USD_MEP = Math.max(0, lp * (1 - nucleo - nvda - pamp - ypf) - x.datos.caja.ARS / base.e.mep);
+  return x;
+}
+// Mundo de ejemplo ya valuado con esos pesos. `ajustar` puede tocar datos y archivos después; `eventos` se aplican encima.
+export function mundoSatelites({ ajustar, eventos = [], hoy = '2026-11-30', ...pesos } = {}) {
+  return mundo({ hoy, eventos, ajustar: x => { ajustarSatelites(x, { ...pesos, hoy }); ajustar?.(x); } });
 }
 const usdDe = (rep, t) => rep.compras.filter(c => c.ticker === t).reduce((a, c) => a + c.monto_usd, 0);
 
@@ -180,6 +178,47 @@ function etapa2() {
   ];
 }
 
+// ---------- etapa 3 · el objetivo de cada satélite, desde la app ----------
+const evento = (id, resto) => ({ id, ts: `2026-11-30T12:00:00.${String(id).padStart(3, '0')}Z`, ...resto });
+
+function etapa3() {
+  return [
+    ['Objetivo de un satélite: el evento cifrado lo carga, lo cambia y lo saca, y recibe_aportes se prende y se apaga', async () => {
+      const sin = mundoSatelites({ ajustar: x => { x.datos.objetivos_por_activo = {}; } });
+      igual(recibe(repartirAporteTotal(sin.e, 600)), [], 'sin objetivos, nadie');
+      const eventos = [evento(1, { tipo: 'objetivo_activo', fecha: '2026-11-30', ticker: 'NVDA', objetivo: 0.05 })];
+      const con = mundoSatelites({ ajustar: x => { x.datos.objetivos_por_activo = {}; }, eventos });
+      igual(con.e.datos.objetivos_por_activo.NVDA, { objetivo: 0.05 }, 'objetivo cargado');
+      igual(recibe(repartirAporteTotal(con.e, 600)), ['NVDA'], 'ahora recibe');
+      const apagado = mundoSatelites({ eventos: [evento(1, { tipo: 'objetivo_activo', fecha: '2026-11-30', ticker: 'NVDA', recibe_aportes: false })] });
+      igual(apagado.e.datos.objetivos_por_activo.NVDA, { objetivo: 0.05, banda: [0.03, 0.07], recibe_aportes: false }, 'conserva lo demás');
+      igual(recibe(repartirAporteTotal(apagado.e, 600)), [], 'sin recibir');
+      const otra = mundoSatelites({ eventos: [evento(1, { tipo: 'objetivo_activo', fecha: '2026-11-30', ticker: 'NVDA', recibe_aportes: false }), evento(2, { tipo: 'objetivo_activo', fecha: '2026-11-30', ticker: 'NVDA', recibe_aportes: true, objetivo: 0.04 })] });
+      igual(otra.e.datos.objetivos_por_activo.NVDA, { objetivo: 0.04, banda: [0.03, 0.07] }, 'el evento nuevo reemplaza');
+      const sacado = mundoSatelites({ eventos: [evento(1, { tipo: 'objetivo_activo', fecha: '2026-11-30', ticker: 'NVDA', objetivo: null })] });
+      si(sacado.e.datos.objetivos_por_activo.NVDA.objetivo === undefined, 'objetivo sacado');
+      // el estado base no se toca
+      igual(mundoSatelites().datos.objetivos_por_activo.NVDA.objetivo, 0.05, 'base intacta');
+    }],
+    ['Objetivo de un satélite: la suma de los objetivos no puede pasar el de R5 y, si lo pasa, no se guarda nada', async () => {
+      const { e } = mundoSatelites(); // NVDA 5% y PAMP 3%; R5 = 20%
+      let r = cambiosDeObjetivos(e, { NVDA: { objetivo: 0.1, recibe: true }, PAMP: { objetivo: 0.03, recibe: true } });
+      si(!r.error && r.cambios.length === 1 && r.cambios[0].objetivo === 0.1, JSON.stringify(r)); // 10% + 3% = 13%
+      r = cambiosDeObjetivos(e, { NVDA: { objetivo: 0.15 }, PAMP: { objetivo: 0.06 } }); // 21%
+      si(/suman 21,0% de LP y el objetivo de R5 es 20%/.test(r.error), r.error);
+      cerca(r.suma, 0.21, 1e-9, 'suma');
+      r = cambiosDeObjetivos(e, { NVDA: { objetivo: 0.2 } }); // 20% + 3% = 23%: cuenta lo que ya tenía PAMP
+      si(r.error, 'cuenta también lo que no se tocó');
+      r = cambiosDeObjetivos(e, { NVDA: { objetivo: 0.17 } }); // 17% + 3% = justo 20%
+      si(!r.error, 'justo en el objetivo de R5 se puede');
+      si(cambiosDeObjetivos(e, { NVDA: { objetivo: 1.5 } }).error, 'más de 100%');
+      igual(cambiosDeObjetivos(e, { NVDA: { objetivo: 0.05, recibe: true } }).cambios, [], 'sin cambios');
+      igual(cambiosDeObjetivos(e, { NVDA: { recibe: false } }).cambios, [{ ticker: 'NVDA', recibe_aportes: false }], 'solo recibe_aportes');
+      igual(cambiosDeObjetivos(e, { NVDA: { objetivo: null } }).cambios, [{ ticker: 'NVDA', objetivo: null }], 'sacar el objetivo');
+    }],
+  ];
+}
+
 export function pruebasRonda5() {
-  return [...etapa1(), ...etapa1b(), ...etapa2()];
+  return [...etapa1(), ...etapa1b(), ...etapa2(), ...etapa3()];
 }

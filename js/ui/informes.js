@@ -5,6 +5,7 @@ import { NOMBRE_GRUPO } from '../estado.js';
 import { riesgo } from '../riesgo.js';
 import { puntajePredicciones, compararFantasmas, contraReferencia, HORIZONTES } from '../diario.js';
 import { nuevaPrediccion, borrarPrediccion, editarFantasma, borrarFantasma, editarReferencias } from './diario.js';
+import { tablaSatelites } from './satelites.js';
 import { tabla, chip, aviso, boton, NIVEL, cargarScript, CDN, coloresSeries, signoClase, parteRiesgo } from './comun.js';
 import { informeProyeccion } from './proyeccion.js';
 import { seccionesArgentina } from './argentina.js';
@@ -319,12 +320,7 @@ function trimestral(ctx) {
     seccionClima(ctx),
     seccionRiesgo(e),
     seccionReferencias(ctx),
-    sec('Satélites contra su banda', tabla([
-      { titulo: 'Activo', celda: p => h('strong.num', p.ticker) }, { titulo: '% LP', num: 1, celda: p => fmt.pct(p.pct_lp) },
-      { titulo: 'Banda', num: 1, celda: p => { const b = d.objetivos_por_activo[p.ticker]?.banda; return b ? `${fmt.pct(b[0], 0)}–${fmt.pct(b[1], 1)}` : '—'; } },
-      { titulo: 'Resultado', num: 1, celda: p => p.pnl_pct == null ? '—' : color(p.pnl_pct, fmt.pctSigno(p.pnl_pct)) },
-      { titulo: 'Acción', celda: p => d.objetivos_por_activo[p.ticker]?.accion || (p.grupo === 'ypf' ? 'Regla R6' : '—') },
-    ], sat.slice().sort((a, b) => b.pct_lp - a.pct_lp))),
+    sec('Satélites: banda y objetivo', tablaSatelites(ctx)),
     sec('Todas las reglas', tablaReglas(ctx.plan.reglas)),
     sec('Watchlist', tabla([
       { titulo: 'Ticker', celda: w => h('strong.num', w.ticker) }, { titulo: 'Tema', celda: w => w.tema }, { titulo: 'Prioridad', celda: w => w.prioridad },
