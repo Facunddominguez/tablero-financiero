@@ -38,3 +38,14 @@ Hoy y Radar según el caso:
 | Ejemplo, con el resumen del sábado sin leer | 6,53 → 1,43 | 3,40 → 2,10 |
 | Ejemplo, sin resumen (la medida de partida) | 5,08 → 1,48 | 3,40 → 1,99 |
 | Noticias y directivos reales, con resumen | 6,53 → 1,43 | 4,32 → 2,17 (con el resumen abierto: 3,20) |
+
+## Ronda 5
+
+Cartera de ejemplo ajustada (`NUCLEO_EN_OBJETIVO=1`): el núcleo pesa 75% de LP y NVDA está 2 puntos abajo de su objetivo. Se sacan con `NODE_PATH=$(npm root -g) node tools/capturas_ronda5.mjs docs/capturas`.
+
+| Archivo | Qué muestra |
+|---|---|
+| `ronda5-hoy-aporte.png` | Hoy: el paso "Aportá" con el detalle abierto (por qué se reparte así y quién no recibe) |
+| `ronda5-aportar.png` | Aportar: el mismo reparto con las compras y la explicación |
+| `ronda5-satelites.png` | Informes → Trimestral: tabla de satélites con objetivo y "Recibe aportes" editables |
+| `ronda5-satelites-error.png` | Lo mismo con un objetivo que pasa el de R5: avisa y no guarda |

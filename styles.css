@@ -476,3 +476,7 @@ input[type="range"] { width: 100%; accent-color: var(--acento); }
   .informe section { break-inside: avoid; }
   .tabla-caja { overflow: visible; }
 }
+
+/* Satélites: objetivo y "Recibe aportes" editables */
+.tabla-satelites input[type="text"] { min-width: 3.4rem; max-width: 4.6rem; }
+.casilla.chica { grid-template-columns: auto auto; justify-content: start; gap: .35rem; }

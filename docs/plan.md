@@ -1,5 +1,40 @@
 # Plan de trabajo por etapas
 
+## Ronda 5 · Qué pasa con los aportes cuando el núcleo llega a su objetivo (rama `ronda-5`, 30/11/2026)
+
+Hasta ahora el aporte iba siempre 100% al núcleo, aunque ya estuviera en su objetivo o arriba del rango; los satélites solo crecían con tesis nuevas y se diluían sin aviso. Esta ronda **no cambia nada mientras el núcleo esté abajo de su objetivo** (las pruebas del aporte pasan sin tocarlas). Un commit por etapa, un solo PR.
+
+| Etapa | Estado | Qué hace |
+|---|---|---|
+| 1 · Una sola función para repartir el aporte | Hecha | `repartirAporteTotal` / `cascadaAporte` (`js/motor.js`): núcleo hasta su objetivo, satélites habilitados, el resto al núcleo. La usan Hoy, Aportar, ¿Cuánto invierto? y Cartera. Interruptor y mínimo en ⋯ → Configuración. |
+| 2 · Techo del núcleo | Hecha | R3 arriba del máximo del rango es información (no alerta), con el texto según haya o no satélites habilitados. |
+| 3 · Objetivo de cada satélite desde la app | Hecha | Informes → Trimestral: objetivo y "Recibe aportes" por fila, evento cifrado `objetivo_activo`; la suma no puede pasar el objetivo de R5. |
+| 4 · La proyección usa el mismo reparto | Hecha | `js/simulacion.js` aplica la cascada cada mes y en cada camino (sin unidades enteras ni precios del día); hito nuevo "núcleo en su objetivo". |
+| 5 · Pruebas y cierre | Hecha | `js/pruebas_ronda5.js` (los casos del pedido, con mundos de ejemplo), capturas en `docs/capturas/ronda5-*.png`, estas notas y el PR. |
+
+### Decisiones tomadas (para confirmar)
+
+- **"Abajo de su objetivo" se mide antes del aporte**: con el núcleo en 74,9% todo el aporte va al núcleo, aunque lo pase del 75%; recién con el núcleo en 75% o más se reparte. Como las unidades enteras dejan al núcleo cerca del objetivo, algunos meses van todo al núcleo y otros se reparte. Es lo que dice "mientras el núcleo esté abajo, el aporte no cambia en nada" (y la R3 de siempre: entre el mínimo y el objetivo, los aportes siguen al núcleo).
+- **Lo que el núcleo necesita** se calcula con el largo plazo *después* del aporte: `objetivo × (LP + aporte) − núcleo`.
+- **R4/R4B se mira por satélite**: un satélite en alerta (más de la alerta de su regla) no recibe; los demás de su regla, sí. Tampoco se le compra más allá de esa alerta.
+- **R1 violada y R2 violada**: sus textos dicen que los satélites quedan suspendidos, pero no están en la lista de condiciones del pedido y **no se aplican**. Para confirmar si se suman.
+- **Solo CEDEAR y acciones locales ya en cartera** pueden recibir (no ONs ni fondos; un satélite que todavía no tenés es una tesis nueva y va por R7).
+- **Cupones y dividendos** (reinversión de caja) siguen yendo al núcleo, como dice R6; en la proyección, igual.
+- **Mínimo por satélite** USD 100 (editable). Si a un satélite le toca menos del mínimo o no le alcanza para una unidad, esa parte pasa al siguiente satélite o al núcleo; el sobrante de redondear unidades de un satélite queda en caja.
+- **La banda** de un satélite no se mueve cuando se cambia su objetivo.
+- **Proyección**: Hoy sigue en 1,48 pantallas con el ejemplo; Informes → Proyección pasó de 3,12 a 3,41 (una fila de hitos y una línea sobre lo que va a los satélites). Con el ejemplo ajustado (núcleo en su objetivo) Hoy mide 1,51.
+
+### Para probar con los datos reales (después de mergear)
+
+1. ⋯ → Configuración: ver "Aportes a los satélites" (prendido) y el mínimo.
+2. Informes → Trimestral → "Satélites: banda y objetivo": cargar el objetivo de cada satélite y ver que la suma no pase el de R5.
+3. Con el núcleo todavía abajo del 75%: el paso "Aportá" de Hoy tiene que seguir mandando todo al núcleo.
+4. Cuando el núcleo llegue a su objetivo: comparar el reparto del paso de Hoy con Aportar; revisar que los satélites sin objetivo, en alerta, de YPF o con `riesgo_ar` con R6B en alerta aparezcan en el detalle como "no recibe".
+5. Informes → Proyección: mirar la fecha del hito "núcleo en su objetivo".
+6. `tests.html` con la clave (o `node tools/pruebas_node.mjs`).
+
+---
+
 ## Ronda 4 · Simplificar el uso diario y corregir el resumen (rama `ronda-4`, 29/11/2026)
 
 El uso diario se había cargado: con la cartera de ejemplo en un celular de 390 × 844, Hoy ocupaba 5 pantallas y Radar casi 5. Esta ronda **no cambia ningún cálculo, umbral ni regla**: cambia qué se muestra y dónde. Nada se borró de los datos; lo que salió de Hoy sigue en otra vista. Un commit por etapa, un solo PR.

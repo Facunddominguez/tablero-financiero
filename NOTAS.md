@@ -78,6 +78,23 @@ Se cargan con `gh secret set NOMBRE` (pide el valor) o en GitHub → Settings �
 
 Cada corrida anota proveedor, modelo, pedidos, errores, tokens y costo en `data/ia_uso.json` (últimas 60), y Radar muestra el total de 30 días. Con Gemini (proveedor actual) se anotan los tokens pero **el costo no se calcula**: depende de tu plan en Google; si pasás a uno pago, cargá el precio de cada modelo en `ia.precios`. Con Claude Haiku 5.5 (USD 0,10 / 0,50 por millón), estimado sin medir: una corrida normal, menos de USD 0,005; el tope de 60.000 tokens pone un máximo de unos USD 0,03 por corrida; el resumen, alrededor de USD 0,001. Las primeras corridas se ponen al día de a 60 noticias.
 
+## Aportes: núcleo y satélites
+
+El aporte del mes se reparte en cascada (`repartirAporteTotal` en `js/motor.js`; lo usan el paso "Aportá" de Hoy, Aportar, ¿Cuánto invierto? y la columna "Acción vigente" de Cartera; el registro de la compra usa las compras que salen de ahí):
+
+1. **Núcleo abajo de su objetivo** (`peso_en_LP_objetivo`, 75%): todo el aporte va al núcleo, como siempre (primero el ETF más atrasado, salteando los caros). Nada cambia.
+2. **Núcleo en su objetivo o arriba**: primero lo necesario para que el núcleo quede en su objetivo después del aporte ("para sostenerlo"); después los **satélites habilitados**, el más lejos de su objetivo primero, cada uno hasta su objetivo; lo que sobre vuelve al núcleo.
+
+Un satélite está **habilitado** solo si cumple todo: tiene `objetivo` en `objetivos_por_activo` y no tiene `recibe_aportes: false`; está abajo de su objetivo; su regla de tope (R4, o R4B si es volátil) no está en alerta ni violada; los satélites en total (R5) están abajo de su objetivo y el reparto no lo pasa; no es del bloque YPF (sale por dilución, R6); si tiene `riesgo_ar`, R6B está en orden y la compra no lo pasa del objetivo de R6B. Solo CEDEAR y acciones locales.
+
+- **Mínimo por satélite**: `config.aporte_minimo_satelite_usd` (100). Si le tocara menos, esa parte va al núcleo, para no hacer órdenes chicas con comisión alta.
+- **Precio**: los CEDEAR satélites usan el mismo precio justo y el mismo salteo por caro (más de 1%) que el núcleo; las acciones locales, el precio de pantalla. Unidades enteras: lo que no alcanza para una unidad queda en caja. Un satélite al que no le alcanza para una unidad no recibe (esa parte sigue a otro o al núcleo).
+- **Interruptor**: `config.aportes_a_satelites` (prendido de fábrica; ⋯ → Configuración → Aportes a los satélites, que también edita el mínimo). Apagado, todo va al núcleo.
+- **Los textos dicen por qué**: "El núcleo está en su objetivo (75%): USD X van al núcleo para sostenerlo y USD Y a NVDA, que está 1,2 puntos abajo del suyo." Si ningún satélite puede recibir, una línea con el motivo; en el detalle del paso de Hoy, quién no recibe y por qué.
+- **Cupones y dividendos** (la caja que se reinvierte) siguen yendo al núcleo.
+- **Objetivo de cada satélite**: Informes → Trimestral → "Satélites: banda y objetivo" edita el objetivo (% de LP) y "Recibe aportes". Se guarda como evento cifrado `objetivo_activo`. La suma de los objetivos no puede pasar el objetivo de R5: si lo pasa, avisa y no guarda nada. La banda no se mueve sola con el objetivo.
+- **R3 y el techo**: con el núcleo arriba del máximo del rango, R3 es solo información (no va a Hoy; se lee en Informes → Trimestral → "Todas las reglas"). No hace falta vender: si hay satélites habilitados, los aportes ya van a ellos; si no, dice qué hacer (cargar objetivos, abrir una tesis o subir el rango).
+
 ## Comprar y vender al mejor precio
 
 - **Precio justo** de un CEDEAR = precio en EE.UU. × dólar de referencia ÷ ratio. El dólar de referencia es la mediana del dólar implícito (contado con liqui) de los 30 papeles con más volumen.
@@ -106,8 +123,8 @@ Cada corrida anota proveedor, modelo, pedidos, errores, tokens y costo en `data/
 
 **Informes → Proyección** (y "cuándo se podría abrir una tesis" en Radar) simulan 2.000 caminos mensuales con semilla fija: los mismos datos dan el mismo resultado.
 
-- Cada mes entra el aporte de la proyección de siempre (promedio de los últimos cierres; si no hay, ingreso menos gasto habitual), todo al núcleo y primero a lo más atrasado. No se vende nada.
-- Para R3, R5, R6 y "lugar para una tesis nueva": la fecha para la que ya se logró en 1, en 5 y en 9 de cada 10 caminos, y la chance antes de 12 y 24 meses.
+- Cada mes entra el aporte de la proyección de siempre (promedio de los últimos cierres; si no hay, ingreso menos gasto habitual), repartido con la misma cascada que el aporte del mes (ver "Aportes: núcleo y satélites"): mientras el núcleo está abajo de su objetivo, todo va al núcleo y primero a lo más atrasado. No se vende nada.
+- Para R3, "núcleo en su objetivo", R5, R6 y "lugar para una tesis nueva": la fecha para la que ya se logró en 1, en 5 y en 9 de cada 10 caminos, y la chance antes de 12 y 24 meses. Debajo, cuánto del aporte de los primeros cinco años iría a los satélites (camino del medio).
 - Patrimonio a 1, 3 y 5 años (percentiles 10, 50 y 90) con el abanico.
 - **Objetivos con fecha**: se cargan ahí mismo (monto y fecha, contra el patrimonio total). Los objetivos externos que tengan monto y fecha se miden aparte, sin simulación.
 - Los ETF usan el retorno de Vanguard como retorno compuesto, y la volatilidad y las correlaciones de los cierres mensuales desde 2005. ON, fondos y caja, los supuestos de abajo.
@@ -213,10 +230,10 @@ Se edita `privado/datos_iniciales.json` y se vuelve a cifrar con `cifrar` (mismo
 | Archivo | Qué hace |
 |---|---|
 | `js/estado.js` | Aplica el registro de eventos sobre los datos base y valúa todo en USD MEP. Puro. |
-| `js/motor.js` | `evaluarReglas`, `planificador`, `repartirAporte`, `recomendarAporte`, avisos de precio. Puros: los umbrales salen de los datos. |
+| `js/motor.js` | `evaluarReglas`, `planificador`, `repartirAporte` (núcleo), `repartirAporteTotal` y `cascadaAporte` (núcleo y satélites), `recomendarAporte`, avisos de precio. Puros: los umbrales salen de los datos. |
 | `js/finanzas.js` | Costo de lotes, XIRR, benchmark con CEDEARs, efecto canje, volatilidad reciente, historia de la cartera y rendimiento por período, costos anuales. |
 | `js/precios.js` | Precio justo y límite (compra y venta), hora y antigüedad de los precios, especie en dólares, ventana con feriados, por qué se movió un CEDEAR. Puro. |
-| `js/simulacion.js` | Simulación mensual: rangos de fechas, abanico del patrimonio y objetivos. Puro, con semilla fija. |
+| `js/simulacion.js` | Simulación mensual: rangos de fechas, abanico del patrimonio y objetivos; reparte el aporte con `cascadaAporte`. Puro, con semilla fija. |
 | `js/argentina.js` | Semáforo, elección y reserva en pesos. Puro. |
 | `js/clima.js` | Clima de mercado, caída del núcleo y aporte extra. Puro. |
 | `js/supuestos.js`, `js/series.js` | Supuestos (archivo más lo tuyo) e interpolación de cuotapartes. Puros. |
@@ -235,7 +252,7 @@ Se edita `privado/datos_iniciales.json` y se vuelve a cifrar con `cifrar` (mismo
 | `js/rutas.js` | Qué archivos grandes usa cada vista y los nombres viejos de las pestañas. Puro. |
 | `js/ui/*.js` | Pantallas, menú y el paso a paso del mes (`mes.js`). |
 | `js/pruebas.js` | Pruebas; corren en `tests.html` y con `node tools/pruebas_node.mjs`. |
-| `js/pruebas_publicas.js`, `js/pruebas_ronda2.js`, `js/pruebas_ronda3.js`, `js/pruebas_ronda4.js` | Pruebas que no usan datos privados; también corren en cada PR. |
+| `js/pruebas_publicas.js`, `js/pruebas_ronda2.js`, `js/pruebas_ronda3.js`, `js/pruebas_ronda4.js`, `js/pruebas_ronda5.js` | Pruebas que no usan datos privados; también corren en cada PR. |
 | `tools/mercado.py` | Escribe `data/market.json`, `data/insiders.json`, `data/historico.json` y `data/feriados_ar.json`. Si una fuente falla, conserva el último dato y lo marca `stale`. |
 | `tools/contexto.py` | Escribe `data/argentina.json` (riesgo país, tasa, cuotapartes, elección), `data/clima.json` y `data/largo_plazo.json`, con el mismo criterio y un tope de tiempo por corrida. |
 | `tools/senales.py` | Corre lo de abajo, cada parte por separado: `sec.py` (SEC y CIK), `calendario.py` (`agenda.json`), `noticias.py` (`noticias.json`), `clasificar.py` (`ia_uso.json`) y `directivos.py` (`directivos.json`). |
@@ -247,7 +264,7 @@ Se edita `privado/datos_iniciales.json` y se vuelve a cifrar con `cifrar` (mismo
 | `data/feriados_eeuu.json` | Feriados y medias ruedas de EE.UU. 2026 y 2027, horario de BYMA y excepciones de su calendario. |
 | `data/supuestos.json` | Supuestos con fuente y fecha. |
 
-**Eventos** (también `resumen_leido`, `referencias`, `ratio_aceptado` y `fantasma` con `senal` cuando la anota el radar): `aporte`, `compra` (con `moneda: "USD"` y `especie` si se pagó en dólares), `cobro`, `venta`, `mes` (cierre con gastos), `reglas_gasto`, `paso`, `decision`, `config`, `perfil`, `fecha_aporte`, `aporte_historico`, `importar_lotes`, `prediccion`, `prediccion_resultado`, `prediccion_editar`, `prediccion_borrar`, `fantasma`, `fantasma_editar`, `fantasma_borrar`, `supuestos`, `objetivo`, `objetivo_borrar`, `aporte_extra`. Se aplican encima de los datos base; al sincronizar se guarda base + eventos + un valor por día (patrimonio, largo plazo, núcleo, parte en CEDEARs y acciones, MEP y contado con liqui).
+**Eventos** (también `resumen_leido`, `referencias`, `ratio_aceptado` y `fantasma` con `senal` cuando la anota el radar): `aporte`, `compra` (con `moneda: "USD"` y `especie` si se pagó en dólares), `cobro`, `venta`, `mes` (cierre con gastos), `reglas_gasto`, `paso`, `decision`, `config`, `perfil`, `fecha_aporte`, `aporte_historico`, `importar_lotes`, `prediccion`, `prediccion_resultado`, `prediccion_editar`, `prediccion_borrar`, `fantasma`, `fantasma_editar`, `fantasma_borrar`, `supuestos`, `objetivo`, `objetivo_borrar`, `aporte_extra`, `objetivo_activo`. Se aplican encima de los datos base; al sincronizar se guarda base + eventos + un valor por día (patrimonio, largo plazo, núcleo, parte en CEDEARs y acciones, MEP y contado con liqui).
 
 Lo de funciones que se sacaron se ignora al leer y no se vuelve a guardar (`sinRetirados` en `js/estado.js`): los datos y respaldos viejos se abren igual.
 
@@ -262,6 +279,9 @@ Lo de funciones que se sacaron se ignora al leer y no se vuelve a guardar (`sinR
 | `alertas.volatilidad` | `aviso`, `critico`, `grupo`, `lambda`, `min_datos`, `tope` (0: sin máximo) | 2,5; 4; núcleo 1,25; 0,94; 40; 1,5 |
 | `referencias` | Con qué se compara cada satélite | ver `js/diario.js` |
 | `config.minutos_precio_viejo` | Desde cuántos minutos sugiere actualizar antes de operar | 60 |
+| `config.aportes_a_satelites` | Repartir el aporte con los satélites cuando el núcleo llega a su objetivo | true |
+| `config.aporte_minimo_satelite_usd` | Monto mínimo por satélite (si le toca menos, va al núcleo) | 100 |
+| `objetivos_por_activo.TICKER` | `objetivo` (fracción de LP), `banda`, `accion` y `recibe_aportes` (false: no recibe aportes) | — |
 | `supuestos` | Lo que cambiaste de `data/supuestos.json` | vacío |
 | `objetivos` | Metas de patrimonio con fecha | ninguna |
 | `aporte_extra` | `activo`, `caida`, `parte` | apagado; 0,15; 0,5 |
@@ -336,7 +356,7 @@ NODE_PATH=$(npm root -g) node tools/humo.mjs                 # recorre las vista
 NODE_PATH=$(npm root -g) node tools/capturas.mjs docs/capturas despues   # capturas de 390 x 844 y alto de cada vista
 ```
 
-`REALES=1` usa las noticias y los formularios 4 reales (públicos) en lugar de los de ejemplo, y `SIN_RESUMEN=1` quita el resumen del sábado. Las capturas de la ronda 4, antes y después, están en `docs/capturas/`.
+`REALES=1` usa las noticias y los formularios 4 reales (públicos) en lugar de los de ejemplo, y `SIN_RESUMEN=1` quita el resumen del sábado. Las capturas de la ronda 4, antes y después, están en `docs/capturas/`; las de la ronda 5 (`NODE_PATH=$(npm root -g) node tools/capturas_ronda5.mjs docs/capturas`, con `NUCLEO_EN_OBJETIVO=1` en `tools/sitio_ejemplo.mjs`) también.
 
 Las respuestas grabadas de `tools/grabadas/` que dicen `formato` se armaron a mano con el formato de la fuente (SEC `company_tickers` y 6-K, Gemini y Claude): no hubo clave ni contacto declarado para grabarlas.
 

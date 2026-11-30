@@ -10,6 +10,7 @@ import { nuevaPrediccion } from './diario.js';
 import { supuestos, EDITABLES } from '../supuestos.js';
 import { proponerUmbrales, PERCENTILES } from '../calibrar.js';
 import { ajustesAporteExtra } from '../clima.js';
+import { APORTE_MINIMO_SATELITE_USD } from '../motor.js';
 
 const descargar = (nombre, texto, tipo = 'application/json') => {
   const a = h('a', { href: URL.createObjectURL(new Blob([texto], { type: tipo })), download: nombre });
@@ -222,6 +223,32 @@ function formularioAporteExtra(ctx, cerrar) {
     error, h('div.acciones.izq', h('button.boton', { type: 'submit' }, 'Guardar')));
 }
 
+// Aportes a los satélites (prendido de fábrica): cuando el núcleo llega a su objetivo, el aporte se reparte con los satélites que están abajo del suyo.
+function formularioSatelites(ctx, cerrar) {
+  const e = ctx.estado, c = e.datos.config;
+  const activo = c.aportes_a_satelites !== false, minimo = c.aporte_minimo_satelite_usd ?? APORTE_MINIMO_SATELITE_USD;
+  const fActivo = h('input', { type: 'checkbox', checked: activo }), fMinimo = entrada({ value: fmt.num(minimo, 0) });
+  const error = h('p.error', { role: 'alert' });
+  return h('form.bloque', {
+    onsubmit: async ev => {
+      ev.preventDefault();
+      const nuevo = aNumero(fMinimo.value);
+      if (!(nuevo >= 0)) { error.textContent = 'El monto mínimo tiene que ser un número de dólares, cero o más.'; return; }
+      const cambios = {};
+      if (fActivo.checked !== activo) cambios.aportes_a_satelites = fActivo.checked;
+      if (nuevo !== minimo) cambios.aporte_minimo_satelite_usd = nuevo;
+      if (Object.keys(cambios).length) await ctx.registrar({ tipo: 'config', fecha: e.hoy, cambios },
+        { tipo: 'decision', fecha: e.hoy, texto: `Aportes a satélites ${fActivo.checked ? 'prendidos' : 'apagados'}, mínimo ${fmt.usd(nuevo)} por satélite` });
+      cerrar();
+    },
+  },
+    h('h3', 'Aportes a los satélites'),
+    h('label.casilla', fActivo, h('span', 'Repartir el aporte con los satélites'), h('small', 'Cuando el núcleo llega a su objetivo, una parte sigue al núcleo para sostenerlo y el resto va a los satélites que están abajo de su objetivo. Con esto apagado, todo va al núcleo. Nunca sugiere vender.')),
+    campo('Monto mínimo por satélite (USD)', fMinimo),
+    h('small', 'Si a un satélite le tocaría menos, esa parte va al núcleo: evita órdenes chicas con comisión alta.'),
+    error, h('div.acciones.izq', h('button.boton', { type: 'submit' }, 'Guardar')));
+}
+
 function configuracion(ctx) {
   const e = ctx.estado, p = e.datos.perfil;
   const fDia = entrada({ value: String(e.datos.config.dia_cobro), inputmode: 'numeric' });
@@ -245,6 +272,7 @@ function configuracion(ctx) {
       h('div.fila-campos', campo('Ingreso mensual (USD)', fIngreso), campo('Gasto habitual (USD)', fGasto), campo('Día de cobro', fDia)),
       h('small', 'El ingreso y el gasto son la referencia para calcular cuánto invertir; desde el día de cobro aparece el paso "Aportá".'),
       h('div.acciones.izq', h('button.boton', { type: 'submit' }, 'Guardar'))),
+    formularioSatelites(ctx, () => d.close()),
     formularioAporteExtra(ctx, () => d.close()),
     h('div.bloque', h('h3', 'Apariencia'), fTema)), { ancho: '32rem' });
   return d;
