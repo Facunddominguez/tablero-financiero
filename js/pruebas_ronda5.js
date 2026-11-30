@@ -1,0 +1,158 @@
+// Pruebas públicas de la ronda 5 (sin datos privados): qué pasa con los aportes cuando el núcleo llega a su objetivo.
+// Corren junto con js/pruebas_publicas.js.
+import { igual, si, cerca, mundo } from './pruebas_ronda2.js';
+import { repartirAporte, repartirAporteTotal, cascadaAporte, planificador, evaluarReglas, accionesPorActivo, satelitesHabilitados } from './motor.js';
+
+// Mundo de ejemplo con el núcleo, los satélites y YPF en el peso (fracción de LP) que se pida. El resto del ejemplo no cambia.
+// `ajustar` puede tocar datos y archivos después de armar las cantidades; `eventos` se aplican encima.
+export function mundoSatelites({ lp = 6000, nucleo = 0.752, nvda = 0.035, pamp = 0.025, ypf = 0.08, hoy = '2026-11-30', ajustar, eventos = [] } = {}) {
+  const base = mundo({ hoy });
+  const precio = t => base.e.posiciones.find(p => p.ticker === t).precio_ars;
+  const cantidad = (t, usd) => Math.max(1, Math.round(usd * base.e.mep / precio(t)));
+  const pesos = base.datos.nucleo.pesos_internos;
+  return mundo({
+    hoy, eventos,
+    ajustar: x => {
+      const q = Object.fromEntries([...Object.entries(pesos).map(([t, w]) => [t, cantidad(t, nucleo * lp * w)]), ['NVDA', cantidad('NVDA', nvda * lp)], ['PAMP', cantidad('PAMP', pamp * lp)], ['ON1', cantidad('ON1', ypf * lp)]]);
+      for (const p of x.datos.posiciones) if (q[p.ticker] != null) p.cantidad = q[p.ticker];
+      for (const p of x.datos.posiciones) if (p.ticker === 'FCIP') p.riesgo_ar = false; // para que R6B no tape lo demás
+      // lo que no es núcleo, satélites ni YPF queda en la caja (el largo plazo es `lp` en total)
+      x.datos.caja.USD_MEP = Math.max(0, lp * (1 - nucleo - nvda - pamp - ypf) - x.datos.caja.ARS / base.e.mep);
+      ajustar?.(x);
+    },
+  });
+}
+const usdDe = (rep, t) => rep.compras.filter(c => c.ticker === t).reduce((a, c) => a + c.monto_usd, 0);
+
+function etapa1() {
+  return [
+    ['Aporte en cascada: con el núcleo abajo de su objetivo, todo va al núcleo y el reparto es el de siempre', async () => {
+      const { e } = mundo(); // el ejemplo: núcleo 65,8% de LP, objetivo 75%
+      si(e.nucleo_lp < 0.75, 'el ejemplo tiene el núcleo abajo');
+      const antes = repartirAporte(e, 500), ahora = repartirAporteTotal(e, 500);
+      for (const k of ['compras', 'salteados', 'invertido_usd', 'costo_usd', 'sobrante_usd', 'pesos_antes', 'pesos_despues', 'habilitados']) igual(ahora[k], antes[k], k);
+      si(ahora.reparto.estado === 'abajo' && ahora.satelites.length === 0 && ahora.reparto.nucleo_usd === 500, JSON.stringify(ahora.reparto));
+      const { e: e2 } = mundoSatelites({ nucleo: 0.7, nvda: 0.03 }); // un satélite abajo de su objetivo, pero el núcleo todavía no llegó
+      igual(repartirAporteTotal(e2, 400).compras, repartirAporte(e2, 400).compras, 'núcleo abajo con un satélite habilitado');
+    }],
+    ['Aporte en cascada: con el núcleo en su objetivo y NVDA abajo del suyo, parte va a NVDA y el núcleo queda en su objetivo', async () => {
+      const { e } = mundoSatelites();
+      cerca(e.nucleo_lp, 0.75, 0.003, 'núcleo de partida');
+      const r = repartirAporteTotal(e, 600);
+      igual(r.satelites.map(s => s.ticker), ['NVDA'], 'quién recibe');
+      si(r.reparto.estado === 'objetivo' && r.reparto.satelites_usd > 0 && r.reparto.nucleo_usd > 0, JSON.stringify(r.reparto));
+      cerca(r.reparto.nucleo_usd + r.reparto.satelites_usd, 600, 1e-6, 'se reparte todo');
+      // NVDA recibe lo que le falta para su 5% (con el aporte adentro) o lo que queda, lo que sea menos
+      const tope = 0.05 * (e.lp_usd + 600) - e.posiciones.find(p => p.ticker === 'NVDA').valor_usd;
+      cerca(r.reparto.satelites_usd, Math.min(tope, 600 - r.reparto.sostener_usd), 1e-6, 'monto a NVDA');
+      si(r.compras.some(c => c.ticker === 'NVDA' && c.destino === 'satelite') && r.compras.some(c => ['SPY', 'EFA', 'EEM', 'IWM'].includes(c.ticker)), 'compras de los dos lados');
+      // el núcleo queda en su objetivo (con la tolerancia de las unidades enteras)
+      const nucleoDespues = e.nucleo_usd + r.compras.filter(c => ['SPY', 'EFA', 'EEM', 'IWM'].includes(c.ticker)).reduce((a, c) => a + c.monto_usd, 0);
+      cerca(nucleoDespues / (e.lp_usd + 600), 0.75, 0.01, 'núcleo después del aporte');
+      // el texto dice por qué
+      si(/^El núcleo está en su objetivo \(75%\): USD\s\d+ van al núcleo para sostenerlo y USD\s\d+ a NVDA, que está [\d,]+ puntos abajo del suyo\./.test(r.texto), r.texto);
+    }],
+  ];
+}
+
+// Quiénes reciben y quiénes no (con el motivo), para un aporte.
+const recibe = r => r.satelites.map(s => s.ticker).sort();
+const motivoDe = (r, t) => r.excluidos.find(x => x.ticker === t)?.motivo || '';
+
+function etapa1b() {
+  return [
+    ['Aporte en cascada: un satélite en alerta de su regla de tope (R4 o R4B) no recibe, y los demás sí', async () => {
+      // PAMP en R4 (alerta desde 10%) y NVDA en R4B (alerta desde 6%): los dos abajo de su objetivo, pero en alerta
+      const c = mundoSatelites({ pamp: 0.11, ypf: 0.02, ajustar: x => { x.datos.objetivos_por_activo.PAMP.objetivo = 0.15; } });
+      igual(c.e.posiciones.find(p => p.ticker === 'PAMP').pct_lp > 0.1, true, 'PAMP en alerta');
+      let r = repartirAporteTotal(c.e, 600);
+      igual(recibe(r), ['NVDA'], 'NVDA sí, PAMP no');
+      si(/en alerta de R4 /.test(motivoDe(r, 'PAMP')), motivoDe(r, 'PAMP'));
+      const v = mundoSatelites({ nvda: 0.07, ajustar: x => { x.datos.objetivos_por_activo.NVDA.objetivo = 0.12; x.datos.objetivos_por_activo.PAMP.objetivo = 0.1; } });
+      r = repartirAporteTotal(v.e, 600);
+      si(!recibe(r).includes('NVDA') && /en alerta de R4B/.test(motivoDe(r, 'NVDA')), motivoDe(r, 'NVDA'));
+      si(recibe(r).includes('PAMP'), 'PAMP sigue habilitado: su regla está en orden');
+    }],
+    ['Aporte en cascada: con los satélites en su objetivo total (R5), nadie recibe', async () => {
+      const { e } = mundoSatelites({ nvda: 0.06, pamp: 0.05, ypf: 0.095, ajustar: x => { x.datos.objetivos_por_activo.NVDA.objetivo = 0.1; x.datos.objetivos_por_activo.PAMP.objetivo = 0.1; } }); // 20% en total
+      si(e.satelites_lp >= 0.2, 'partimos de R5 lleno: ' + e.satelites_lp);
+      const r = repartirAporteTotal(e, 600);
+      igual(r.satelites, [], 'nadie');
+      si(/R5/.test(motivoDe(r, 'NVDA')) && /R5/.test(motivoDe(r, 'PAMP')), r.excluidos.map(x => x.motivo).join(' | '));
+      si(/Ningún satélite recibe/.test(r.texto), r.texto);
+      igual(satelitesHabilitados(e), [], 'ninguno habilitado');
+    }],
+    ['Aporte en cascada: el reparto no pasa el objetivo de R5', async () => {
+      const { e } = mundoSatelites({ nvda: 0.035, pamp: 0.025, ypf: 0.125, ajustar: x => { x.datos.objetivos_por_activo.NVDA.objetivo = 0.1; x.datos.objetivos_por_activo.PAMP.objetivo = 0.1; } }); // 18,5%: quedan 1,5 puntos
+      const A = 1000, r = repartirAporteTotal(e, A);
+      const sats = e.satelites_usd + r.reparto.satelites_usd;
+      si(r.reparto.satelites_usd > 0 && sats / (e.lp_usd + A) <= 0.2 + 1e-9, `satélites después: ${sats / (e.lp_usd + A)}`);
+    }],
+    ['Aporte en cascada: YPF nunca recibe, ni abajo de su objetivo', async () => {
+      const { e } = mundoSatelites({ ypf: 0.05, ajustar: x => { x.datos.objetivos_por_activo.ON1 = { objetivo: 0.1 }; } });
+      si(e.ypf_lp < 0.1, 'YPF abajo del objetivo de R6');
+      const r = repartirAporteTotal(e, 600);
+      si(!recibe(r).includes('ON1') && /YPF/.test(motivoDe(r, 'ON1')), motivoDe(r, 'ON1'));
+      si(r.compras.every(c => c.ticker !== 'ON1'), 'sin compras de la ON');
+    }],
+    ['Aporte en cascada: una acción con riesgo_ar no recibe si R6B no está en ok, ni pasa el objetivo de R6B', async () => {
+      const { e } = mundoSatelites({ ajustar: x => { x.datos.posiciones.find(p => p.ticker === 'FCIP').riesgo_ar = true; x.datos.objetivos_por_activo.PAMP.objetivo = 0.05; } });
+      si(evaluarReglas(e).find(r => r.id === 'R6B').nivel !== 'ok', 'R6B tiene que estar en alerta');
+      let r = repartirAporteTotal(e, 600);
+      si(!recibe(r).includes('PAMP') && /R6B/.test(motivoDe(r, 'PAMP')), motivoDe(r, 'PAMP'));
+      si(recibe(r).includes('NVDA'), 'NVDA no es argentina: recibe');
+      // R6B en ok, pero la compra lo llevaría arriba de su objetivo: recibe solo hasta ahí
+      const x = mundoSatelites({ ajustar: y => { y.datos.objetivos_por_activo.PAMP.objetivo = 0.05; y.datos.config.aporte_minimo_satelite_usd = 10; const r6b = y.datos.reglas.find(q => q.id === 'R6B'); r6b.objetivo = 0.09; } });
+      igual(evaluarReglas(x.e).find(q => q.id === 'R6B').nivel, 'ok', 'R6B en ok');
+      r = repartirAporteTotal(x.e, 600);
+      const arg = x.e.argentina_usd + r.satelites.filter(s => s.ticker === 'PAMP').reduce((a, s) => a + s.monto_usd, 0);
+      si(recibe(r).includes('PAMP') && arg / (x.e.invertible_usd + 600) <= 0.09 + 1e-6, `riesgo argentino después: ${arg / (x.e.invertible_usd + 600)}`);
+    }],
+    ['Aporte en cascada: si a un satélite le toca menos del mínimo, esa parte va al núcleo', async () => {
+      const a = mundoSatelites({ nvda: 0.045 }); // le faltan 0,5 punto: ~USD 33
+      let r = repartirAporteTotal(a.e, 600);
+      igual(recibe(r), [], 'menos de USD 100: nadie');
+      si(/menos del mínimo de USD 100/.test(motivoDe(r, 'NVDA')), motivoDe(r, 'NVDA'));
+      cerca(r.reparto.nucleo_usd, 600, 1e-9, 'todo al núcleo');
+      igual(r.compras.map(c => c.ticker).includes('NVDA'), false, 'sin orden de NVDA');
+      const b = mundoSatelites({ nvda: 0.045, ajustar: x => { x.datos.config.aporte_minimo_satelite_usd = 20; } });
+      r = repartirAporteTotal(b.e, 600);
+      si(recibe(r).includes('NVDA'), 'con mínimo de USD 20 sí');
+    }],
+    ['Aporte en cascada: "Recibe aportes" en no y el interruptor general mandan todo al núcleo', async () => {
+      const a = mundoSatelites({ ajustar: x => { x.datos.objetivos_por_activo.NVDA.recibe_aportes = false; } });
+      let r = repartirAporteTotal(a.e, 600);
+      si(!recibe(r).includes('NVDA') && /Recibe aportes/.test(motivoDe(r, 'NVDA')), motivoDe(r, 'NVDA'));
+      const b = mundoSatelites({ ajustar: x => { x.datos.config.aportes_a_satelites = false; } });
+      r = repartirAporteTotal(b.e, 600);
+      igual(recibe(r), [], 'apagado');
+      igual(r.compras, repartirAporte(b.e, 600).compras, 'igual que repartirAporte');
+      si(/apagados/.test(r.texto), r.texto);
+      const c = mundoSatelites({ ajustar: x => { delete x.datos.config.aportes_a_satelites; } });
+      igual(recibe(repartirAporteTotal(c.e, 600)), ['NVDA'], 'sin la clave, prendido');
+    }],
+    ['Aporte en cascada: sin objetivos cargados, una línea con el motivo y todo al núcleo', async () => {
+      const { e } = mundoSatelites({ ajustar: x => { x.datos.objetivos_por_activo = {}; } });
+      const r = repartirAporteTotal(e, 600);
+      igual(recibe(r), [], 'nadie');
+      si(/Ningún satélite recibe: ningún satélite tiene objetivo cargado\.$/.test(r.texto), r.texto);
+      igual(r.compras, repartirAporte(e, 600).compras, 'igual que antes');
+    }],
+    ['Aporte en cascada: el paso de Hoy y la acción por activo de Cartera usan el mismo reparto', async () => {
+      const { e } = mundoSatelites();
+      const paso = planificador(e, e.hoy).pasos.find(p => p.id.startsWith('aporte-'));
+      si(/El núcleo está en su objetivo \(75%\)/.test(paso.porque) && /a NVDA/.test(paso.porque), paso.porque);
+      si(paso.accion.compras.some(c => c.ticker === 'NVDA') && /NVDA/.test(paso.compacto.principal), paso.compacto.principal);
+      si(paso.como.some(c => /^ON1: no recibe, es del bloque YPF/.test(c)), 'el detalle dice quién no recibe');
+      const acc = accionesPorActivo(e);
+      si(/Recibe aportes hasta 5,0%/.test(acc.NVDA) && /Sostener/.test(acc.SPY), JSON.stringify(acc));
+      // con el núcleo abajo de su objetivo, la tabla dice lo de siempre
+      const abajo = accionesPorActivo(mundo().e);
+      si(abajo.SPY === 'Recibe los aportes' && abajo.NVDA === mundo().e.datos.objetivos_por_activo.NVDA.accion || abajo.NVDA === 'Mantener', JSON.stringify(abajo));
+    }],
+  ];
+}
+
+export function pruebasRonda5() {
+  return [...etapa1(), ...etapa1b()];
+}
