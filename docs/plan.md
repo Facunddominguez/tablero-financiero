@@ -1,5 +1,64 @@
 # Plan de trabajo por etapas
 
+## Ronda 6 · Informes → Mes, claro y corto (rama `ronda-6`, 02/12/2026)
+
+Informes → Mes eran dos informes pegados (mensual y rendimiento): con la cartera de ejemplo en 390 × 844, 6,4 pantallas, 816 palabras y 139 números. Esta ronda **no cambia ningún cálculo de `js/finanzas.js`**: cambia qué se muestra, cómo se llama y dónde se explica. Lo único que se tocó ahí es devolver valores intermedios que ya se calculaban (lo que entró en el período, el salto entre lo estimado y lo registrado, la lista de aportes del período y los gastos de compras y de ventas de los costos). Un commit por etapa, un solo PR.
+
+| Etapa | Estado | Qué hace |
+|---|---|---|
+| 1 · Número que se explica | Hecha | `explicable(valor, hoja)` (`js/ui/comun.js`): el número se subraya con puntos y abre, desde abajo, la cuenta renglón por renglón y una nota de una o dos oraciones. Botón con `aria-label` ("USD 144, ver cómo se calcula"). Línea de ayuda la primera vez, con cruz, recordada en `localStorage` (con `try/catch`). `js/cuenta.js` (puro) resuelve y escribe cada cuenta. |
+| 2 · Un solo informe con selector | Hecha | Selector Mes / Año / Desde el inicio; frase con el resultado ("En noviembre perdiste USD 144 (−1,7%)", sin signo menos en el monto); una comparación con SPY (el núcleo ideal, en la hoja); patrimonio, aportes y tasa de ahorro (solo en Mes); "por año" y "descontando inflación" en la hoja del resultado; el aviso de la historia en una línea con "Ver". |
+| 3 · De dónde vino el resultado | Hecha | Barra partida en dos, "Precio de tus papeles" y "Dólar de los CEDEAR", con la explicación del canje una sola vez en su hoja. Los mismos nombres en Mes, Trimestral y el desglose por bloque. |
+| 4 · Gráfico y bloques | Hecha | Un gráfico con conmutador USD / % (tu cartera contra SPY; el núcleo ideal, apagado y prendible desde la leyenda). Una fila por bloque con "Ganaste o perdiste", la tasa anual y la marca contra SPY; la hoja trae costó, vale, antigüedad, tasas contra núcleo y SPY, y precio y dólar. |
+| 5 · Sacar lo repetido | Hecha | Sin "Qué sigue" ni tabla de reglas (una línea que abre Trimestral); costos en una línea con su hoja; "Qué se hizo" solo si hay algo; las reglas de Trimestral ya no se cortan; el PDF trae la vista corta y un anexo con todas las cuentas. |
+| 6 · Pruebas y cierre | Hecha | `js/pruebas_ronda6.js` (14 pruebas), comprobaciones en el navegador (`tools/capturas_ronda6.mjs`), capturas en `docs/capturas/ronda6-*`, estas notas y el PR. |
+
+### Medidas (390 × 844, cartera de `js/ejemplo.js`, `tools/capturas_ronda6.mjs`)
+
+Alto en pantallas (844 px = 1), palabras y números visibles de Informes → Mes, sin contar las hojas (un "número" es cada cifra suelta del texto visible; "R6B" cuenta). Los JSON de cada etapa están en `docs/capturas/ronda6-etapa*-medidas.json`.
+
+| Después de… | Pantallas | Palabras | Números |
+|---|---|---|---|
+| Antes de la ronda (mensual + rendimiento) | 6,44 | 816 | 139 |
+| Etapa 1 (número que se explica) | 6,51 | 826 | 139 |
+| Etapa 2 (un informe, un selector) | 4,08 | 392 | 103 |
+| Etapa 3 (barra de dónde vino) | 3,82 | 328 | 93 |
+| Etapa 4 (un gráfico, una fila por bloque) | 3,29 | 287 | 48 |
+| **Etapa 5 (final), Mes** | **2,00** | **186** | **26** |
+| Etapa 5, Año y Desde el inicio | 1,98 | 182 | 27 |
+| Meta | ≤ 3 | ≤ 300 | ≤ 30 |
+
+Con los datos de ejemplo no hay nada registrado en "Qué se hizo" ni la tasa de ahorro del mes cargada: si los hay, Mes suma una línea y un dato.
+
+### Decisiones tomadas (para confirmar)
+
+- **La cuenta del resultado**: vale hoy − valía al arrancar − plata que entró = ganó o perdió. "Plata que entró" es el flujo que la historia ya descuenta de la ganancia; no siempre es igual al dato "Aportes" de arriba (que sigue siendo el de la vista vieja): la historia también cuenta como entrada una compra sin aporte cargado y mueve un aporte cargado con fecha anterior al día en que apareció. Con el ejemplo, en "Año" son USD 1.951 contra USD 1.900.
+- **"Plata de más o de menos en tu historia"** es un renglón de la cuenta cuando el período cruza el día del primer registro diario: ese salto entre lo estimado y lo registrado nunca contó como ganancia (por eso el aviso de arriba). Sin ese renglón la cuenta no cerraba.
+- **Si el último punto de la historia no es de hoy**, la cuenta dice "Vale el 27/11" en lugar de "Vale hoy".
+- **"En noviembre" o "Desde el …"**: si los datos empiezan adentro del período (no hay un punto anterior a su inicio), la frase dice desde cuándo se mide en lugar de nombrar el mes o el año.
+- **El porcentaje de arriba se explica con "precio + dólar = rendimiento"** (el rendimiento por tiempo no se puede reconstruir con una resta de dólares); sin datos del canje, la hoja trae solo el rendimiento.
+- **Los dos nombres**: "Precio de tus papeles" (antes "Activos") y "Dólar de los CEDEAR" (antes "Efecto canje"). Proyección no menciona el canje, así que no hubo qué renombrar. Se **dejaron** los textos de las alertas del teléfono y de los avisos de precio ("el dólar implícito contra el MEP"): son el dólar implícito de cada papel en el día, no el CCL, y sus pruebas en Python y en JS los fijan. Para confirmar si se quieren unificar también.
+- **Barra de dónde vino**: el ancho de cada parte es cuánto pesó (en valor absoluto) y el color dice si sumó o restó; las partes están en porcentaje, como las columnas que reemplazan.
+- **Por bloque** muestra los cuatro bloques de largo plazo y, si existe, renta fija en pesos; "le ganó a SPY" compara la tasa anual del bloque con la de SPY puesto en las mismas fechas; con menos de tres meses de antigüedad no hay tasa ni marca.
+- **Reglas**: cuenta las que están "Activas" o "Incumplida" (no las informativas), las incumplidas primero; nombra las dos primeras (por el ticker si su valor empieza con uno, si no por su política) y "y N más".
+- **"Qué se hizo"** sigue al período (las decisiones registradas desde el inicio del período), con las cinco más nuevas.
+- **Anexo del PDF**: un bloque que solo se ve al imprimir, con todas las hojas del Mes (resultado, comparación, patrimonio, aportes, ahorro, barra, cada bloque y costos). Los PDF no se versionan (`.gitignore`); la captura `ronda6-despues-impresion.png` muestra la vista de impresión.
+- **Reglas de Trimestral**: tabla de cuatro columnas → una lista, un renglón por regla.
+- **Capturas**: el entorno de trabajo no llega al CDN de Chart.js; `tools/sitio_ejemplo.mjs` puede servir la biblioteca desde el disco (`CHART_JS`) solo para dibujar los gráficos en las capturas. La app no cambia.
+
+### Para probar con los datos reales (después de mergear)
+
+1. Informes → Mes: leer la frase y tocar cada número subrayado; comparar la cuenta de "Tu resultado" con lo que ves en el broker (vale hoy, valía al arrancar).
+2. En un mes con pérdida: que diga "perdiste", en rojo, sin menos en el monto.
+3. Cambiar a Año y a Desde el inicio: patrimonio y aportes deben coincidir con lo que mostraba la vista vieja para ese período.
+4. Si aparece "Falta cargar plata en tu historia" o "Hay plata de más": "Ver" muestra el mismo detalle de antes; y la hoja del resultado trae ese renglón.
+5. Tocar una fila de "Por bloque" y revisar costó, vale y antigüedad contra Cartera.
+6. Imprimir o guardar como PDF: la vista corta y, al final, el anexo.
+7. Informes → Trimestral: la lista de reglas completa, sin cortes.
+8. `tests.html` con la clave (o `node tools/pruebas_node.mjs`).
+
+---
+
 ## Ronda 5 · Qué pasa con los aportes cuando el núcleo llega a su objetivo (rama `ronda-5`, 30/11/2026)
 
 Hasta ahora el aporte iba siempre 100% al núcleo, aunque ya estuviera en su objetivo o arriba del rango; los satélites solo crecían con tesis nuevas y se diluían sin aviso. Esta ronda **no cambia nada mientras el núcleo esté abajo de su objetivo** (las pruebas del aporte pasan sin tocarlas). Un commit por etapa, un solo PR.

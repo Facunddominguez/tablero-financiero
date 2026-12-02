@@ -19,7 +19,10 @@ Herramienta personal de seguimiento de inversiones.
 4. Para comprar o vender, mirá la ventana que dice el paso. Si dice que no hay precio justo, o los precios tienen más de una hora, tocá **Actualizar ahora** dentro de la ventana.
 5. Los sábados, la línea **Resumen del sábado: N novedades de tu cartera y N señales → Ver** abre el resumen completo arriba de **Radar** (`#radar/resumen`), hasta que lo marcás leído.
 6. **Radar** es lo que conviene tener a la vista: noticias (2 por empresa), compras de directivos (una fila por empresa) y, plegado, el resto (más señales, watchlist, reglas para abrir una tesis, predicciones y carteras fantasma).
-7. **Informes** tiene cinco pestañas: Mes (mensual y rendimiento), Proyección, Trimestral (con riesgo, semáforo y clima), Calendario y Contador. Los nombres viejos (Mensual, Rendimiento, Anual, Predicciones y fantasmas) siguen abriendo lo que corresponde.
+7. **Informes** tiene cinco pestañas: Mes, Proyección, Trimestral (con riesgo, semáforo y clima), Calendario y Contador. Los nombres viejos (Mensual, Rendimiento, Anual, Predicciones y fantasmas) siguen abriendo lo que corresponde.
+   - **Mes** es un solo informe de dos pantallas: arriba, un selector **Mes / Año / Desde el inicio** y el resultado en palabras ("En noviembre perdiste USD 851 (−9,9%)"); una comparación con SPY; patrimonio, aportes y tasa de ahorro (esta, solo en Mes); de dónde vino el resultado (**precio de tus papeles** y **dólar de los CEDEAR**); un gráfico en USD o %; una fila por bloque; y dos líneas, las reglas fuera de rango y los costos.
+   - **Todo número subrayado con puntos se toca**: abre desde abajo la cuenta hecha con tus números, renglón por renglón, y una o dos oraciones de qué significa. La primera vez que abrís Mes hay una línea que lo avisa; se cierra con la cruz y no vuelve (se recuerda en el dispositivo).
+   - **Imprimir o guardar como PDF** saca la vista corta y, al final, un anexo con todas las cuentas de las hojas.
 8. El menú **⋯** tiene dos grupos. **Cargar**: Excel de Balanz, movimiento, decisión y predicción. **Ajustes**: sincronizar, configuración, supuestos, seguridad, respaldo y fuentes.
 
 ## Qué seguir
@@ -250,9 +253,10 @@ Se edita `privado/datos_iniciales.json` y se vuelve a cifrar con `cifrar` (mismo
 | `js/cripto.js`, `js/db.js` | WebCrypto e IndexedDB. |
 | `js/hoy.js` | Qué se cuenta en Hoy además de los pasos: las tres líneas de "Para saber", cuándo mostrar el semáforo y el clima, el conteo del resumen. Puro. |
 | `js/rutas.js` | Qué archivos grandes usa cada vista y los nombres viejos de las pestañas. Puro. |
-| `js/ui/*.js` | Pantallas, menú y el paso a paso del mes (`mes.js`). |
+| `js/informe_mes.js`, `js/cuenta.js` | Informes → Mes: lo que se muestra y la cuenta detrás de cada número (frase, comparación, partes del resultado, bloques, reglas, costos), y cómo se resuelve y se escribe una cuenta. Puros: ordenan lo que ya devuelven `finanzas.js` y `estado.js`, no calculan nada nuevo. |
+| `js/ui/*.js` | Pantallas, menú y el paso a paso del mes (`mes.js`). `ui/informe_mes.js` dibuja Informes → Mes; `ui/comun.js` trae `explicable` (el número que abre su hoja). |
 | `js/pruebas.js` | Pruebas; corren en `tests.html` y con `node tools/pruebas_node.mjs`. |
-| `js/pruebas_publicas.js`, `js/pruebas_ronda2.js`, `js/pruebas_ronda3.js`, `js/pruebas_ronda4.js`, `js/pruebas_ronda5.js` | Pruebas que no usan datos privados; también corren en cada PR. |
+| `js/pruebas_publicas.js`, `js/pruebas_ronda2.js`, `js/pruebas_ronda3.js`, `js/pruebas_ronda4.js`, `js/pruebas_ronda5.js`, `js/pruebas_ronda6.js` | Pruebas que no usan datos privados; también corren en cada PR. |
 | `tools/mercado.py` | Escribe `data/market.json`, `data/insiders.json`, `data/historico.json` y `data/feriados_ar.json`. Si una fuente falla, conserva el último dato y lo marca `stale`. |
 | `tools/contexto.py` | Escribe `data/argentina.json` (riesgo país, tasa, cuotapartes, elección), `data/clima.json` y `data/largo_plazo.json`, con el mismo criterio y un tope de tiempo por corrida. |
 | `tools/senales.py` | Corre lo de abajo, cada parte por separado: `sec.py` (SEC y CIK), `calendario.py` (`agenda.json`), `noticias.py` (`noticias.json`), `clasificar.py` (`ia_uso.json`) y `directivos.py` (`directivos.json`). |
@@ -356,7 +360,7 @@ NODE_PATH=$(npm root -g) node tools/humo.mjs                 # recorre las vista
 NODE_PATH=$(npm root -g) node tools/capturas.mjs docs/capturas despues   # capturas de 390 x 844 y alto de cada vista
 ```
 
-`REALES=1` usa las noticias y los formularios 4 reales (públicos) en lugar de los de ejemplo, y `SIN_RESUMEN=1` quita el resumen del sábado. Las capturas de la ronda 4, antes y después, están en `docs/capturas/`; las de la ronda 5 (`NODE_PATH=$(npm root -g) node tools/capturas_ronda5.mjs docs/capturas`, con `NUCLEO_EN_OBJETIVO=1` en `tools/sitio_ejemplo.mjs`) también.
+`REALES=1` usa las noticias y los formularios 4 reales (públicos) en lugar de los de ejemplo, y `SIN_RESUMEN=1` quita el resumen del sábado. Las capturas de la ronda 4, antes y después, están en `docs/capturas/`; las de la ronda 6 (Informes → Mes: alto, palabras y números visibles, una hoja abierta, la vista de impresión y las comprobaciones en el navegador) salen de `NODE_PATH=$(npm root -g) node tools/capturas_ronda6.mjs docs/capturas ronda6-despues` (con `CHART_JS=<chart.umd.js 4.4.1>` dibuja los gráficos si el entorno no llega al CDN); las de la ronda 5 (`NODE_PATH=$(npm root -g) node tools/capturas_ronda5.mjs docs/capturas`, con `NUCLEO_EN_OBJETIVO=1` en `tools/sitio_ejemplo.mjs`) también.
 
 Las respuestas grabadas de `tools/grabadas/` que dicen `formato` se armaron a mano con el formato de la fuente (SEC `company_tickers` y 6-K, Gemini y Claude): no hubo clave ni contacto declarado para grabarlas.
 
@@ -366,14 +370,15 @@ Los cambios de código van por rama y PR; a `main` solo escriben directo el Acti
 
 ## Cómo se mide el rendimiento (Informes)
 
-Una sola vara en Informes → Mes (mensual y rendimiento) y Trimestral: **rendimiento por tiempo** en USD MEP, sin descontar inflación salvo la columna "Descontando inflación".
+Una sola vara en Informes → Mes y Trimestral: **rendimiento por tiempo** en USD MEP, sin descontar inflación salvo la línea "Descontando inflación" que trae la hoja del resultado (y "Por año", solo con 365 días o más).
 
 - **Tu cartera**: encadena la variación de un punto al siguiente descontando lo que entró (los aportes no cuentan como ganancia).
   - Desde el primer registro diario: los valores guardados cada día que se abre la app (solo con precios de mercado). Un aporte cargado con fecha anterior cuenta el día en que se cargó, que es cuando aparece en los registros.
   - Antes: estimado con los lotes actuales (precio histórico del subyacente en EE.UU. escalado al valor de hoy; ON y FCI en línea recta entre costo y valor actual) más la caja estimada (aportes + cupones + dividendos + resultados de ventas − compras). Una compra sin plata cargada que la cubra es un aporte implícito. El salto entre lo estimado y el primer registro no cuenta; si supera el 5 % se avisa.
 - **SPY y núcleo**: simulan comprar **CEDEARs**, al cierre del primer día hábil, exactamente la plata que entró en tu cartera (aportes cargados + implícitos), con dividendos reinvertidos y sin costos: precio en EE.UU. × (contado con liqui ÷ MEP) del día.
-- **Efecto canje**: el canje es la diferencia entre el contado con liqui y el MEP. "Activos" es el rendimiento con el canje quieto; "Efecto canje" es el resto (suman el total). En tu cartera solo se mueven con el canje los CEDEARs y las acciones locales. Si falta el canje de un día, se usa el último anterior.
-- **Períodos**: "Este mes" y "Este año" arrancan en el último punto anterior al día 1. "Por año" solo con un año o más. "Descontando inflación" usa el IPC de EE.UU. del último mes publicado contra el del mes de inicio.
-- La tabla "por bloque" es otra cosa a propósito: tasa anual (XIRR) desde cada compra de lo que hoy tenés.
+- **Precio de tus papeles y dólar de los CEDEAR**: el canje es la diferencia entre el contado con liqui y el MEP. "Precio de tus papeles" es el rendimiento con el canje quieto; "Dólar de los CEDEAR" es el resto (suman el total). Son los dos nombres en toda la app (la barra de Mes, Trimestral y el desglose por bloque; en `finanzas.js` siguen como `activos` y `efecto_canje`). En tu cartera solo se mueven con el canje los CEDEARs y las acciones locales. Si falta el canje de un día, se usa el último anterior. La explicación vive una sola vez, en la hoja de la barra de Mes.
+- **Períodos**: "Mes" y "Año" arrancan en el último punto anterior al día 1; si los datos empiezan adentro del período, la frase dice "Desde el …" en lugar de "En noviembre". "Por año" solo con un año o más. "Descontando inflación" usa el IPC de EE.UU. del último mes publicado contra el del mes de inicio.
+- "Por bloque" es otra cosa a propósito (y no sigue el período): tasa anual (XIRR) desde cada compra de lo que hoy tenés, sin lo ya vendido ni la reserva.
+- **La cuenta de la hoja del resultado**: vale hoy − valía al arrancar − plata que entró = ganó o perdió. Si el período cruza el día del primer registro diario, hay un renglón más, "Plata de más o de menos en tu historia": el salto entre lo estimado y lo registrado, que no cuenta como ganancia (es lo mismo que avisa la línea "Ver" de arriba).
 - Validación: con un mundo de prueba de verdad conocida (precios reales, caja exacta) los tres períodos coinciden con un cálculo independiente; las pruebas de `js/pruebas_publicas.js` fijan los casos (aporte atrasado, aporte de fin de semana, cupones y ventas, aportes implícitos).
 

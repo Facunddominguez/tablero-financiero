@@ -34,18 +34,26 @@ for (const nombre of PERIODOS) {
     await b.click(); await pagina.waitForTimeout(150);
     const hoja = await pagina.evaluate(() => {
       const d = document.querySelector('dialog[open]');
-      return d ? { titulo: d.querySelector('h2')?.innerText, totales: [...d.querySelectorAll('.cuenta-total')].map(x => x.innerText.replace(/\s+/g, ' ')), palabras: d.innerText.split(/\s+/).filter(Boolean).length } : null;
+      return d ? { titulo: d.querySelector('h2')?.innerText, totales: [...d.querySelectorAll('.cuenta-total')].map(x => x.innerText.replace(/\s+/g, ' ')), palabras: d.innerText.split(/\s+/).filter(Boolean).length, texto: d.innerText.replace(/\s+/g, ' ') } : null;
     });
-    revision.push({ texto, aria: aria.endsWith(', ver cómo se calcula') && aria.length > 25, hoja });
+    revision.push({ texto, aria: aria.endsWith(', ver cómo se calcula') && aria.length > 25, coincide: !!hoja && (texto.match(/[−+-]?\d[\d.,]*/g) || []).every(x => hoja.texto.includes(x)), hoja: hoja && { ...hoja, texto: undefined } });
     if (i === 0 && nombre === PERIODOS[0]) await pagina.screenshot({ path: join(salida, `${etiqueta}-mes-hoja.png`) });
     await pagina.keyboard.press('Escape'); await pagina.waitForTimeout(100);
   }
-  medidas.push({ periodo: nombre, alto_px: m.alto, pantallas: Math.round(m.alto / ALTO * 100) / 100, palabras: m.palabras, numeros: numero(m.texto), subrayados: n, menos_delante_de_ganancia: /[−-]\s*(USD\s*)?[\d.,]+\s*(USD\s*)?(de\s+)?ganancia/i.test(m.texto), revision });
+  const pantallas = Math.round(m.alto / ALTO * 100) / 100, cumple = { pantallas: pantallas <= 3, palabras: m.palabras <= 300, numeros: numero(m.texto) <= 30 };
+  medidas.push({ periodo: nombre, metas: cumple, alto_px: m.alto, pantallas, palabras: m.palabras, numeros: numero(m.texto), subrayados: n, menos_delante_de_ganancia: /[−-]\s*(USD\s*)?[\d.,]+\s*(USD\s*)?(de\s+)?ganancia/i.test(m.texto), revision });
 }
 // ----- comprobaciones en el navegador -----
 const comprobaciones = {};
 const irA = async h => { await pagina.evaluate(x => { location.hash = x; }, h); await pagina.waitForTimeout(700); };
 if (!process.env.SIN_COMPROBAR) {
+  await irA('informes/mes');
+  // 0. el patrimonio de Mes es el de Hoy
+  const patrimonioMes = await pagina.evaluate(() => [...document.querySelectorAll('#app > :last-child .mes-datos button.explicable')][0]?.innerText.replace(/\D/g, ''));
+  await irA('hoy');
+  const patrimonioHoy = await pagina.evaluate(() => document.querySelector('.estado-total')?.innerText.replace(/\D/g, ''));
+  comprobaciones.patrimonio = { mes: patrimonioMes, hoy: patrimonioHoy, igual: !!patrimonioMes && patrimonioMes === patrimonioHoy };
+  if (!comprobaciones.patrimonio.igual) process.exitCode = 1;
   await irA('informes/mes');
   // 1. el PDF imprime la vista corta y, al final, el anexo con todas las cuentas
   await pagina.emulateMedia({ media: 'print' });
@@ -86,4 +94,6 @@ await cerrar();
 writeFileSync(join(salida, `${etiqueta}-medidas.json`), JSON.stringify({ etiqueta, viewport: `${ANCHO}x${ALTO}`, medidas, comprobaciones, errores }, null, 1));
 if (Object.keys(comprobaciones).length) console.log(JSON.stringify(comprobaciones));
 for (const m of medidas) console.log(`${m.periodo.padEnd(16)} ${String(m.alto_px).padStart(6)} px  ${String(m.pantallas).padStart(5)} pantallas  ${String(m.palabras).padStart(4)} palabras  ${String(m.numeros).padStart(3)} números  ${m.subrayados} subrayados`);
+const mal = medidas.flatMap(m => [...Object.entries(m.metas).filter(([, ok]) => !ok).map(([k]) => `${m.periodo}: meta de ${k}`), ...m.revision.filter(r => !r.aria || !r.coincide).map(r => `${m.periodo}: ${r.texto}`)]);
+if (mal.length) { console.log('NO CUMPLE:', mal); process.exitCode = 1; }
 if (errores.length) { console.log('ERRORES:', errores); process.exitCode = 1; }
