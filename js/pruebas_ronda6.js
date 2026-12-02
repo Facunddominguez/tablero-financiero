@@ -3,8 +3,9 @@ import { igual, si, cerca, mundo } from './pruebas_ronda2.js';
 import { snapshotDe } from './estado.js';
 import { evaluarReglas } from './motor.js';
 import { historiaCartera, benchmarks, resumenPeriodo, rendimientoPorBloque, costosAnuales } from './finanzas.js';
-import { resolverCuenta, cuentaCierra } from './cuenta.js';
-import { hojaResultado, ajusteDelPeriodo, flujosDelPeriodo, PERIODOS, modeloMes as modeloMesCon, avisoHistoria, origenResultado, seriesGrafico, modeloBloques, resumenReglas, costosMes, queSeHizo } from './informe_mes.js';
+import { resolverCuenta, cuentaCierra, textoValor, textoFila } from './cuenta.js';
+import { fmt } from './util.js';
+import { hojaResultado, ajusteDelPeriodo, flujosDelPeriodo, PERIODOS, modeloMes as modeloMesCon, avisoHistoria, origenResultado, partesOrigen, seriesGrafico, modeloBloques, resumenReglas, costosMes, queSeHizo } from './informe_mes.js';
 
 const HOY = '2026-11-30';
 const modeloMes = (e, R, per) => modeloMesCon(e, R, per, historiaCartera(e));
@@ -43,7 +44,7 @@ function etapa1() {
       for (const per of ['mes', 'anio', 'todo']) {
         const R = P[per], [usd] = hojaResultado(e, R, H).cuentas, entro = usd.filas.find(f => f.etq === 'Plata que entró').valor;
         cerca(ajusteDelPeriodo(H, R), ajuste, 1e-9, per + ': el salto es el del aviso de la historia');
-        cerca(usd.filas.find(f => /de más o de menos/.test(f.etq)).valor, ajuste, 1e-9, per + ': el renglón de la historia');
+        cerca(usd.filas.find(f => /^Ajuste de tu historia$/.test(f.etq)).valor, Math.abs(ajuste), 1e-9, per + ': el renglón de la historia');
         // contra la lista de aportes: igual en el mes; en el año la historia también cuenta compras sin aporte cargado; en "desde el inicio" el primer aporte es el valor de partida
         if (per !== 'todo') cerca(entro, flujosDelPeriodo(H, R, per).reduce((a, f) => a + f.usd, 0), per === 'mes' ? 1e-6 : 100, per + ': lo que entró, contra los aportes de la lista');
       }
@@ -213,6 +214,62 @@ function etapa5() {
   ];
 }
 
+// Correcciones de la hoja del resultado y de los porcentajes que redondean a cero.
+function correcciones() {
+  // todas las hojas del Mes, escritas como las lee la persona
+  const escribir = hoja => (hoja.cuentas || []).flatMap(c => [...c.filas.map(f => textoFila(f)), `= ${c.total.etq}: ${textoValor(c.total.valor, c.total.unidad, c.total)}`]).join('\n');
+  return [
+    ['Hoja del resultado: el ajuste de la historia no muestra doble negativo: "− Ajuste" si resta, "+ Ajuste" si suma, siempre con el monto en positivo', async () => {
+      const casos = { 'salto que resta': mundoConRegistros({ '2026-11-27': 11000, [HOY]: null }).e, 'salto que suma': mundoConRegistros({ [HOY]: null }).e };
+      const ops = new Set();
+      for (const [caso, e] of Object.entries(casos)) {
+        const H = historiaCartera(e);
+        for (const [per, R] of Object.entries(periodosDe(e))) {
+          const ajuste = ajusteDelPeriodo(H, R);
+          if (Math.abs(ajuste) <= 0.5) continue;
+          const [usd] = hojaResultado(e, R, H).cuentas, fila = usd.filas.find(f => f.etq === 'Ajuste de tu historia');
+          si(fila, `${caso} · ${per}: falta el renglón`);
+          si(fila.valor > 0 && Math.abs(fila.valor - Math.abs(ajuste)) < 1e-9, `${caso} · ${per}: el monto va en positivo (${fila.valor})`);
+          igual(fila.op, ajuste > 0 ? '−' : '+', `${caso} · ${per}: el signo`);
+          const texto = textoFila(fila);
+          si(/^[−+] Ajuste de tu historia: USD\s\d/.test(texto) && !/USD\s[−+]/.test(texto), `${caso} · ${per}: "${texto}"`);
+          si(cuentaCierra(usd), `${caso} · ${per}: la cuenta no cierra con el renglón`);
+          ops.add(fila.op);
+        }
+      }
+      igual([...ops].sort(), ['+', '−'], 'se probaron los dos signos');
+      // y en ningún lugar de las hojas aparece "USD −" después de un operador
+      for (const [nombre, hacer] of Object.entries(MUNDOS)) {
+        const { e } = hacer();
+        for (const [per, R] of Object.entries(periodosDe(e))) si(!/[−+] [^\n:]*: USD\s−/.test(escribir(modeloMes(e, R, per).hojas.resultado)), `${nombre} · ${per}: doble negativo en la hoja`);
+      }
+    }],
+    ['Porcentajes: lo que redondea a 0,0 se muestra "0,0%" sin signo y en gris, nunca "−0,0%"; la barra de "De dónde vino" no dibuja ese segmento', async () => {
+      for (const x of [0, -0.00004, 0.00004, -0.00049, 0.00049]) {
+        igual([fmt.pctSigno(x), fmt.pct(x), fmt.pp(x), textoValor(x, 'pct'), textoValor(x, 'porc')], ['0,0%', '0,0%', '0,0 pp', '0,0%', '0,0%'], `x = ${x}`);
+        si(fmt.esCero(x), `${x} redondea a cero`);
+      }
+      igual([fmt.pctSigno(-0.0006), fmt.pctSigno(0.0006), fmt.esCero(0.0006)], ['−0,1%', '+0,1%', false], 'lo que no redondea a cero conserva su signo');
+      igual([fmt.pctSigno(-0.00004, 2), fmt.pctSigno(-0.012)], ['−0,00%'.replace('−', '')  /* con 2 decimales −0,004% también es cero */, '−1,2%'], 'con más decimales y con signo normal');
+      // la barra: la parte que redondea a cero no se dibuja y va en gris; la otra sí
+      const [precio, dolar] = partesOrigen({ precio: -0.00004, dolar: 0.012 });
+      si(!precio.dibuja && precio.signo === 'plano' && precio.texto === '0,0%', JSON.stringify(precio));
+      si(dolar.dibuja && dolar.signo === 'sube' && dolar.texto === '+1,2%', JSON.stringify(dolar));
+      igual(partesOrigen({ precio: 0.00003, dolar: -0.00002 }).map(p => p.dibuja), [false, false], 'si las dos redondean a cero no hay barra');
+      igual(partesOrigen({ precio: -0.03, dolar: 0.012 }).map(p => [p.dibuja, p.signo]), [[true, 'baja'], [true, 'sube']], 'las dos con peso se dibujan');
+      // en ninguna hoja de Mes aparece "−0,0%" ni "+0,0%"
+      for (const [nombre, hacer] of Object.entries(MUNDOS)) {
+        const { e } = hacer();
+        for (const [per, R] of Object.entries(periodosDe(e))) {
+          const m = modeloMes(e, R, per);
+          for (const hoja of Object.values(m.hojas).filter(Boolean)) si(!/[−+]0,0%/.test(escribir(hoja)), `${nombre} · ${per} · ${hoja.titulo}`);
+        }
+        for (const b of modeloBloques(rendimientoPorBloque(e))) si(!/[−+]0,0%/.test(escribir(b.hoja)), `${nombre} · ${b.nombre}`);
+      }
+    }],
+  ];
+}
+
 export function pruebasRonda6() {
-  return [...etapa1(), ...etapa2(), ...etapa3(), ...etapa4(), ...etapa5()];
+  return [...etapa1(), ...etapa2(), ...etapa3(), ...etapa4(), ...etapa5(), ...correcciones()];
 }

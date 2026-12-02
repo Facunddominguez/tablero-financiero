@@ -17,12 +17,14 @@ export function dialogo(titulo, cuerpo, { ancho, clase } = {}) {
 // ---------- Número que se explica ----------
 // hoja = { titulo, cuentas: [cuenta de js/cuenta.js], lineas?: [[etiqueta, texto]], nota?: una o dos oraciones }
 const claseSigno = n => n > 0 ? 'sube' : n < 0 ? 'baja' : '';
+// El total de una cuenta: gris si es cero (un porcentaje que redondea a 0,0% también).
+const claseTotal = t => (['pct', 'porc', 'pp'].includes(t.unidad) ? fmt.esCero(t.valor, t.dec ?? 1) : t.valor === 0) ? 'plano' : claseSigno(t.valor) || 'plano';
 export function cuentaNodo(c) {
   const fila = (op, etq, val, clase = '') => h('p.cuenta-fila' + (clase ? '.' + clase : ''), h('span.cuenta-op', op), h('span.cuenta-etq', etq), h('strong.cuenta-val', val));
   return h('div.cuenta',
     c.titulo ? h('p.cuenta-titulo', c.titulo) : null,
     c.filas.map((f, i) => fila(i === 0 ? '' : f.op || '+', f.etq, textoValor(f.valor, f.unidad, f))),
-    h('p.cuenta-fila.cuenta-total.' + (claseSigno(c.total.valor) || 'plano'), h('span.cuenta-op', '='), h('span.cuenta-etq', c.total.etq), h('strong.cuenta-val', textoValor(c.total.valor, c.total.unidad, c.total))));
+    h('p.cuenta-fila.cuenta-total.' + claseTotal(c.total), h('span.cuenta-op', '='), h('span.cuenta-etq', c.total.etq), h('strong.cuenta-val', textoValor(c.total.valor, c.total.unidad, c.total))));
 }
 export function cuerpoHoja(hoja) {
   return h('div.hoja', (hoja.cuentas || []).map(cuentaNodo),

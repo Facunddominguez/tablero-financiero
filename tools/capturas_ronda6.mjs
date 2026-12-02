@@ -79,6 +79,29 @@ if (!process.env.SIN_COMPROBAR) {
   const antes = errores.length, hay = (await pagina.$$('.ayuda-explicable')).length;
   if (hay) await pagina.click('.ayuda-explicable .icono');
   comprobaciones.sin_almacenamiento = { la_muestra: hay === 1, se_cierra: (await pagina.$$('.ayuda-explicable')).length === 0, errores_nuevos: errores.length - antes };
+  // 3b. la hoja del resultado: el renglón del ajuste de la historia sin doble negativo; y la barra no dibuja una parte que redondea a 0,0%
+  await irA('informes/mes');
+  await pagina.click('#app > :last-child .mes-frase button.explicable');
+  await pagina.waitForTimeout(200);
+  const filasHoja = await pagina.evaluate(() => [...document.querySelectorAll('dialog[open] .cuenta')][0].innerText.split('\n').filter(Boolean).join(' | '));
+  comprobaciones.ajuste_de_la_historia = { cuenta_en_dolares: filasHoja, doble_negativo: /Ajuste de tu historia[^|]*USD\s*−/.test(filasHoja) || /[−+]\s*\|?\s*Ajuste[^|]*\|\s*USD\s*−/.test(filasHoja) };
+  if (comprobaciones.ajuste_de_la_historia.doble_negativo) process.exitCode = 1;
+  await pagina.keyboard.press('Escape');
+  comprobaciones.barra_con_parte_en_cero = await pagina.evaluate(async () => {
+    const { barraOrigen } = await import('/js/ui/informe_mes.js');
+    const hoja = { titulo: 'x', cuentas: [] };
+    const una = barraOrigen({ precio: -0.00004, dolar: 0.012, hoja }), dos = barraOrigen({ precio: -0.03, dolar: 0.012, hoja }), ninguna = barraOrigen({ precio: 0.00001, dolar: -0.00001, hoja });
+    const caja = document.createElement('div');
+    caja.id = 'prueba-barras'; caja.style.cssText = 'position:fixed;left:0;top:0;width:390px;padding:16px;background:var(--papel);z-index:99;display:grid;gap:24px';
+    for (const b of [una, dos, ninguna]) caja.append(b);
+    document.body.append(caja);
+    const num = (el, i) => el.querySelectorAll('.origen-num')[i];
+    return { una_parte_en_cero: { segmentos: una.querySelectorAll('.origen-barra > span').length, texto: num(una, 0).innerText, gris: num(una, 0).classList.contains('plano') },
+      dos_partes: { segmentos: dos.querySelectorAll('.origen-barra > span').length, textos: [num(dos, 0).innerText, num(dos, 1).innerText] },
+      las_dos_en_cero: { barra: !!ninguna.querySelector('.origen-barra'), textos: [num(ninguna, 0).innerText, num(ninguna, 1).innerText] } };
+  });
+  await pagina.locator('#prueba-barras').screenshot({ path: join(salida, `${etiqueta}-barra-parte-en-cero.png`) });
+  await pagina.evaluate(() => document.querySelector('#prueba-barras')?.remove());
   // 4. las reglas de Trimestral ya no se cortan a la derecha
   await irA('informes/trimestral');
   comprobaciones.trimestral_reglas = await pagina.evaluate(() => {

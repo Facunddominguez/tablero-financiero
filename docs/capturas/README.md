@@ -63,6 +63,7 @@ y las reglas de Trimestral. Sale con error si Mes pasa de 3 pantallas, 300 palab
 | `ronda6-despues-mes.png` | Mes después (2,00 pantallas, 186 palabras, 26 números) |
 | `ronda6-despues-hoja.png` | La hoja que abre tocar el resultado |
 | `ronda6-despues-trimestral-reglas.png` | Las reglas de Trimestral, un renglón cada una, sin cortes |
+| `ronda6-despues-barra-parte-en-cero.png` | La barra de "De dónde vino" cuando una parte redondea a 0,0% (sin segmento y en gris), con las dos partes y con ninguna |
 | `ronda6-despues-impresion.png` | La vista de impresión: la vista corta y, al final, el anexo con las cuentas |
 | `ronda6-etapa0…5-medidas.json` | Medidas de Mes antes de la ronda y después de cada etapa |
 | `ronda6-despues-medidas.json` | Medidas finales por período, las hojas y las comprobaciones en el navegador |

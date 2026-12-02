@@ -11,7 +11,7 @@ Informes → Mes eran dos informes pegados (mensual y rendimiento): con la carte
 | 3 · De dónde vino el resultado | Hecha | Barra partida en dos, "Precio de tus papeles" y "Dólar de los CEDEAR", con la explicación del canje una sola vez en su hoja. Los mismos nombres en Mes, Trimestral y el desglose por bloque. |
 | 4 · Gráfico y bloques | Hecha | Un gráfico con conmutador USD / % (tu cartera contra SPY; el núcleo ideal, apagado y prendible desde la leyenda). Una fila por bloque con "Ganaste o perdiste", la tasa anual y la marca contra SPY; la hoja trae costó, vale, antigüedad, tasas contra núcleo y SPY, y precio y dólar. |
 | 5 · Sacar lo repetido | Hecha | Sin "Qué sigue" ni tabla de reglas (una línea que abre Trimestral); costos en una línea con su hoja; "Qué se hizo" solo si hay algo; las reglas de Trimestral ya no se cortan; el PDF trae la vista corta y un anexo con todas las cuentas. |
-| 6 · Pruebas y cierre | Hecha | `js/pruebas_ronda6.js` (15 pruebas), comprobaciones en el navegador (`tools/capturas_ronda6.mjs`), capturas en `docs/capturas/ronda6-*`, estas notas y el PR. |
+| 6 · Pruebas y cierre | Hecha | `js/pruebas_ronda6.js` (17 pruebas), comprobaciones en el navegador (`tools/capturas_ronda6.mjs`), capturas en `docs/capturas/ronda6-*`, estas notas y el PR. |
 
 ### Medidas (390 × 844, cartera de `js/ejemplo.js`, `tools/capturas_ronda6.mjs`)
 
@@ -33,7 +33,7 @@ Con los datos de ejemplo no hay nada registrado en "Qué se hizo" ni la tasa de 
 ### Decisiones tomadas (para confirmar)
 
 - **La cuenta del resultado**: vale hoy − valía al arrancar − plata que entró = ganó o perdió. "Plata que entró" es lo que la historia descuenta de la ganancia (se obtiene como vale hoy − valía − ganancia − salto de la historia); no siempre es igual al dato "Aportes" de arriba (que sigue siendo el de la vista vieja): la historia también cuenta como entrada una compra sin aporte cargado y mueve un aporte cargado con fecha anterior al día en que apareció. Con el ejemplo, en "Año" son USD 1.951 contra USD 1.900.
-- **"Plata de más o de menos en tu historia"** es un renglón de la cuenta cuando el período cruza el día del primer registro diario: ese salto entre lo estimado y lo registrado nunca contó como ganancia (por eso el aviso de arriba). Sin ese renglón la cuenta no cerraba.
+- **"Ajuste de tu historia"** es un renglón de la cuenta cuando el período cruza el día del primer registro diario: ese salto entre lo estimado y lo registrado nunca contó como ganancia (por eso el aviso de arriba). Sin ese renglón la cuenta no cerraba. El monto va siempre en positivo y el operador lleva el signo: "− Ajuste de tu historia USD X" si el salto resta, "+ Ajuste de tu historia USD X" si suma (restar un salto negativo es sumar), así que nunca hay un doble negativo.
 - **Si el último punto de la historia no es de hoy**, la cuenta dice "Vale el 27/11" en lugar de "Vale hoy".
 - **"En noviembre" o "Desde el …"**: si los datos empiezan adentro del período (no hay un punto anterior a su inicio), la frase dice desde cuándo se mide en lugar de nombrar el mes o el año.
 - **El porcentaje de arriba se explica con "precio + dólar = rendimiento"** (el rendimiento por tiempo no se puede reconstruir con una resta de dólares); sin datos del canje, la hoja trae solo el rendimiento.

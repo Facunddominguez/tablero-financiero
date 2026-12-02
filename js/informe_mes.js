@@ -31,8 +31,9 @@ export function hojaResultado(e, R, historia) {
       { etq: pn.f === e.hoy ? 'Vale hoy' : `Vale el ${fechaCorta(pn.f, e.hoy)}`, valor: pn.v, unidad: 'usd' },
       { etq: `Valía el ${fechaCorta(p0.f, e.hoy)}`, valor: p0.v, unidad: 'usd', op: '−' },
       { etq: 'Plata que entró', valor: flujo, unidad: 'usd', op: '−' },
-      // el salto entre lo estimado y el primer registro diario no cuenta como ganancia: es el aviso de "plata de más o de menos"
-      ...(Math.abs(ajuste) > 0.5 ? [{ etq: 'Plata de más o de menos en tu historia', valor: ajuste, unidad: 'usd', op: '−' }] : []),
+      // el salto entre lo estimado y el primer registro diario no cuenta como ganancia (es el aviso de "plata de más o de menos").
+      // Siempre con el monto en positivo: si el salto resta, "− Ajuste"; si suma, "+ Ajuste" (restar un salto negativo es sumar).
+      ...(Math.abs(ajuste) > 0.5 ? [{ etq: 'Ajuste de tu historia', valor: Math.abs(ajuste), unidad: 'usd', op: ajuste > 0 ? '−' : '+' }] : []),
     ],
     total: { etq: yo.ganancia < 0 ? 'Perdiste' : 'Ganaste', valor: yo.ganancia, unidad: 'usd', abs: true },
   };
@@ -212,6 +213,14 @@ export function queSeHizo(e, R, tope = 5) {
 
 // El anexo del PDF: todas las cuentas de las hojas, para no perder nada en papel. `hojas`: las que arma Mes, en orden.
 export const hojasAnexo = hojas => hojas.filter(Boolean);
+
+// Las dos partes de la barra: cada una con su texto, su color (gris si redondea a 0,0%) y si se dibuja (no se dibuja si redondea a 0,0%).
+export function partesOrigen(o) {
+  return [['precio', 'Precio de tus papeles', o.precio], ['dolar', 'Dólar de los CEDEAR', o.dolar]].map(([id, etq, valor]) => {
+    const cero = fmt.esCero(valor, 1);
+    return { id, etq, valor, texto: fmt.pctSigno(valor, 1), cero, signo: cero ? 'plano' : valor < 0 ? 'baja' : 'sube', dibuja: !cero };
+  });
+}
 
 // "Falta plata en tu historia: USD 330": el aviso, en una línea, y lo que dice al abrirlo. null si la historia cierra.
 // `historia`: historiaCartera(e).

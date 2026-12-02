@@ -556,3 +556,5 @@ dialog.dialogo.hoja-abajo { margin: auto auto 0; width: 100%; max-width: 34rem; 
 .regla-valor .desglose { font-family: var(--f-texto); }
 .anexo h3 { font: 600 1rem var(--f-titulo); margin: 1rem 0 .4rem; }
 @media print { .anexo { break-before: page; } .anexo-hoja { break-inside: avoid; } }
+
+.origen-num.plano { color: var(--tinta-2); }

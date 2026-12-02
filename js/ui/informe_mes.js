@@ -2,7 +2,7 @@
 import { h, fmt, fechas, suma, poner } from '../util.js';
 import { costosAnuales, rendimientoPorBloque, historiaCartera, resumenPeriodo, benchmarks } from '../finanzas.js';
 import { chip, boton, NIVEL, cargarScript, CDN, coloresSeries, signoClase, explicable, ayudaExplicable, dialogo, cuerpoHoja } from './comun.js';
-import { PERIODOS, modeloMes, avisoHistoria, origenResultado, seriesGrafico, modeloBloques, resumenReglas, costosMes, queSeHizo, hojasAnexo } from '../informe_mes.js';
+import { PERIODOS, modeloMes, avisoHistoria, origenResultado, partesOrigen, seriesGrafico, modeloBloques, resumenReglas, costosMes, queSeHizo, hojasAnexo } from '../informe_mes.js';
 
 const color = (n, txt) => h('span.' + (signoClase(n) || 'plano'), txt);
 const sec = (titulo, ...c) => h('section', h('h2', titulo), c);
@@ -23,13 +23,13 @@ export const tablaReglas = reglas => h('ul.reglas', reglas.map(r => h('li.regla'
 // Una barra partida en dos, cada parte con su ancho según cuánto pesó (el color dice si sumó o restó) y su número debajo.
 // La explicación del canje vive una sola vez: en la hoja de esta barra.
 export function barraOrigen(o) {
-  const parte = (etq, v) => h('div.origen-parte', h('span.origen-etq', etq), explicable(fmt.pctSigno(v, 1), o.hoja, { clase: 'origen-num ' + (signoClase(v) || 'plano') }));
-  const total = Math.abs(o.precio) + Math.abs(o.dolar) || 1;
-  const ancho = v => Math.max(Math.abs(v) / total * 100, 8); // en fr sobre 100: así llenan el ancho
+  const partes = partesOrigen(o), dibujadas = partes.filter(p => p.dibuja); // lo que redondea a 0,0% no dibuja segmento
+  const total = dibujadas.reduce((a, p) => a + Math.abs(p.valor), 0) || 1;
+  const ancho = p => Math.max(Math.abs(p.valor) / total * 100, 8); // en fr sobre 100: así llenan el ancho
   return h('div.origen',
-    h('div.origen-barra', { role: 'img', 'aria-label': `Precio de tus papeles ${fmt.pctSigno(o.precio, 1)}, dólar de los CEDEAR ${fmt.pctSigno(o.dolar, 1)}`, style: `grid-template-columns:${ancho(o.precio)}fr ${ancho(o.dolar)}fr` },
-      h('span.' + (o.precio < 0 ? 'baja' : 'sube')), h('span.' + (o.dolar < 0 ? 'baja' : 'sube'))),
-    h('div.origen-partes', parte('Precio de tus papeles', o.precio), parte('Dólar de los CEDEAR', o.dolar)));
+    dibujadas.length ? h('div.origen-barra', { role: 'img', 'aria-label': partes.map(p => `${p.etq} ${p.texto}`).join(', '), style: `grid-template-columns:${dibujadas.map(p => ancho(p) + 'fr').join(' ')}` },
+      dibujadas.map(p => h('span.' + p.signo, { dataset: { parte: p.id } }))) : null,
+    h('div.origen-partes', partes.map(p => h('div.origen-parte', h('span.origen-etq', p.etq), explicable(p.texto, o.hoja, { clase: 'origen-num ' + p.signo })))));
 }
 export function seccionOrigen(R, titulo = 'De dónde vino el resultado') {
   const o = origenResultado(R);
@@ -121,7 +121,7 @@ function contenidoMes(ctx, datos, per) {
   const M = modeloMes(e, R, per, datos.historia), hx = M.hojas, F = M.frase;
   const sube = F.ganancia < 0 ? 'baja' : 'sube';
   const spy = M.contraSpy;
-  const frase = h('p.mes-frase.' + sube, `${F.texto} ${F.verbo} `, explicable(`USD ${fmt.num(F.usd)}`, hx.resultado), ' (', explicable(fmt.pctSigno(F.rend, 1), hx.resultado), ')');
+  const frase = h('p.mes-frase.' + sube, `${F.texto} ${F.verbo} `, explicable(`USD ${fmt.num(F.usd)}`, hx.resultado), ' (', explicable(fmt.esCero(F.rend) ? h('span.plano', fmt.pctSigno(F.rend, 1)) : fmt.pctSigno(F.rend, 1), hx.resultado), ')');
   const vs = spy ? h('p.mes-vs', `Con la misma plata en ${spy.nombre}: `, explicable(fmt.pctSigno(spy.rend, 1), hx.comparacion), ' · ',
     Math.abs(spy.dif) < 0.0005 ? 'quedaste igual' : [spy.abajo ? 'quedaste ' : 'le ganaste ', explicable(`${fmt.num(Math.abs(spy.dif) * 100, 1)} puntos`, hx.comparacion), spy.abajo ? ' abajo' : '']) : h('p.mes-vs', 'Sin datos de SPY para comparar.');
   const datosFila = h('div.mes-datos',

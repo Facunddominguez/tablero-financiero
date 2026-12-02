@@ -1,5 +1,5 @@
 {
- "etiqueta": "ronda6-despues",
+ "etiqueta": "ronda6-final",
  "viewport": "390x844",
  "medidas": [
   {
@@ -26,7 +26,7 @@
        "= Perdiste USD 144",
        "= Rendimiento −1,7%"
       ],
-      "palabras": 72
+      "palabras": 67
      }
     },
     {
@@ -39,7 +39,7 @@
        "= Perdiste USD 144",
        "= Rendimiento −1,7%"
       ],
-      "palabras": 72
+      "palabras": 67
      }
     },
     {
@@ -222,7 +222,7 @@
        "= Ganaste USD 228",
        "= Rendimiento +2,7%"
       ],
-      "palabras": 82
+      "palabras": 77
      }
     },
     {
@@ -235,7 +235,7 @@
        "= Ganaste USD 228",
        "= Rendimiento +2,7%"
       ],
-      "palabras": 82
+      "palabras": 77
      }
     },
     {
@@ -418,7 +418,7 @@
        "= Ganaste USD 228",
        "= Rendimiento +2,7%"
       ],
-      "palabras": 82
+      "palabras": 77
      }
     },
     {
@@ -431,7 +431,7 @@
        "= Ganaste USD 228",
        "= Rendimiento +2,7%"
       ],
-      "palabras": 82
+      "palabras": 77
      }
     },
     {
@@ -601,7 +601,7 @@
    "anexo_visible": true,
    "hojas_en_el_anexo": 10,
    "cuentas_en_el_anexo": 18,
-   "palabras_del_anexo": 706,
+   "palabras_del_anexo": 701,
    "selector_oculto": true,
    "ayuda_oculta": true
   },
@@ -613,6 +613,31 @@
    "la_muestra": true,
    "se_cierra": true,
    "errores_nuevos": 0
+  },
+  "ajuste_de_la_historia": {
+   "cuenta_en_dolares": "EN DÓLARES | Vale hoy | USD 8.613 | − | Valía el 30/10 | USD 9.275 | − | Plata que entró | USD 0 | + | Ajuste de tu historia | USD 518 | = | Perdiste | USD 144",
+   "doble_negativo": false
+  },
+  "barra_con_parte_en_cero": {
+   "una_parte_en_cero": {
+    "segmentos": 1,
+    "texto": "0,0%",
+    "gris": true
+   },
+   "dos_partes": {
+    "segmentos": 2,
+    "textos": [
+     "−3,0%",
+     "+1,2%"
+    ]
+   },
+   "las_dos_en_cero": {
+    "barra": false,
+    "textos": [
+     "0,0%",
+     "0,0%"
+    ]
+   }
   },
   "trimestral_reglas": {
    "renglones": 12,
