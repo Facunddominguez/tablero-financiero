@@ -10,18 +10,29 @@ export const PERIODOS = [['mes', 'Mes'], ['anio', 'Año'], ['todo', 'Desde el in
 // "30/10" (sin el año si es el de hoy).
 export const fechaCorta = (f, hoy) => f.slice(0, 4) === hoy.slice(0, 4) ? `${f.slice(8, 10)}/${f.slice(5, 7)}` : fmt.fecha(f);
 
+// Lo que explica la cuenta del período, sacado de lo que ya devuelven historiaCartera y resumenPeriodo (js/finanzas.js no cambia).
+// Los aportes que entraron en el período: el mismo recorte que usa resumenPeriodo para su total.
+export const flujosDelPeriodo = (historia, R, per) => historia.flujos.filter(a => (per === 'todo' || a.fecha > R.f0) && a.fecha <= R.puntos[R.puntos.length - 1].f);
+// El salto entre lo estimado y el primer registro diario (el mismo del aviso de la historia): cuenta en el período si este arranca antes de ese día.
+export const ajusteDelPeriodo = (historia, R) => {
+  const c = historia.cierre, primero = historia.puntos.findIndex(p => !p.rec);
+  return c && primero >= 0 && R.k < primero ? c.registrado - c.estimado : 0;
+};
+
 // La hoja del resultado de tu cartera en el período: en dólares y en porcentaje.
-// R: resumenPeriodo(...) con al menos dos puntos.
-export function hojaResultado(e, R) {
+// R: resumenPeriodo(...) con al menos dos puntos; historia: historiaCartera(e).
+export function hojaResultado(e, R, historia) {
   const yo = R.filas[0], p0 = R.puntos[0], pn = R.puntos[R.puntos.length - 1];
+  // la ganancia es lo que vale hoy menos lo que valía menos lo que entró menos el salto de la historia: lo que entró es lo que queda
+  const ajuste = ajusteDelPeriodo(historia, R), flujo = pn.v - p0.v - yo.ganancia - ajuste;
   const usd = {
     titulo: 'En dólares',
     filas: [
       { etq: pn.f === e.hoy ? 'Vale hoy' : `Vale el ${fechaCorta(pn.f, e.hoy)}`, valor: pn.v, unidad: 'usd' },
       { etq: `Valía el ${fechaCorta(p0.f, e.hoy)}`, valor: p0.v, unidad: 'usd', op: '−' },
-      { etq: 'Plata que entró', valor: R.flujo, unidad: 'usd', op: '−' },
+      { etq: 'Plata que entró', valor: flujo, unidad: 'usd', op: '−' },
       // el salto entre lo estimado y el primer registro diario no cuenta como ganancia: es el aviso de "plata de más o de menos"
-      ...(Math.abs(R.ajuste) > 0.5 ? [{ etq: 'Plata de más o de menos en tu historia', valor: R.ajuste, unidad: 'usd', op: '−' }] : []),
+      ...(Math.abs(ajuste) > 0.5 ? [{ etq: 'Plata de más o de menos en tu historia', valor: ajuste, unidad: 'usd', op: '−' }] : []),
     ],
     total: { etq: yo.ganancia < 0 ? 'Perdiste' : 'Ganaste', valor: yo.ganancia, unidad: 'usd', abs: true },
   };
@@ -52,11 +63,11 @@ const nombreNucleo = nombre => nombre.replace(/^Núcleo /, 'núcleo ideal ');
 
 // Todo lo de arriba de Mes, para un período. R: resumenPeriodo(...) con al menos dos puntos.
 // `explicables`: cada número subrayado con su hoja y su valor, para comprobar que la cuenta da el número tocado.
-export function modeloMes(e, R, per) {
+export function modeloMes(e, R, per, historia) {
   const d = e.datos, mes = fechas.mes(e.hoy);
   const [yo, spy, nuc] = R.filas, dif = spy ? yo.rend - spy.rend : null, difN = nuc ? yo.rend - nuc.rend : null;
   const periodo = nombrePeriodo(e, R, per);
-  const resultado = hojaResultado(e, R);
+  const resultado = hojaResultado(e, R, historia), aportesPeriodo = flujosDelPeriodo(historia, R, per);
 
   // contra SPY (y, en la hoja, contra el núcleo ideal)
   const contra = (otro, titulo) => ({
@@ -79,7 +90,7 @@ export function modeloMes(e, R, per) {
   };
   const aportes = {
     titulo: 'Aportes del período',
-    cuentas: [{ titulo: per === 'todo' ? `Desde el ${fmt.fecha(R.f0)}` : `Del ${fmt.fecha(R.f0)} a hoy`, filas: R.aportes.length ? R.aportes.map(a => ({ etq: `${fechaCorta(a.fecha, e.hoy)}${a.implicito ? ' · compra sin aporte cargado' : ''}`, valor: a.usd, unidad: 'usd', op: '+' })) : [{ etq: 'Ninguno', valor: 0, unidad: 'usd' }], total: { etq: 'Aportes', valor: R.aportado, unidad: 'usd' } }],
+    cuentas: [{ titulo: per === 'todo' ? `Desde el ${fmt.fecha(R.f0)}` : `Del ${fmt.fecha(R.f0)} a hoy`, filas: aportesPeriodo.length ? aportesPeriodo.map(a => ({ etq: `${fechaCorta(a.fecha, e.hoy)}${a.implicito ? ' · compra sin aporte cargado' : ''}`, valor: a.usd, unidad: 'usd', op: '+' })) : [{ etq: 'Ninguno', valor: 0, unidad: 'usd' }], total: { etq: 'Aportes', valor: R.aportado, unidad: 'usd' } }],
     nota: 'La plata que pusiste desde afuera. No cuenta como ganancia.',
   };
   // Tasa de ahorro: solo en Mes, del mes de hoy (si ya lo cargaste)
@@ -97,7 +108,7 @@ export function modeloMes(e, R, per) {
 
   const origen = origenResultado(R);
   return {
-    per, periodo, f0: R.f0, fin: R.fin, origen,
+    per, periodo, f0: R.f0, fin: R.puntos[R.puntos.length - 1].f, origen,
     frase: { texto: periodo.texto, verbo: yo.ganancia < 0 ? 'perdiste' : 'ganaste', ganancia: yo.ganancia, usd: Math.abs(yo.ganancia), rend: yo.rend },
     contraSpy: spy ? { nombre: spy.nombre, rend: spy.rend, dif, abajo: dif < 0 } : null,
     nucleo: nuc ? { nombre: nombreNucleo(nuc.nombre), rend: nuc.rend, dif: difN } : null,
@@ -185,20 +196,17 @@ export function costosMes(c, C3) {
     usd: c.usd, pct: c.pct, alerta: pctAlerta, auditoria: C3?.auditoria,
     hoja: {
       titulo: 'Costos de 12 meses',
-      cuentas: [
-        { titulo: 'Lo que pagaste', filas: [{ etq: 'Gastos de compras', valor: c.compras, unidad: 'usd', dec: 2 }, { etq: 'Gastos de ventas', valor: c.ventas, unidad: 'usd', dec: 2, op: '+' }], total: { etq: 'Costos', valor: c.usd, unidad: 'usd', dec: 2 } },
-        { titulo: 'Sobre tu patrimonio medio', filas: [{ etq: 'Costos', valor: c.usd, unidad: 'usd', dec: 2 }, { etq: 'Patrimonio medio', valor: c.patrimonio_medio, unidad: 'usd', op: '÷' }], total: { etq: 'Costos sobre patrimonio', valor: c.pct, unidad: 'porc', dec: 2 } },
-      ],
+      cuentas: [{ filas: [{ etq: 'Costos de compras y ventas', valor: c.usd, unidad: 'usd', dec: 2 }, { etq: 'Patrimonio medio', valor: c.patrimonio_medio, unidad: 'usd', op: '÷' }], total: { etq: 'Costos sobre patrimonio', valor: c.pct, unidad: 'porc', dec: 2 } }],
       lineas: C3 ? [['Alerta (regla C3)', fmt.pct(C3.alerta, 2)], ['Auditoría', fmt.pct(C3.auditoria, 2)]] : [],
       nota: 'Son las comisiones y los gastos de tus operaciones; no incluye los honorarios de los fondos comunes, que ya vienen descontados de la cuotaparte.',
     },
-    explicables: [{ id: 'costos_usd', valor: c.usd, unidad: 'usd', cuenta: 0, dec: 2 }, { id: 'costos_pct', valor: c.pct, unidad: 'porc', cuenta: 1, dec: 2 }],
+    explicables: [{ id: 'costos_usd', valor: c.usd, unidad: 'usd', cuenta: 0, dec: 2, componente: true }, { id: 'costos_pct', valor: c.pct, unidad: 'porc', cuenta: 0, dec: 2 }],
   };
 }
 
 // Lo que se hizo en el período (decisiones registradas), de la más nueva a la más vieja, con un tope.
 export function queSeHizo(e, R, tope = 5) {
-  const lista = (e.datos.decisiones || []).filter(x => x.fecha > R.f0 && x.fecha <= R.fin).sort((a, b) => a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : 0);
+  const lista = (e.datos.decisiones || []).filter(x => x.fecha > R.f0 && x.fecha <= R.puntos[R.puntos.length - 1].f).sort((a, b) => a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : 0);
   return { total: lista.length, lista: lista.slice(0, tope) };
 }
 

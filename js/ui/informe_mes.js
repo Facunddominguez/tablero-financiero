@@ -118,7 +118,7 @@ function contenidoMes(ctx, datos, per) {
   const e = ctx.estado, d = e.datos;
   const R = resumenPeriodo(e, datos.historia, datos.bench, per);
   if (R.puntos.length < 2) return h('p.nota', 'Todavía no hay datos de este período.');
-  const M = modeloMes(e, R, per), hx = M.hojas, F = M.frase;
+  const M = modeloMes(e, R, per, datos.historia), hx = M.hojas, F = M.frase;
   const sube = F.ganancia < 0 ? 'baja' : 'sube';
   const spy = M.contraSpy;
   const frase = h('p.mes-frase.' + sube, `${F.texto} ${F.verbo} `, explicable(`USD ${fmt.num(F.usd)}`, hx.resultado), ' (', explicable(fmt.pctSigno(F.rend, 1), hx.resultado), ')');

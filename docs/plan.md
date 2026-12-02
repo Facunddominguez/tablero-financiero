@@ -2,7 +2,7 @@
 
 ## Ronda 6 · Informes → Mes, claro y corto (rama `ronda-6`, 02/12/2026)
 
-Informes → Mes eran dos informes pegados (mensual y rendimiento): con la cartera de ejemplo en 390 × 844, 6,4 pantallas, 816 palabras y 139 números. Esta ronda **no cambia ningún cálculo de `js/finanzas.js`**: cambia qué se muestra, cómo se llama y dónde se explica. Lo único que se tocó ahí es devolver valores intermedios que ya se calculaban (lo que entró en el período, el salto entre lo estimado y lo registrado, la lista de aportes del período y los gastos de compras y de ventas de los costos). Un commit por etapa, un solo PR.
+Informes → Mes eran dos informes pegados (mensual y rendimiento): con la cartera de ejemplo en 390 × 844, 6,4 pantallas, 816 palabras y 139 números. Esta ronda **no cambia ningún cálculo de `js/finanzas.js`**: cambia qué se muestra, cómo se llama y dónde se explica. `js/finanzas.js` quedó **idéntico a `main`** (cero líneas de diferencia). Lo que las hojas necesitan (lo que entró en el período, el salto entre lo estimado y lo registrado y la lista de aportes) se saca en `js/informe_mes.js` de lo que ya devuelven `historiaCartera` y `resumenPeriodo`: la ganancia menos lo que valía y lo que vale, y el aviso de la historia (`cierre`). Un commit por etapa, un solo PR.
 
 | Etapa | Estado | Qué hace |
 |---|---|---|
@@ -11,7 +11,7 @@ Informes → Mes eran dos informes pegados (mensual y rendimiento): con la carte
 | 3 · De dónde vino el resultado | Hecha | Barra partida en dos, "Precio de tus papeles" y "Dólar de los CEDEAR", con la explicación del canje una sola vez en su hoja. Los mismos nombres en Mes, Trimestral y el desglose por bloque. |
 | 4 · Gráfico y bloques | Hecha | Un gráfico con conmutador USD / % (tu cartera contra SPY; el núcleo ideal, apagado y prendible desde la leyenda). Una fila por bloque con "Ganaste o perdiste", la tasa anual y la marca contra SPY; la hoja trae costó, vale, antigüedad, tasas contra núcleo y SPY, y precio y dólar. |
 | 5 · Sacar lo repetido | Hecha | Sin "Qué sigue" ni tabla de reglas (una línea que abre Trimestral); costos en una línea con su hoja; "Qué se hizo" solo si hay algo; las reglas de Trimestral ya no se cortan; el PDF trae la vista corta y un anexo con todas las cuentas. |
-| 6 · Pruebas y cierre | Hecha | `js/pruebas_ronda6.js` (14 pruebas), comprobaciones en el navegador (`tools/capturas_ronda6.mjs`), capturas en `docs/capturas/ronda6-*`, estas notas y el PR. |
+| 6 · Pruebas y cierre | Hecha | `js/pruebas_ronda6.js` (15 pruebas), comprobaciones en el navegador (`tools/capturas_ronda6.mjs`), capturas en `docs/capturas/ronda6-*`, estas notas y el PR. |
 
 ### Medidas (390 × 844, cartera de `js/ejemplo.js`, `tools/capturas_ronda6.mjs`)
 
@@ -32,7 +32,7 @@ Con los datos de ejemplo no hay nada registrado en "Qué se hizo" ni la tasa de 
 
 ### Decisiones tomadas (para confirmar)
 
-- **La cuenta del resultado**: vale hoy − valía al arrancar − plata que entró = ganó o perdió. "Plata que entró" es el flujo que la historia ya descuenta de la ganancia; no siempre es igual al dato "Aportes" de arriba (que sigue siendo el de la vista vieja): la historia también cuenta como entrada una compra sin aporte cargado y mueve un aporte cargado con fecha anterior al día en que apareció. Con el ejemplo, en "Año" son USD 1.951 contra USD 1.900.
+- **La cuenta del resultado**: vale hoy − valía al arrancar − plata que entró = ganó o perdió. "Plata que entró" es lo que la historia descuenta de la ganancia (se obtiene como vale hoy − valía − ganancia − salto de la historia); no siempre es igual al dato "Aportes" de arriba (que sigue siendo el de la vista vieja): la historia también cuenta como entrada una compra sin aporte cargado y mueve un aporte cargado con fecha anterior al día en que apareció. Con el ejemplo, en "Año" son USD 1.951 contra USD 1.900.
 - **"Plata de más o de menos en tu historia"** es un renglón de la cuenta cuando el período cruza el día del primer registro diario: ese salto entre lo estimado y lo registrado nunca contó como ganancia (por eso el aviso de arriba). Sin ese renglón la cuenta no cerraba.
 - **Si el último punto de la historia no es de hoy**, la cuenta dice "Vale el 27/11" en lugar de "Vale hoy".
 - **"En noviembre" o "Desde el …"**: si los datos empiezan adentro del período (no hay un punto anterior a su inicio), la frase dice desde cuándo se mide en lugar de nombrar el mes o el año.

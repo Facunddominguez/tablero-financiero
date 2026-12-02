@@ -1,5 +1,5 @@
 {
- "etiqueta": "ronda6-etapa6",
+ "etiqueta": "ronda6-despues",
  "viewport": "390x844",
  "medidas": [
   {
@@ -179,10 +179,9 @@
      "hoja": {
       "titulo": "Costos de 12 meses",
       "totales": [
-       "= Costos USD 33,59",
        "= Costos sobre patrimonio 0,39%"
       ],
-      "palabras": 70
+      "palabras": 52
      }
     },
     {
@@ -192,10 +191,9 @@
      "hoja": {
       "titulo": "Costos de 12 meses",
       "totales": [
-       "= Costos USD 33,59",
        "= Costos sobre patrimonio 0,39%"
       ],
-      "palabras": 70
+      "palabras": 52
      }
     }
    ]
@@ -377,10 +375,9 @@
      "hoja": {
       "titulo": "Costos de 12 meses",
       "totales": [
-       "= Costos USD 33,59",
        "= Costos sobre patrimonio 0,39%"
       ],
-      "palabras": 70
+      "palabras": 52
      }
     },
     {
@@ -390,10 +387,9 @@
      "hoja": {
       "titulo": "Costos de 12 meses",
       "totales": [
-       "= Costos USD 33,59",
        "= Costos sobre patrimonio 0,39%"
       ],
-      "palabras": 70
+      "palabras": 52
      }
     }
    ]
@@ -575,10 +571,9 @@
      "hoja": {
       "titulo": "Costos de 12 meses",
       "totales": [
-       "= Costos USD 33,59",
        "= Costos sobre patrimonio 0,39%"
       ],
-      "palabras": 70
+      "palabras": 52
      }
     },
     {
@@ -588,10 +583,9 @@
      "hoja": {
       "titulo": "Costos de 12 meses",
       "totales": [
-       "= Costos USD 33,59",
        "= Costos sobre patrimonio 0,39%"
       ],
-      "palabras": 70
+      "palabras": 52
      }
     }
    ]
@@ -606,8 +600,8 @@
   "impresion": {
    "anexo_visible": true,
    "hojas_en_el_anexo": 10,
-   "cuentas_en_el_anexo": 19,
-   "palabras_del_anexo": 724,
+   "cuentas_en_el_anexo": 18,
+   "palabras_del_anexo": 706,
    "selector_oculto": true,
    "ayuda_oculta": true
   },

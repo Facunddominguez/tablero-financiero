@@ -4,9 +4,10 @@ import { snapshotDe } from './estado.js';
 import { evaluarReglas } from './motor.js';
 import { historiaCartera, benchmarks, resumenPeriodo, rendimientoPorBloque, costosAnuales } from './finanzas.js';
 import { resolverCuenta, cuentaCierra } from './cuenta.js';
-import { hojaResultado, PERIODOS, modeloMes, avisoHistoria, origenResultado, seriesGrafico, modeloBloques, resumenReglas, costosMes, queSeHizo } from './informe_mes.js';
+import { hojaResultado, ajusteDelPeriodo, flujosDelPeriodo, PERIODOS, modeloMes as modeloMesCon, avisoHistoria, origenResultado, seriesGrafico, modeloBloques, resumenReglas, costosMes, queSeHizo } from './informe_mes.js';
 
 const HOY = '2026-11-30';
+const modeloMes = (e, R, per) => modeloMesCon(e, R, per, historiaCartera(e));
 // El mundo de ejemplo tal como lo ve la app: con registros diarios (la app guarda uno cada día que se abre). `valores`: { fecha: patrimonio }.
 export function mundoConRegistros(valores = { '2026-11-27': 9103.56, [HOY]: null }) {
   const base = mundo({ hoy: HOY });
@@ -26,7 +27,7 @@ function etapa1() {
       for (const [nombre, hacer] of Object.entries(MUNDOS)) {
         const { e } = hacer();
         for (const [per, R] of Object.entries(periodosDe(e))) {
-          const yo = R.filas[0], hoja = hojaResultado(e, R), [usd, pct] = hoja.cuentas;
+          const yo = R.filas[0], hoja = hojaResultado(e, R, historiaCartera(e)), [usd, pct] = hoja.cuentas;
           cerca(resolverCuenta(usd), yo.ganancia, 0.5, `${nombre} · ${per}: la cuenta en USD`);
           cerca(usd.total.valor, yo.ganancia, 1e-9, `${nombre} · ${per}: el resultado es la ganancia`);
           si(cuentaCierra(usd), `${nombre} · ${per}: no cierra`);
@@ -35,10 +36,23 @@ function etapa1() {
         }
       }
     }],
+    ['Hoja del resultado: lo que entró y el salto de la historia salen de lo que ya devuelve finanzas.js (sin tocarlo) y son lo que corresponde', async () => {
+      const { e } = MUNDOS['con pérdida'](), H = historiaCartera(e), P = periodosDe(e);
+      const ajuste = H.cierre.registrado - H.cierre.estimado;
+      si(Math.abs(ajuste) > 1, 'el mundo de prueba cruza el primer registro diario');
+      for (const per of ['mes', 'anio', 'todo']) {
+        const R = P[per], [usd] = hojaResultado(e, R, H).cuentas, entro = usd.filas.find(f => f.etq === 'Plata que entró').valor;
+        cerca(ajusteDelPeriodo(H, R), ajuste, 1e-9, per + ': el salto es el del aviso de la historia');
+        cerca(usd.filas.find(f => /de más o de menos/.test(f.etq)).valor, ajuste, 1e-9, per + ': el renglón de la historia');
+        // contra la lista de aportes: igual en el mes; en el año la historia también cuenta compras sin aporte cargado; en "desde el inicio" el primer aporte es el valor de partida
+        if (per !== 'todo') cerca(entro, flujosDelPeriodo(H, R, per).reduce((a, f) => a + f.usd, 0), per === 'mes' ? 1e-6 : 100, per + ': lo que entró, contra los aportes de la lista');
+      }
+      cerca(hojaResultado(e, P.mes, H).cuentas[0].filas.find(f => f.etq === 'Plata que entró').valor, 0, 1e-6, 'en el mes no entró nada');
+    }],
     ['Hoja del resultado: por año solo con 365 días o más; la inflación, solo si hay IPC del período', async () => {
       const { e } = mundo({ hoy: HOY });
       const R = periodosDe(e).todo;
-      si(R.dias < 365 && !hojaResultado(e, R).lineas.some(([t]) => t === 'Por año'), 'con menos de un año no hay "por año"');
+      si(R.dias < 365 && !hojaResultado(e, R, historiaCartera(e)).lineas.some(([t]) => t === 'Por año'), 'con menos de un año no hay "por año"');
     }],
   ];
 }
@@ -183,9 +197,9 @@ function etapa5() {
     }],
     ['Costos: una línea con USD, porcentaje y alerta, y una hoja con las dos cuentas', async () => {
       const { e } = mundo({ hoy: HOY }), c = costosAnuales(e), C3 = e.datos.reglas.find(q => q.id === 'C3'), k = costosMes(c, C3);
-      cerca(c.compras + c.ventas, c.usd, 1e-9, 'compras + ventas = costos');
+      si(k.hoja.cuentas.length === 1, 'una sola cuenta: costos ÷ patrimonio medio');
       for (const cuenta of k.hoja.cuentas) si(cuentaCierra(cuenta, 0.01), `${cuenta.titulo}: da ${resolverCuenta(cuenta)} y muestra ${cuenta.total.valor}`);
-      si(Math.abs(k.hoja.cuentas[0].total.valor - k.usd) < 0.005 && Math.abs(k.hoja.cuentas[1].total.valor - k.pct) < 1e-9, 'los números de la línea son los de las cuentas');
+      si(Math.abs(k.hoja.cuentas[0].filas[0].valor - k.usd) < 0.005 && Math.abs(k.hoja.cuentas[0].total.valor - k.pct) < 1e-9, 'los números de la línea son los de la cuenta');
       si(/^\d+(,\d+)?%$/.test(k.alerta), 'la alerta: ' + k.alerta);
     }],
     ['Qué se hizo: solo aparece si hay algo registrado en el período', async () => {
