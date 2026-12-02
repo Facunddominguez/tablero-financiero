@@ -1,0 +1,53 @@
+{
+ "etiqueta": "r6-e1",
+ "viewport": "390x844",
+ "medidas": [
+  {
+   "periodo": "Mes",
+   "alto_px": 5498,
+   "pantallas": 6.51,
+   "palabras": 826,
+   "numeros": 139,
+   "subrayados": 3,
+   "revision": [
+    {
+     "texto": "−1,7%",
+     "aria": true,
+     "hoja": {
+      "titulo": "Tu resultado",
+      "totales": [
+       "= Perdiste USD 144",
+       "= Rendimiento −1,7%"
+      ],
+      "palabras": 72
+     }
+    },
+    {
+     "texto": "+2,7%",
+     "aria": true,
+     "hoja": {
+      "titulo": "Tu resultado",
+      "totales": [
+       "= Ganaste USD 228",
+       "= Rendimiento +2,7%"
+      ],
+      "palabras": 82
+     }
+    },
+    {
+     "texto": "+228 USD",
+     "aria": true,
+     "hoja": {
+      "titulo": "Tu resultado",
+      "totales": [
+       "= Ganaste USD 228",
+       "= Rendimiento +2,7%"
+      ],
+      "palabras": 82
+     }
+    }
+   ]
+  }
+ ],
+ "errores": []
+}

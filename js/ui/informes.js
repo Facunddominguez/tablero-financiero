@@ -6,7 +6,8 @@ import { riesgo } from '../riesgo.js';
 import { puntajePredicciones, compararFantasmas, contraReferencia, HORIZONTES } from '../diario.js';
 import { nuevaPrediccion, borrarPrediccion, editarFantasma, borrarFantasma, editarReferencias } from './diario.js';
 import { tablaSatelites } from './satelites.js';
-import { tabla, chip, aviso, boton, NIVEL, cargarScript, CDN, coloresSeries, signoClase, parteRiesgo } from './comun.js';
+import { tabla, chip, aviso, boton, NIVEL, cargarScript, CDN, coloresSeries, signoClase, parteRiesgo, explicable, ayudaExplicable } from './comun.js';
+import { hojaResultado } from '../informe_mes.js';
 import { informeProyeccion } from './proyeccion.js';
 import { seccionesArgentina } from './argentina.js';
 import { seccionClima } from './clima.js';
@@ -149,7 +150,7 @@ function mensual(ctx) {
   return hoja('Informe mensual', `${fmt.mes(e.hoy)} · al ${fmt.fecha(e.hoy)}`,
     h('section', h('div.resumen',
       dato('Patrimonio', fmt.usd(e.total_usd), `${fmt.ars(e.total_ars)}`),
-      dato(`Desde el ${fmt.fecha(f0)}`, color(rend, fmt.pctSigno(rend, 1)), `SPY con los mismos aportes: ${spy == null ? 'sin datos' : fmt.pctSigno(spy, 1)}`),
+      dato(`Desde el ${fmt.fecha(f0)}`, R.filas ? explicable(color(rend, fmt.pctSigno(rend, 1)), hojaResultado(e, R)) : '—', `SPY con los mismos aportes: ${spy == null ? 'sin datos' : fmt.pctSigno(spy, 1)}`),
       dato('Aportes del período', fmt.usd(aportado), aportes.length ? aportes.map(a => fmt.fecha(a.fecha)).join(', ') : 'ninguno'),
       dato('Tasa de ahorro', m ? fmt.pct((m.ingreso - m.gasto) / m.ingreso, 0) : '—', m ? `meta ${fmt.pct(d.perfil.meta_tasa_ahorro, 0)}` : 'mes sin cargar')),
       h('p.nota', `En USD, sin descontar inflación. Los aportes no cuentan como ganancia; es el mismo número que Rendimiento → "Este mes". ${f0 >= inicio ? 'Todavía no hay un dato anterior al inicio del mes: se mide desde el primero.' : ''}`)),
@@ -200,7 +201,7 @@ function contenidoPeriodo(e, historia, bench, per) {
   return [
     avisoIgual,
     h('div.resumen',
-      dato('Tu cartera', pc(cartera.rend), `${fmt.signo(cartera.ganancia)} USD de ganancia`),
+      dato('Tu cartera', explicable(pc(cartera.rend), hojaResultado(e, R)), [explicable(`${fmt.signo(cartera.ganancia)} USD`, hojaResultado(e, R)), ' de ganancia']),
       ...otros.map(b => dato(b.nombre, pc(b.rend), `${fmt.signo(b.ganancia)} USD con los mismos aportes`)),
       dato('Aportes', fmt.usd(R.aportado), [per === 'todo' ? `desde el ${fmt.fecha(R.f0)}` : `del ${fmt.fecha(R.f0)} a hoy`, R.implicito > 0.5 ? `; ${fmt.usd(R.implicito)} estimados por compras sin aporte cargado` : ''])),
     sec(`Detalle ${per === 'todo' ? 'desde el inicio' : `desde el ${fmt.fecha(R.f0)}`}`,
@@ -371,7 +372,7 @@ function anual(ctx) {
 }
 
 // Mes: el informe mensual y, debajo, el rendimiento. Los nombres viejos de las pestañas siguen abriendo lo que corresponde (js/app.js).
-const FN = { mes: ctx => [mensual(ctx), rendimientoInforme(ctx)], proyeccion: informeProyeccion, trimestral, calendario: ctx => informeCalendario(ctx, { hoja, sec }), contador: anual };
+const FN = { mes: ctx => [ayudaExplicable(), mensual(ctx), rendimientoInforme(ctx)], proyeccion: informeProyeccion, trimestral, calendario: ctx => informeCalendario(ctx, { hoja, sec }), contador: anual };
 
 export function vistaInformes(ctx, sub) {
   const id = FN[sub] ? sub : 'mes';

@@ -208,6 +208,8 @@ export function curvaPorcentual(puntos, aportes) {
 //   indice/ganancia: factor y USD acumulados (los aportes no cuentan como ganancia);
 //   indiceCanje: cuánto de ese factor se debe al canje (null sin datos): en cada tramo, la parte de la cartera
 //                en CEDEARs y acciones locales por lo que se movió CCL ÷ MEP;
+//   flujoAcum: lo que entró acumulado en cada punto (el mismo flujo que se descuenta de la ganancia; hace falta para explicar la cuenta);
+//   ajusteAcum: el salto entre lo estimado y el primer registro diario, que no cuenta como ganancia (0 antes de ese día);
 //   flujos: aportes cargados en su fecha + implícitos (los mismos que se simulan en SPY y el núcleo);
 //   cierre: lo estimado contra el primer registro diario, para avisar si no coinciden.
 export function historiaCartera(estado) {
@@ -224,35 +226,38 @@ export function historiaCartera(estado) {
   const canje = canjeDe(estado);
   const rec = reconstruir(estado, primero, canje);
 
-  const puntos = [], indice = [], ganancia = [], indiceCanje = [];
-  let I = 1, G = 0, C = 1;
+  const puntos = [], indice = [], ganancia = [], indiceCanje = [], flujoAcum = [], ajusteAcum = [];
+  let I = 1, G = 0, C = 1, F = 0, J = 0;
   // Parte del valor expuesta al canje (w) entre dos fechas.
   const sumarCanje = (w, desde, hasta) => { if (canje && w > 0) C *= 1 + w * (canje(hasta) / canje(desde) - 1); };
   if (rec) {
     rec.puntos.forEach((p, k) => {
       if (k > 0) {
         const ant = rec.puntos[k - 1];
+        F += p.entra || 0;
         if (ant.v > 0) { I *= (p.v - p.entra) / ant.v; G += p.v - ant.v - p.entra; sumarCanje(ant.x / ant.v, ant.f, p.f); }
       }
-      if (p.f < primero) { puntos.push({ f: p.f, v: p.v, rec: true }); indice.push(I); ganancia.push(G); indiceCanje.push(C); }
+      if (p.f < primero) { puntos.push({ f: p.f, v: p.v, rec: true }); indice.push(I); ganancia.push(G); indiceCanje.push(C); flujoAcum.push(F); ajusteAcum.push(J); }
     });
   }
   const parte = canje ? parteExpuesta(estado, snaps, canje) : () => 0;
   // Registros diarios: Dietz modificado con los aportes, como curvaPorcentual.
+  const finRec = rec?.puntos[rec.puntos.length - 1];
   snaps.forEach((p, k) => {
+    if (k === 0 && finRec) J += p.v - finRec.v;
     if (k > 0) {
       const ant = snaps[k - 1], largo = Math.max(1, fechas.dias(ant.f, p.f));
       const tramo = visibles.filter(a => a.fecha > ant.f && a.fecha <= p.f);
       const flujo = suma(tramo, a => a.usd), pond = suma(tramo, a => a.usd * fechas.dias(a.fecha, p.f) / largo);
+      F += flujo;
       if (ant.v > 0 && ant.v + pond > 0) { I *= 1 + (p.v - ant.v - flujo) / (ant.v + pond); G += p.v - ant.v - flujo; sumarCanje(parte(ant.f), ant.f, p.f); }
     }
-    puntos.push({ f: p.f, v: p.v, rec: false }); indice.push(I); ganancia.push(G); indiceCanje.push(C);
+    puntos.push({ f: p.f, v: p.v, rec: false }); indice.push(I); ganancia.push(G); indiceCanje.push(C); flujoAcum.push(F); ajusteAcum.push(J);
   });
   const flujos = [...aportes.map(a => ({ fecha: a.fecha, usd: a.usd })), ...(rec ? rec.implicitos : [])]
     .sort((a, b) => a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0);
-  const fin = rec?.puntos[rec.puntos.length - 1];
-  const cierre = rec && snaps.length ? { fecha: primero, estimado: fin.v, registrado: snaps[0].v } : null;
-  return { puntos, indice, ganancia, indiceCanje: canje ? indiceCanje : null, flujos, cierre };
+  const cierre = rec && snaps.length ? { fecha: primero, estimado: finRec.v, registrado: snaps[0].v } : null;
+  return { puntos, indice, ganancia, indiceCanje: canje ? indiceCanje : null, flujoAcum, ajusteAcum, flujos, cierre };
 }
 
 // Parte de la cartera en CEDEARs y acciones locales en la fecha de cada registro diario: la guardada en el registro (x);
@@ -371,7 +376,9 @@ function precioLote(estado, l, iHoy, ancla, canje) {
 // bench: benchmarks(estado, historia.flujos), así SPY y el núcleo simulan exactamente la misma plata que entró.
 // Cada fila separa `activos` (con el canje quieto) y `efecto_canje` (lo que sumó o restó que cambiara): suman `rend`.
 // Devuelve { puntos, k, nombres, usd, pct, filas: [{ nombre, rend, activos, efecto_canje, anual, real, ganancia }],
-//            aportado, implicito, inflacion, canje: { desde, hasta }, dias, f0 }.
+//            aportado, implicito, inflacion, canje: { desde, hasta }, dias, f0, fin,
+//            flujo: lo que entró en el período según la historia; ajuste: el salto entre lo estimado y lo registrado, si el período lo cruza
+//            (ganancia = valor final − valor inicial − flujo − ajuste) }.
 export function resumenPeriodo(estado, historia, bench, per) {
   const todos = historia.puntos;
   const k = inicioDelPeriodo(todos.map(p => p.f), estado.hoy, per);
@@ -415,7 +422,9 @@ export function resumenPeriodo(estado, historia, bench, per) {
   // Aportes: en "desde el inicio" van todos (también el primero); en el mes o el año, los que entraron en el período.
   const delPeriodo = historia.flujos.filter(a => (per === 'todo' || a.fecha > f0) && a.fecha <= fin);
   return {
-    puntos, k, nombres, usd, pct, filas, inflacion, dias, f0,
+    puntos, k, nombres, usd, pct, filas, inflacion, dias, f0, fin,
+    flujo: historia.flujoAcum[historia.flujoAcum.length - 1] - historia.flujoAcum[k],
+    ajuste: historia.ajusteAcum[historia.ajusteAcum.length - 1] - historia.ajusteAcum[k],
     canje: canje ? { desde: canje(f0) - 1, hasta: canje(fin) - 1 } : null,
     aportado: suma(delPeriodo, a => a.usd), implicito: suma(delPeriodo.filter(a => a.implicito), a => a.usd),
   };
@@ -437,7 +446,7 @@ export function costosAnuales(estado) {
   const ventas = suma(estado.datos.realizados || [], v => v.fecha >= desde ? v.gastos_usd || 0 : 0);
   const snaps = Object.entries(estado.datos.snapshots || {}).filter(([f]) => f >= desde).map(([, s]) => s.t);
   const medio = snaps.length ? (suma(snaps) + estado.total_usd) / (snaps.length + 1) : estado.total_usd;
-  return { usd: compras + ventas, patrimonio_medio: medio, pct: medio ? (compras + ventas) / medio : 0 };
+  return { usd: compras + ventas, compras, ventas, patrimonio_medio: medio, pct: medio ? (compras + ventas) / medio : 0 };
 }
 
 // Control de consistencia: lo que costaron los lotes actuales no debería superar lo aportado más lo ganado y cobrado.

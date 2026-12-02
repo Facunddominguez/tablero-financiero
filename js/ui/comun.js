@@ -1,9 +1,10 @@
 // Piezas de interfaz compartidas: diálogos, campos, medidores y el registro de compras.
 import { h, fmt, fechas, aNumero, suma, poner } from '../util.js';
 import { frescuraPrecios, avisoPrecioJusto } from '../precios.js';
+import { textoValor } from '../cuenta.js';
 
-export function dialogo(titulo, cuerpo, { ancho } = {}) {
-  const d = h('dialog.dialogo', ancho ? { style: `max-width:${ancho}` } : null,
+export function dialogo(titulo, cuerpo, { ancho, clase } = {}) {
+  const d = h('dialog.dialogo' + (clase ? '.' + clase : ''), ancho ? { style: `max-width:${ancho}` } : null,
     h('header.dialogo-cab', h('h2', titulo), h('button.icono', { type: 'button', 'aria-label': 'Cerrar', onclick: () => d.close() }, '×')),
     h('div.dialogo-cuerpo', cuerpo));
   d.addEventListener('close', () => d.remove());
@@ -11,6 +12,39 @@ export function dialogo(titulo, cuerpo, { ancho } = {}) {
   document.body.append(d);
   d.showModal();
   return d;
+}
+
+// ---------- Número que se explica ----------
+// hoja = { titulo, cuentas: [cuenta de js/cuenta.js], lineas?: [[etiqueta, texto]], nota?: una o dos oraciones }
+const claseSigno = n => n > 0 ? 'sube' : n < 0 ? 'baja' : '';
+export function cuentaNodo(c) {
+  const fila = (op, etq, val, clase = '') => h('p.cuenta-fila' + (clase ? '.' + clase : ''), h('span.cuenta-op', op), h('span.cuenta-etq', etq), h('strong.cuenta-val', val));
+  return h('div.cuenta',
+    c.titulo ? h('p.cuenta-titulo', c.titulo) : null,
+    c.filas.map((f, i) => fila(i === 0 ? '' : f.op || '+', f.etq, textoValor(f.valor, f.unidad))),
+    h('p.cuenta-fila.cuenta-total.' + (claseSigno(c.total.valor) || 'plano'), h('span.cuenta-op', '='), h('span.cuenta-etq', c.total.etq), h('strong.cuenta-val', textoValor(c.total.valor, c.total.unidad, { abs: c.total.abs }))));
+}
+export function cuerpoHoja(hoja) {
+  return h('div.hoja', (hoja.cuentas || []).map(cuentaNodo),
+    hoja.lineas?.length ? h('dl.hoja-lineas', hoja.lineas.map(([e, t]) => [h('dt', e), h('dd', t)])) : null,
+    hoja.nota ? h('p.nota', hoja.nota) : null);
+}
+// Abre la hoja desde abajo (el diálogo de siempre). Devuelve el diálogo.
+export const abrirHoja = hoja => dialogo(hoja.titulo, cuerpoHoja(hoja), { clase: 'hoja-abajo' });
+
+// El número se ve subrayado con puntos; al tocarlo se abre la hoja con la cuenta. Es un botón con su nombre completo para lectores de pantalla.
+export function explicable(valor, hoja, { clase = '' } = {}) {
+  const texto = typeof valor === 'string' || typeof valor === 'number' ? String(valor) : valor.textContent;
+  return h('button.explicable' + (clase ? '.' + clase : ''), { type: 'button', 'aria-label': `${texto}, ver cómo se calcula`, onclick: () => abrirHoja(hoja) }, valor);
+}
+
+// La primera vez que se abre Informes → Mes: una línea con una cruz. Se recuerda en el dispositivo; si el navegador no deja guardar, no pasa nada.
+const CLAVE_AYUDA = 'tablero.ayuda_explicable';
+export function ayudaExplicable() {
+  try { if (localStorage.getItem(CLAVE_AYUDA)) return null; } catch { /* sin almacenamiento: se muestra y listo */ }
+  const caja = h('p.ayuda-explicable.no-imprimir', h('span', 'Tocá un número subrayado para ver de dónde sale'),
+    h('button.icono', { type: 'button', 'aria-label': 'Cerrar este aviso', onclick: () => { try { localStorage.setItem(CLAVE_AYUDA, '1'); } catch { /* idem */ } caja.remove(); } }, '×'));
+  return caja;
 }
 
 export const campo = (etiqueta, control, ayuda) => h('label.campo', h('span.campo-etq', etiqueta), control, ayuda ? h('small', ayuda) : null);

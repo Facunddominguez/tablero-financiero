@@ -480,3 +480,26 @@ input[type="range"] { width: 100%; accent-color: var(--acento); }
 /* Satélites: objetivo y "Recibe aportes" editables */
 .tabla-satelites input[type="text"] { min-width: 3.4rem; max-width: 4.6rem; }
 .casilla.chica { grid-template-columns: auto auto; justify-content: start; gap: .35rem; }
+
+/* ---------- Número que se explica y su hoja ---------- */
+.explicable { all: unset; display: inline; cursor: pointer; text-decoration: underline dotted; text-decoration-color: var(--tinta-3); text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
+.explicable:hover { text-decoration-color: var(--tinta); }
+.explicable:focus-visible { outline: 2px solid var(--acento); outline-offset: 3px; border-radius: 3px; }
+.ayuda-explicable { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin: 0 0 1rem; padding: .2rem .2rem .2rem .8rem; border: 1px solid var(--linea-fuerte); border-radius: 999px; font-size: .84rem; color: var(--tinta-2); }
+.ayuda-explicable .icono { flex: none; width: 2.2rem; height: 2.2rem; font-size: 1.2rem; }
+dialog.dialogo.hoja-abajo { margin: auto auto 0; width: 100%; max-width: 34rem; max-height: 88dvh; border-radius: 16px 16px 0 0; border-bottom: 0; animation: subir .22s ease both; }
+@keyframes subir { from { transform: translateY(2.5rem); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { dialog.dialogo.hoja-abajo { animation: none; } }
+.hoja { display: grid; gap: 1.1rem; }
+.cuenta { display: grid; gap: .1rem; }
+.cuenta-titulo { font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--tinta-3); margin-bottom: .2rem; }
+.cuenta-fila { display: grid; grid-template-columns: 1.1rem 1fr auto; gap: .4rem; align-items: baseline; padding: .3rem 0; border-bottom: 1px solid var(--linea); }
+.cuenta-op { font: 500 .95rem var(--f-num); color: var(--tinta-3); }
+.cuenta-val { font: 500 .98rem var(--f-num); letter-spacing: -.02em; text-align: right; }
+.cuenta-total { border-bottom: 0; border-top: 2px solid var(--tinta); margin-top: .15rem; padding-top: .45rem; }
+.cuenta-total .cuenta-etq { font-weight: 600; } .cuenta-total .cuenta-val { font-size: 1.1rem; font-weight: 600; }
+.hoja-lineas { display: grid; grid-template-columns: 1fr auto; gap: .2rem 1rem; font-size: .9rem; }
+.hoja-lineas dt { color: var(--tinta-2); } .hoja-lineas dd { font-family: var(--f-num); text-align: right; }
+.hoja .nota { margin: 0; }
+.solo-imprimir { display: none; }
+@media print { .solo-imprimir { display: block; } .explicable { text-decoration: none; } }
