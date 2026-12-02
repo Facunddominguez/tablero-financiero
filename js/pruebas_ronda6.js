@@ -81,7 +81,8 @@ function etapa2() {
         const m = modeloMes(e, R, per);
         si(m.frase.ganancia < 0 && m.frase.verbo === 'perdiste' && m.frase.usd === -m.frase.ganancia && m.frase.usd > 0, `${per}: ${JSON.stringify(m.frase)}`);
         si(!/−[^"]{0,14}ganancia/i.test(textos(m)), `${per}: un menos delante de "ganancia"`);
-        si(textos(m.hojas.resultado).includes('Perdiste') && !textos(m.hojas.resultado).includes('Ganaste'), `${per}: la hoja dice otra cosa`);
+        // (la tabla tramo por tramo de la ronda 7 trae "Ganaste o perdiste" como título de columna: se mira la cuenta)
+        si(textos(m.hojas.resultado.cuentas).includes('Perdiste') && !textos(m.hojas.resultado.cuentas).includes('Ganaste'), `${per}: la hoja dice otra cosa`);
       }
       const { e: ganando } = mundo({ hoy: HOY });
       const m = modeloMes(ganando, periodosDe(ganando).mes, 'mes');

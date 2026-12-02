@@ -287,6 +287,26 @@ export function plataPromedio(historia, k = 0, hasta = historia.puntos.length - 
 // La ganancia de un tramo sobre la plata que tenías (la plata promedio del tramo). null si no hay plata o es cero.
 export const rendimientoSobrePlata = (ganancia, plata) => plata > 0 ? ganancia / plata : null;
 
+// Los tramos de la historia desde el punto k: uno por cada par de registros (`porMes` false) o uno por mes (true, cada mes cierra en su último
+// registro). Los tramos se pegan sin huecos: la suma de la ganancia y de lo que entró es la del período entero.
+// Cada tramo: { desde, f, valia (al arrancar), valor (al cerrar), entro (negativo si salió), ganancia, capital (plata promedio del tramo, Dietz modificado),
+//   rend (ganancia ÷ capital: el mismo "de tu plata" de la frase, para ese tramo), estimado (alguno de sus extremos es anterior al primer registro diario),
+//   salto (lo que cambió el valor sin ser ganancia ni plata que entró: solo el tramo que cruza el primer registro diario, entre lo estimado y lo registrado) }.
+export function tramosHistoria(historia, k = 0, porMes = false) {
+  const p = historia.puntos, cortes = [];
+  for (let i = k + 1; i < p.length; i++) if (!porMes || i === p.length - 1 || p[i + 1].f.slice(0, 7) !== p[i].f.slice(0, 7)) cortes.push(i);
+  let desde = k;
+  return cortes.map(i => {
+    const a = p[desde], b = p[i], D = Math.max(1, fechas.dias(a.f, b.f));
+    const flujos = historia.entradas.filter(x => x.f > a.f && x.f <= b.f), entro = suma(flujos, x => x.usd);
+    const ganancia = historia.ganancia[i] - historia.ganancia[desde];
+    const capital = a.v + suma(flujos, x => x.usd * (D - fechas.dias(a.f, x.f)) / D);
+    const salto = b.v - a.v - entro - ganancia;
+    desde = i;
+    return { desde: a.f, f: b.f, valia: a.v, valor: b.v, entro, ganancia, capital: capital > 0 ? capital : null, rend: rendimientoSobrePlata(ganancia, capital), estimado: !!(a.rec || b.rec), salto: Math.abs(salto) > 0.5 ? salto : 0 };
+  });
+}
+
 // Parte de la cartera en CEDEARs y acciones locales en la fecha de cada registro diario: la guardada en el registro (x);
 // si es viejo y no la tiene, la que surge de los lotes de ese día; y si no hay lotes ni precios, la de hoy.
 function parteExpuesta(estado, snaps, canje) {

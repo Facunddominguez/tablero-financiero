@@ -501,6 +501,12 @@ dialog.dialogo.hoja-abajo { margin: auto auto 0; width: 100%; max-width: 34rem; 
 .hoja-lineas { display: grid; grid-template-columns: 1fr auto; gap: .2rem 1rem; font-size: .9rem; }
 .hoja-lineas dt { color: var(--tinta-2); } .hoja-lineas dd { font-family: var(--f-num); text-align: right; }
 .hoja .nota { margin: 0; }
+.hoja-oracion { margin: 0; padding-left: .8rem; border-left: 3px solid var(--tinta-3); font-size: .95rem; line-height: 1.45; }
+.hoja-pie { display: flex; }
+.tabla-tramos { font-size: .82rem; }
+.tabla-tramos { table-layout: auto; }
+.tabla-tramos th, .tabla-tramos th.num { white-space: normal; padding-inline: .3rem; letter-spacing: .02em; font-size: .64rem; line-height: 1.25; } .tabla-tramos td { padding-inline: .3rem; }
+.tabla-tramos tr.estimado td, .tabla-tramos tr.estimado td.sube, .tabla-tramos tr.estimado td.baja, .tabla-tramos tr.estimado td.plano { color: var(--tinta-3); font-style: italic; }
 .solo-imprimir { display: none; }
 @media print { .solo-imprimir { display: block; } .explicable { text-decoration: none; } }
 

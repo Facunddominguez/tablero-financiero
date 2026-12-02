@@ -5,7 +5,7 @@ import { aplicarEventos, valuar } from './estado.js';
 import { historiaCartera, benchmarks, resumenPeriodo } from './finanzas.js';
 import { resolverCuenta, cuentaCierra } from './cuenta.js';
 import { fmt } from './util.js';
-import { modeloMes as modeloMesCon, hojaResultado, origenResultado } from './informe_mes.js';
+import { modeloMes as modeloMesCon, hojaResultado, origenResultado, hojaComposicion, tramosDelPeriodo, explicacionSignos } from './informe_mes.js';
 
 const HOY = '2026-11-30';
 export const modeloMes = (e, R, per) => modeloMesCon(e, R, per, historiaCartera(e));
@@ -21,6 +21,8 @@ export function casoReal(x, { hoy = HOY, aporte = 7000, sube = 0.06, baja = 0.03
   // el MEP y el contado con liqui de cada día, como los guarda el registro diario (los del histórico; hoy, los de la cotización)
   const h = x.ext.historico, dolar = f => { let i = h.fechas.findLastIndex(d => d <= f); if (f >= hoy || i < 0) return [x.ext.mercado.fx.mep, x.ext.mercado.fx.ccl]; return [h.series.MEP[i], h.series.CCL[i]]; };
   const registro = (t, f) => { const [mep, ccl] = dolar(f); return { t: r(t), lp: r(t * 0.92), n: r(t * 0.55), x: r(t * 0.65), mep, ccl }; };
+  // la app guarda un registro el día del resumen base si falta: que sea el primero, para que no agregue otro en el medio
+  x.datos.meta = { ...x.datos.meta, fecha_snapshot: '2026-03-02' };
   x.datos.cashflows_externos_usd = [{ fecha: '2026-03-02', usd: r(inicio) }, { fecha: '2026-11-10', usd: aporte }];
   x.datos.snapshots = Object.fromEntries([['2026-03-02', inicio], ['2026-10-30', inicio], ['2026-11-09', poca], ['2026-11-10', tras], [hoy, hoyUsd]].map(([f, t]) => [f, registro(t, f)]));
   return x;
@@ -133,6 +135,89 @@ function etapa1() {
   ];
 }
 
+
+function etapa2() {
+  const textoDe = (e, R, per) => hojaResultado(e, R, historiaCartera(e), per);
+  return [
+    ['Hoja del resultado: si el porcentaje por tiempo y los dólares tienen distinto signo, una oración con tus números lo explica (y solo entonces)', async () => {
+      const { e } = mundoCasoReal(), R = periodosDe(e).mes, hoja = textoDe(e, R, 'mes');
+      si(/^Ganaste 6% cuando tenías USD\s[\d.]+ y perdiste 3% cuando tenías USD\s[\d.]+: en porcentaje ganaste, en dólares perdiste\.$/.test(hoja.oracion), String(hoja.oracion));
+      // los números son los de los tramos: poca plata antes del aporte, mucha después
+      const [a, , b] = tramosDelPeriodo(e, R, historiaCartera(e), 'mes').filas;
+      si(hoja.oracion.includes(fmt.usd(a.capital)) && hoja.oracion.includes(fmt.usd(b.capital)) && a.capital < 2500 && b.capital > 8000, hoja.oracion);
+      // Año y Desde el inicio: por mes, y también lo explica
+      for (const per of ['anio', 'todo']) si(/^Ganaste .*perdiste.*en porcentaje ganaste, en dólares perdiste\.$/.test(textoDe(e, periodosDe(e)[per], per).oracion), `${per}: ${textoDe(e, periodosDe(e)[per], per).oracion}`);
+      // al revés: pierde con poca plata y gana con más: en porcentaje perdiste, en dólares ganaste
+      const { e: al } = mundoCasoReal({ sube: -0.06, baja: -0.03 }), Ral = periodosDe(al).mes;
+      si(Ral.filas[0].ganancia > 0 && Ral.filas[0].rend < 0, 'el mundo al revés tiene signos distintos');
+      si(/^Perdiste 6% cuando tenías .* y ganaste 3% cuando tenías .*: en porcentaje perdiste, en dólares ganaste\.$/.test(textoDe(al, Ral, 'mes').oracion), String(textoDe(al, Ral, 'mes').oracion));
+      // si dicen lo mismo, no hay oración
+      for (const [nombre, hacer] of Object.entries(MUNDOS)) {
+        const { e: x } = hacer();
+        for (const [per, Rx] of Object.entries(periodosDe(x))) {
+          const yo = Rx.filas[0], dicen = Math.sign(yo.rend) === Math.sign(yo.ganancia) || fmt.esCero(yo.rend);
+          si(dicen === !textoDe(x, Rx, per).oracion || !dicen, `${nombre} · ${per}: la oración sale solo con signos distintos`);
+          if (dicen) si(!textoDe(x, Rx, per).oracion, `${nombre} · ${per}: no hay nada que explicar`);
+        }
+      }
+      igual(explicacionSignos({ ganancia: 10, rend: 0.02 }, []), null, 'sin tramos no inventa');
+    }],
+    ['Hoja del resultado: "Valía el …" y "Vale hoy" se tocan y muestran de qué estaba hecho el valor con lo que guarda el registro diario', async () => {
+      const { e } = mundoCasoReal(), R = periodosDe(e).mes, [usd] = textoDe(e, R, 'mes').cuentas;
+      const valia = usd.filas.find(f => /^Valía el/.test(f.etq)), vale = usd.filas.find(f => f.etq === 'Vale hoy');
+      for (const f of [valia, vale]) {
+        si(f.hoja?.cuentas?.length === 1, `${f.etq}: abre una hoja`);
+        const c = f.hoja.cuentas[0], reg = e.datos.snapshots[f.etq === 'Vale hoy' ? HOY : '2026-10-30'];
+        cerca(resolverCuenta(c), f.valor, 0.51, `${f.etq}: las partes suman el valor`);
+        igual(c.filas.map(x => x.etq), ['Núcleo', 'Resto del largo plazo', 'Reserva de emergencia'], `${f.etq}: de qué está hecho`);
+        cerca(c.filas[0].valor, reg.n, 1e-9, 'el núcleo del registro'); cerca(c.filas[1].valor, reg.lp - reg.n, 1e-9, 'el resto del largo plazo'); cerca(c.filas[2].valor, reg.t - reg.lp, 1e-9, 'la reserva');
+        si(f.hoja.lineas[0][0] === 'Dólar MEP de ese día' && f.hoja.lineas[0][1] === fmt.num(reg.mep, 2), `${f.etq}: el MEP de ese día`);
+        si(cuentaCierra(c, 0.51), `${f.etq}: la cuenta cierra`);
+      }
+      // un valor estimado (antes del primer registro diario) lo dice en una oración
+      const { e: est } = mundo({ hoy: HOY }), Rest = periodosDe(est).anio, [uest] = textoDe(est, Rest, 'anio').cuentas;
+      const viejo = uest.filas.find(f => /^Valía el/.test(f.etq));
+      si(viejo.hoja.cuentas.length === 0 && /Es un valor estimado/.test(viejo.hoja.nota) && /no hay detalle/.test(viejo.hoja.nota), JSON.stringify(viejo.hoja));
+      si(hojaComposicion(est, { f: '2026-05-01', rec: true, v: 5000 }, 'x').nota.includes('estimado'), 'un punto estimado lo dice');
+    }],
+    ['Tramo por tramo: en Mes una fila por registro, en Año y Desde el inicio una por mes; la última fila suma y coincide con la frase, en los tres períodos', async () => {
+      for (const [nombre, hacer] of Object.entries(MUNDOS)) {
+        const { e } = hacer(), H = historiaCartera(e);
+        for (const [per, R] of Object.entries(periodosDe(e))) {
+          const T = tramosDelPeriodo(e, R, H, per), yo = R.filas[0], hoja = textoDe(e, R, per), t = hoja.detalle.hoja.tabla;
+          const quien = `${nombre} · ${per}`;
+          // una fila por registro (Mes) o por mes (Año y Desde el inicio)
+          const esperadas = per === 'mes' ? R.puntos.length - 1 : new Set(R.puntos.slice(1).map(p => p.f.slice(0, 7))).size;
+          igual(T.filas.length, esperadas, `${quien}: cantidad de filas`);
+          igual(t.filas.length, esperadas, `${quien}: filas de la tabla`);
+          // la última fila suma lo de la frase
+          cerca(T.total.ganancia, yo.ganancia, 1e-6, `${quien}: la ganancia total`);
+          cerca(T.filas.reduce((a, f) => a + f.ganancia, 0), yo.ganancia, 1e-6, `${quien}: las filas suman la ganancia de la frase`);
+          const [usd] = hoja.cuentas, entro = usd.filas.find(f => f.etq === 'Plata que entró').valor;
+          cerca(T.total.entro + T.salto, usd.filas[0].valor - usd.filas[1].valor - yo.ganancia, 0.51, `${quien}: lo que entró más el salto`);
+          cerca(T.total.entro, entro, Math.abs(T.salto) + 0.51, `${quien}: lo que entró es el de la hoja (menos el salto de la historia)`);
+          cerca(T.total.rend, yo.rend_plata, 1e-12, `${quien}: el porcentaje de la última fila es el de la frase`);
+          const frase = modeloMes(e, R, per).frase;
+          si(t.pie[3].t === (Math.abs(frase.ganancia) < 0.5 ? '0' : fmt.signo(frase.ganancia)) && t.pie[4].t === fmt.pctSigno(frase.rend, 1), `${quien}: el pie de la tabla es la frase: ${JSON.stringify(t.pie)}`);
+          igual(t.columnas, ['Fecha', 'Valía', 'Entró o salió', 'Ganaste o perdiste', '% del tramo'], `${quien}: columnas`);
+          // las filas se pegan: cada una arranca donde terminó la anterior
+          T.filas.forEach((f, i) => { if (i) igual(f.desde, T.filas[i - 1].f, `${quien}: fila ${i}`); });
+          igual(t.filas.map(f => !!f.estimado), T.filas.map(f => f.estimado), `${quien}: lo estimado va en gris`);
+        }
+      }
+    }],
+    ['Tramo por tramo: lo estimado (antes del primer registro diario) va marcado y lo registrado no; el caso real da el 6%, el aporte y el −3% que explican la oración', async () => {
+      const { e } = mundo({ hoy: HOY }), R = periodosDe(e).todo, T = tramosDelPeriodo(e, R, historiaCartera(e), 'todo');
+      si(T.filas.every(f => f.estimado), 'sin registros diarios todo es estimado');
+      const { e: c } = mundoCasoReal(), Tc = tramosDelPeriodo(c, periodosDe(c).mes, historiaCartera(c), 'mes');
+      si(Tc.filas.every(f => !f.estimado), 'con registros no hay nada estimado');
+      igual(Tc.filas.map(f => [fmt.pctSigno(f.rend, 0), Math.round(f.entro)]), [[fmt.pctSigno(0.06, 0), 0], [fmt.pctSigno(0, 0), 7000], [fmt.pctSigno(-0.03, 0), 0]], 'tres tramos: sube 6%, entra el aporte, baja 3%');
+      const { e: m } = mundoConRegistros({ '2026-11-10': 9300, '2026-11-20': 9000, [HOY]: 8613.11 }), Tm = tramosDelPeriodo(m, periodosDe(m).anio, historiaCartera(m), 'anio');
+      si(Tm.filas.some(f => f.estimado) && Tm.filas.some(f => !f.estimado) || Tm.filas.at(-1).estimado, 'el mes con el primer registro mezcla estimado y registrado');
+    }],
+  ];
+}
+
 export function pruebasRonda7() {
-  return [...etapa1()];
+  return [...etapa1(), ...etapa2()];
 }

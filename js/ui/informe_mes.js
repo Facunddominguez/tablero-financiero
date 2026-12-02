@@ -147,7 +147,7 @@ function contenidoMes(ctx, datos, per) {
     hechos.total ? sec('Qué se hizo', h('ul.lista-simple', hechos.lista.map(x => h('li', `${fmt.fecha(x.fecha)} · ${x.texto}`)))) : null,
     h('div.mes-lineas', lineaReglas, lineaCostos),
     // el PDF imprime esta vista corta y, al final, todas las cuentas de las hojas
-    h('section.solo-imprimir.anexo', h('h2', 'Anexo: las cuentas'), hojasAnexo([...Object.values(hx), ...bloques.map(b => b.hoja), C.hoja]).map(hoja => h('div.anexo-hoja', h('h3', hoja.titulo), cuerpoHoja(hoja)))),
+    h('section.solo-imprimir.anexo', h('h2', 'Anexo: las cuentas'), hojasAnexo([...Object.values(hx), ...bloques.map(b => b.hoja), C.hoja]).map(hoja => h('div.anexo-hoja', h('h3', hoja.titulo), cuerpoHoja(hoja, { completa: true })))),
   ];
 }
 

@@ -1,0 +1,107 @@
+{
+ "etiqueta": "etapa2",
+ "viewport": "390x844",
+ "medidas": [
+  {
+   "periodo": "Mes",
+   "metas": {
+    "pantallas": true,
+    "palabras": true,
+    "numeros": true
+   },
+   "alto_px": 1649,
+   "pantallas": 1.95,
+   "palabras": 183,
+   "numeros": 25,
+   "frase": "En noviembre perdiste USD 160 (−2,5% de tu plata)",
+   "vs": "Con la misma plata en SPY: ganabas USD 446 · USD 606 más que vos",
+   "avisos_de_salto": 0
+  },
+  {
+   "periodo": "Año",
+   "metas": {
+    "pantallas": true,
+    "palabras": true,
+    "numeros": true
+   },
+   "alto_px": 1632,
+   "pantallas": 1.93,
+   "palabras": 179,
+   "numeros": 26,
+   "frase": "Desde el 02/03/2026 perdiste USD 160 (−7,0% de tu plata)",
+   "vs": "Con la misma plata en SPY: ganabas USD 586 · USD 746 más que vos",
+   "avisos_de_salto": 0
+  },
+  {
+   "periodo": "Desde el inicio",
+   "metas": {
+    "pantallas": true,
+    "palabras": true,
+    "numeros": true
+   },
+   "alto_px": 1632,
+   "pantallas": 1.93,
+   "palabras": 179,
+   "numeros": 26,
+   "frase": "Desde el 02/03/2026 perdiste USD 160 (−7,0% de tu plata)",
+   "vs": "Con la misma plata en SPY: ganabas USD 586 · USD 746 más que vos",
+   "avisos_de_salto": 0
+  }
+ ],
+ "hojas": {
+  "vale_hoy": "De qué está hecho lo que vale hoy × Núcleo USD 2.662 + Resto del largo plazo USD 1.384 + Reserva de emergencia USD 4.568 = Total USD 8.613 Dólar MEP de ese día 1.000,00 Es lo que guardó el registro diario de ese día. El resto del largo plazo incluye los satélites, YPF, la renta fija y la caja.",
+  "valia": "De qué estaba hecho el 30/10 × Núcleo USD 975 + Resto del largo plazo USD 656 + Reserva de emergencia USD 142 = Total USD 1.773 Dólar MEP de ese día 979,00 Es lo que guardó el registro diario de ese día. El resto del largo plazo incluye los satélites, YPF, la renta fija y la caja."
+ },
+ "comprobaciones": {
+  "resultado_mes": {
+   "oracion": "Perdiste USD 160 EN PORCENTAJE, SOBRE TU PLATA Lo que ganaste o perdiste USD −160 ÷ Plata promedio que tuviste USD 6.289 = De tu plata −2,5% Ganaste 6% cuando tenías USD 1.773 y perdiste 3% cuando tenías USD 8.879: en porcentaje ganaste, en dólares perdiste.",
+   "boton_tramo_por_tramo": true
+  },
+  "valores_tocables": 2,
+  "tramos_mes": {
+   "titulo": "Registro por registro",
+   "filas": 3,
+   "grises": 0,
+   "filas_texto": [
+    "09/11 | 1.773 | 0 | +106 | +6,0%",
+    "10/11 | 1.879 | +7.000 | 0 | 0,0%",
+    "30/11 | 8.879 | 0 | −266 | −3,0%"
+   ],
+   "ultima_fila": "Total | 1.773 | +7.000 | −160 | −2,5%"
+  },
+  "resultado_año": {
+   "oracion": "Perdiste USD 160 EN PORCENTAJE, SOBRE TU PLATA Lo que ganaste o perdiste USD −160 ÷ Plata promedio que tuviste USD 2.286 = De tu plata −7,0% Ganaste 6% cuando tenías USD 1.773 y perdiste 3% cuando tenías USD 8.879: en porcentaje ganaste, en dólares perdiste.",
+   "boton_tramo_por_tramo": true
+  },
+  "tramos_año": {
+   "titulo": "Mes por mes",
+   "filas": 2,
+   "grises": 0,
+   "filas_texto": [
+    "oct 2026 | 1.773 | 0 | 0 | 0,0%",
+    "nov 2026 | 1.773 | +7.000 | −160 | −2,5%"
+   ],
+   "ultima_fila": "Total | 1.773 | +7.000 | −160 | −7,0%"
+  },
+  "resultado_desde-el-inicio": {
+   "oracion": "Perdiste USD 160 EN PORCENTAJE, SOBRE TU PLATA Lo que ganaste o perdiste USD −160 ÷ Plata promedio que tuviste USD 2.286 = De tu plata −7,0% Ganaste 6% cuando tenías USD 1.773 y perdiste 3% cuando tenías USD 8.879: en porcentaje ganaste, en dólares perdiste.",
+   "boton_tramo_por_tramo": true
+  },
+  "tramos_desde-el-inicio": {
+   "titulo": "Mes por mes",
+   "filas": 2,
+   "grises": 0,
+   "filas_texto": [
+    "oct 2026 | 1.773 | 0 | 0 | 0,0%",
+    "nov 2026 | 1.773 | +7.000 | −160 | −2,5%"
+   ],
+   "ultima_fila": "Total | 1.773 | +7.000 | −160 | −7,0%"
+  },
+  "impresion": {
+   "tablas_en_el_anexo": 1,
+   "visibles": 1,
+   "boton_oculto": true
+  }
+ },
+ "errores": []
+}

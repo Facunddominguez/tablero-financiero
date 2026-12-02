@@ -3,7 +3,7 @@
 // js/finanzas.js y js/estado.js y arma, renglón por renglón, la cuenta de cada número.
 import { fmt, fechas } from './util.js';
 import { porGrupo } from './estado.js';
-import { brechaAportes } from './finanzas.js';
+import { brechaAportes, tramosHistoria } from './finanzas.js';
 
 export const PERIODOS = [['mes', 'Mes'], ['anio', 'Año'], ['todo', 'Desde el inicio']];
 
@@ -21,15 +21,16 @@ export const ajusteDelPeriodo = (historia, R) => {
 
 // La hoja del resultado de tu cartera en el período: en dólares y en porcentaje.
 // R: resumenPeriodo(...) con al menos dos puntos; historia: historiaCartera(e).
-export function hojaResultado(e, R, historia) {
+export function hojaResultado(e, R, historia, per = 'mes') {
   const yo = R.filas[0], p0 = R.puntos[0], pn = R.puntos[R.puntos.length - 1];
   // la ganancia es lo que vale hoy menos lo que valía menos lo que entró menos el salto de la historia: lo que entró es lo que queda
   const ajuste = ajusteDelPeriodo(historia, R), flujo = pn.v - p0.v - yo.ganancia - ajuste;
   const usd = {
     titulo: 'En dólares',
     filas: [
-      { etq: pn.f === e.hoy ? 'Vale hoy' : `Vale el ${fechaCorta(pn.f, e.hoy)}`, valor: pn.v, unidad: 'usd' },
-      { etq: `Valía el ${fechaCorta(p0.f, e.hoy)}`, valor: p0.v, unidad: 'usd', op: '−' },
+      // los dos valores se tocan: de qué estaba hecho (lo que guarda el registro diario de ese día)
+      { etq: pn.f === e.hoy ? 'Vale hoy' : `Vale el ${fechaCorta(pn.f, e.hoy)}`, valor: pn.v, unidad: 'usd', hoja: hojaComposicion(e, pn, pn.f === e.hoy ? 'De qué está hecho lo que vale hoy' : `De qué estaba hecho el ${fechaCorta(pn.f, e.hoy)}`) },
+      { etq: `Valía el ${fechaCorta(p0.f, e.hoy)}`, valor: p0.v, unidad: 'usd', op: '−', hoja: hojaComposicion(e, p0, `De qué estaba hecho el ${fechaCorta(p0.f, e.hoy)}`) },
       { etq: 'Plata que entró', valor: flujo, unidad: 'usd', op: '−' },
       // el salto entre lo estimado y el primer registro diario no cuenta como ganancia (es el aviso de "plata de más o de menos").
       // Siempre con el monto en positivo: si el salto resta, "− Ajuste"; si suma, "+ Ajuste" (restar un salto negativo es sumar).
@@ -47,8 +48,13 @@ export function hojaResultado(e, R, historia) {
     R.dias >= 365 && yo.anual != null ? ['Por año', fmt.pctSigno(yo.anual)] : null,
     R.inflacion && yo.real != null ? [`Descontando inflación (IPC de EE.UU. hasta ${fmt.mes(R.inflacion.hasta)})`, fmt.pctSigno(yo.real)] : null,
   ].filter(Boolean);
+  const tramos = tramosDelPeriodo(e, R, historia, per);
   return {
     titulo: 'Tu resultado', cuentas: [usd, ...(sobre ? [sobre] : [])], lineas,
+    // cuando el porcentaje por tiempo y los dólares no dicen lo mismo, qué pasó, con los tramos que más pesan
+    // (si por mes un tramo compensa al otro, se usan los registros de cada día: ahí sí se ven)
+    oracion: explicacionSignos(yo, tramos.filas) || (tramos.porMes ? explicacionSignos(yo, tramosHistoria(historia, R.k, false)) : null),
+    detalle: { etq: 'Ver tramo por tramo', hoja: tramos.hoja },
     nota: 'Los aportes no cuentan como ganancia. La plata promedio es lo que tenías al arrancar más cada aporte, contado por los días que estuvo adentro (un retiro resta por los días que ya no estuvo).',
   };
 }
@@ -71,7 +77,7 @@ export function modeloMes(e, R, per, historia) {
   const d = e.datos, mes = fechas.mes(e.hoy);
   const [yo, spy, nuc] = R.filas, dif = spy ? yo.rend - spy.rend : null, difN = nuc ? yo.rend - nuc.rend : null;
   const periodo = nombrePeriodo(e, R, per);
-  const resultado = hojaResultado(e, R, historia), aportesPeriodo = flujosDelPeriodo(historia, R, per);
+  const resultado = hojaResultado(e, R, historia, per), aportesPeriodo = flujosDelPeriodo(historia, R, per);
 
   // contra SPY (y, en la hoja, contra el núcleo ideal). En dólares: lo que ganabas con la misma plata puesta en SPY en las mismas fechas.
   // El rendimiento por tiempo (el porcentaje encadenado) va en la hoja: mide cómo les fue a tus papeles sin importar cuándo pusiste la plata.
@@ -260,4 +266,60 @@ export function avisoHistoria(e, historia) {
   if (!cierraMal && !br.relevante) return null;
   const linea = cierraMal ? `${desfase > 0 ? 'Falta cargar plata' : 'Hay plata de más'} en tu historia: ${fmt.usd(Math.abs(desfase))}` : 'Puede faltar cargar aportes';
   return { linea, cierre: cierraMal ? cierre : null, desfase, brecha: br.relevante ? br : null };
+}
+
+// ---------- Etapa 2: hojas que explican ----------
+// De qué estaba hecho un valor, con lo que guarda el registro diario de ese día (`n`: núcleo, `lp`: largo plazo, `t`: total, `mep`).
+// Los registros no separan la caja: va dentro del resto del largo plazo (el largo plazo es todo menos la reserva de emergencia).
+// Un valor estimado (antes del primer registro diario) no tiene detalle: lo dice.
+export function hojaComposicion(e, punto, titulo) {
+  const r = e.datos.snapshots?.[punto.f];
+  if (punto.rec || !r || !(r.t > 0) || r.n == null || r.lp == null) {
+    const primero = Object.keys(e.datos.snapshots || {}).sort()[0];
+    return { titulo, cuentas: [], nota: `Es un valor estimado: ${primero ? `es anterior al primer registro diario (${fmt.fecha(primero)}) y ` : ''}se calculó con las tenencias de hoy y los precios de cada día, así que no hay detalle de qué había.` };
+  }
+  return {
+    titulo,
+    cuentas: [{ filas: [{ etq: 'Núcleo', valor: r.n, unidad: 'usd' }, { etq: 'Resto del largo plazo', valor: r.lp - r.n, unidad: 'usd', op: '+' }, { etq: 'Reserva de emergencia', valor: r.t - r.lp, unidad: 'usd', op: '+' }], total: { etq: 'Total', valor: r.t, unidad: 'usd' } }],
+    lineas: r.mep > 0 ? [['Dólar MEP de ese día', fmt.num(r.mep, 2)]] : [],
+    nota: 'Es lo que guardó el registro diario de ese día. El resto del largo plazo incluye los satélites, YPF, la renta fija y la caja.',
+  };
+}
+
+// Los tramos del período y su tabla: en Mes, una fila por registro diario; en Año y Desde el inicio, una por mes. La última fila suma y coincide con la frase.
+export function tramosDelPeriodo(e, R, historia, per) {
+  const yo = R.filas[0], porMes = per !== 'mes', filas = tramosHistoria(historia, R.k, porMes);
+  const entro = filas.reduce((a, f) => a + f.entro, 0), ganancia = filas.reduce((a, f) => a + f.ganancia, 0), salto = filas.reduce((a, f) => a + f.salto, 0);
+  const total = { desde: filas[0]?.desde, f: filas.at(-1)?.f, valia: filas[0]?.valia, valor: filas.at(-1)?.valor, entro, ganancia, rend: yo.rend_plata };
+  const cero = x => Math.abs(x) < 0.5;
+  const signo = x => cero(x) ? 'plano' : x < 0 ? 'baja' : 'sube', usdSigno = x => cero(x) ? '0' : fmt.signo(x);
+  const celdas = (etq, f) => [etq, fmt.num(f.valia), { t: usdSigno(f.entro) }, { t: usdSigno(f.ganancia), signo: signo(f.ganancia) }, f.rend == null ? '—' : { t: fmt.pctSigno(f.rend, 1), signo: fmt.esCero(f.rend) ? 'plano' : f.rend < 0 ? 'baja' : 'sube' }];
+  const hayEstimados = filas.some(f => f.estimado);
+  return {
+    filas, total, salto, porMes,
+    hoja: {
+      titulo: porMes ? 'Mes por mes' : 'Registro por registro',
+      tabla: {
+        columnas: ['Fecha', 'Valía', 'Entró o salió', 'Ganaste o perdiste', '% del tramo'],
+        filas: filas.map(f => ({ celdas: celdas(porMes ? fmt.mesCorto(f.f) : fechaCorta(f.f, e.hoy), f), estimado: f.estimado })),
+        pie: ['Total', fmt.num(total.valia), usdSigno(entro), { t: usdSigno(ganancia), signo: signo(ganancia) }, total.rend == null ? '—' : { t: fmt.pctSigno(total.rend, 1), signo: fmt.esCero(total.rend) ? 'plano' : total.rend < 0 ? 'baja' : 'sube' }],
+      },
+      lineas: [['Valía al arrancar / vale al cerrar', `${fmt.usd(total.valia)} / ${fmt.usd(total.valor)}`]],
+      nota: `Cada fila es lo que pasó desde la anterior, con valores en dólares. El total es lo que dice la frase de arriba: ${yo.ganancia < 0 ? 'perdiste' : 'ganaste'} ${fmt.usd(Math.abs(ganancia))}${total.rend == null ? '' : `, ${fmt.pctSigno(total.rend, 1)} de tu plata`}.${hayEstimados ? ' En gris, lo estimado con las tenencias de hoy (antes del primer registro diario).' : ''}${Math.abs(salto) > 0.5 ? ` El salto de ${fmt.usd(Math.abs(salto))} entre lo estimado y el primer registro no cuenta como ganancia ni como plata que entró.` : ''}`,
+    },
+  };
+}
+
+// "Ganaste 6% cuando tenías USD 2.000 y perdiste 3% cuando tenías USD 9.000: en porcentaje ganaste, en dólares perdiste."
+// Solo cuando el porcentaje por tiempo (el encadenado) y los dólares tienen distinto signo; null si dicen lo mismo. Usa el tramo de cada signo que más pesa en dólares.
+export function explicacionSignos(yo, filas) {
+  if (!(Math.abs(yo.ganancia) >= 0.5) || fmt.esCero(yo.rend) || Math.sign(yo.rend) === Math.sign(yo.ganancia)) return null;
+  const pesa = signo => filas.filter(f => f.capital && Math.sign(f.ganancia) === signo && Math.abs(f.ganancia) >= 0.5).sort((a, b) => Math.abs(b.ganancia) - Math.abs(a.ganancia))[0];
+  const gana = pesa(1), pierde = pesa(-1);
+  if (!gana || !pierde) return null;
+  const pct = x => { const v = Math.abs(x) * 100; return `${fmt.num(v, Math.abs(v - Math.round(v)) < 0.05 ? 0 : 1)}%`; };
+  const frase = f => `${f.ganancia < 0 ? 'perdiste' : 'ganaste'} ${pct(f.rend)} cuando tenías ${fmt.usd(f.capital)}`;
+  const [a, b] = gana.f < pierde.f ? [gana, pierde] : [pierde, gana];
+  const maySigno = frase(a)[0].toUpperCase() + frase(a).slice(1);
+  return `${maySigno} y ${frase(b)}: en porcentaje ${yo.rend < 0 ? 'perdiste' : 'ganaste'}, en dólares ${yo.ganancia < 0 ? 'perdiste' : 'ganaste'}.`;
 }
