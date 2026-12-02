@@ -1,9 +1,10 @@
 // Pruebas públicas de la ronda 6 (sin datos privados): Informes → Mes, claro y corto. Corren junto con js/pruebas_publicas.js.
 import { igual, si, cerca, mundo } from './pruebas_ronda2.js';
 import { snapshotDe } from './estado.js';
-import { historiaCartera, benchmarks, resumenPeriodo, rendimientoPorBloque } from './finanzas.js';
+import { evaluarReglas } from './motor.js';
+import { historiaCartera, benchmarks, resumenPeriodo, rendimientoPorBloque, costosAnuales } from './finanzas.js';
 import { resolverCuenta, cuentaCierra } from './cuenta.js';
-import { hojaResultado, PERIODOS, modeloMes, avisoHistoria, origenResultado, seriesGrafico, modeloBloques } from './informe_mes.js';
+import { hojaResultado, PERIODOS, modeloMes, avisoHistoria, origenResultado, seriesGrafico, modeloBloques, resumenReglas, costosMes, queSeHizo } from './informe_mes.js';
 
 const HOY = '2026-11-30';
 // El mundo de ejemplo tal como lo ve la app: con registros diarios (la app guarda uno cada día que se abre). `valores`: { fecha: patrimonio }.
@@ -43,7 +44,7 @@ function etapa1() {
 }
 
 // Lo que da cada cuenta de la hoja que abre un número, contra el número tocado (tolerancia de redondeo de lo que se muestra).
-const TOLERANCIA = { usd: 0.51, pct: 0.0006, pp: 0.0006, num: 0.51 };
+const TOLERANCIA = { usd: 0.51, pct: 0.0006, porc: 0.0006, pp: 0.0006, num: 0.51 };
 export function revisarExplicables(modelo, que) {
   for (const x of modelo.explicables) {
     const hoja = modelo.hojas[x.hoja];
@@ -169,6 +170,35 @@ function etapa4() {
   ];
 }
 
+function etapa5() {
+  return [
+    ['Reglas: una línea con las que están fuera de rango (las violadas primero) o "Reglas en orden"', async () => {
+      const r = (id, nivel, politica, valor) => ({ id, nivel, politica, valor, activa: nivel === 'alerta' || nivel === 'violada' });
+      igual(resumenReglas([r('R4B', 'alerta', 'Tope por satélite volátil', 'NVDA 8,2%'), r('R6B', 'violada', 'Riesgo argentino', '48,9%'), r('R1', 'ok', 'Fondo de emergencia', '9,1 meses')]).linea,
+        '2 reglas fuera de rango: R6B riesgo argentino, R4B NVDA', 'el ejemplo del pedido');
+      igual(resumenReglas([r('R1', 'ok', 'Fondo de emergencia', '9,1 meses'), r('R3', 'info', 'Núcleo en rango', '80%'), r('R2', 'sin_datos', 'Ahorro', '—')]).linea, 'Reglas en orden', 'sin reglas fuera de rango');
+      igual(resumenReglas([r('R5', 'alerta', 'Satélites en total', '31%')]).linea, '1 regla fuera de rango: R5 satélites en total', 'una sola');
+      const { e } = mundo({ hoy: HOY }), reglas = evaluarReglas(e), x = resumenReglas(reglas);
+      si(x.n === reglas.filter(q => q.activa).length && x.ids[0] === 'R6B' && /^\d+ reglas fuera de rango: R6B riesgo argentino, .* y \d+ más$/.test(x.linea), x.linea);
+    }],
+    ['Costos: una línea con USD, porcentaje y alerta, y una hoja con las dos cuentas', async () => {
+      const { e } = mundo({ hoy: HOY }), c = costosAnuales(e), C3 = e.datos.reglas.find(q => q.id === 'C3'), k = costosMes(c, C3);
+      cerca(c.compras + c.ventas, c.usd, 1e-9, 'compras + ventas = costos');
+      for (const cuenta of k.hoja.cuentas) si(cuentaCierra(cuenta, 0.01), `${cuenta.titulo}: da ${resolverCuenta(cuenta)} y muestra ${cuenta.total.valor}`);
+      si(Math.abs(k.hoja.cuentas[0].total.valor - k.usd) < 0.005 && Math.abs(k.hoja.cuentas[1].total.valor - k.pct) < 1e-9, 'los números de la línea son los de las cuentas');
+      si(/^\d+(,\d+)?%$/.test(k.alerta), 'la alerta: ' + k.alerta);
+    }],
+    ['Qué se hizo: solo aparece si hay algo registrado en el período', async () => {
+      const { e } = mundo({ hoy: HOY }), R = periodosDe(e).mes;
+      igual(queSeHizo(e, R).total, 0, 'el ejemplo no tiene nada registrado');
+      const { e: con } = mundo({ hoy: HOY, ajustar: x => { x.datos.decisiones = [{ fecha: '2026-11-12', texto: 'Compré SPY' }, { fecha: '2026-09-01', texto: 'Algo viejo' }]; } });
+      const q = queSeHizo(con, periodosDe(con).mes);
+      si(q.total === 1 && q.lista[0].texto === 'Compré SPY', JSON.stringify(q));
+      si(queSeHizo(con, periodosDe(con).todo).total === 2, 'Desde el inicio incluye lo viejo');
+    }],
+  ];
+}
+
 export function pruebasRonda6() {
-  return [...etapa1(), ...etapa2(), ...etapa3(), ...etapa4()];
+  return [...etapa1(), ...etapa2(), ...etapa3(), ...etapa4(), ...etapa5()];
 }

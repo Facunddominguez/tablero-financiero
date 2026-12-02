@@ -89,7 +89,7 @@ export function modeloMes(e, R, per) {
     titulo: 'Tasa de ahorro del mes',
     cuentas: [
       { titulo: 'Lo que ahorraste', filas: [{ etq: 'Ingreso', valor: m.ingreso, unidad: 'num' }, { etq: 'Gasto', valor: m.gasto, unidad: 'num', op: '−' }], total: { etq: 'Ahorro', valor: m.ingreso - m.gasto, unidad: 'num' } },
-      { titulo: 'Sobre lo que ingresó', filas: [{ etq: 'Ahorro', valor: m.ingreso - m.gasto, unidad: 'num' }, { etq: 'Ingreso', valor: m.ingreso, unidad: 'num', op: '÷' }], total: { etq: 'Tasa de ahorro', valor: tasa, unidad: 'pct' } },
+      { titulo: 'Sobre lo que ingresó', filas: [{ etq: 'Ahorro', valor: m.ingreso - m.gasto, unidad: 'num' }, { etq: 'Ingreso', valor: m.ingreso, unidad: 'num', op: '÷' }], total: { etq: 'Tasa de ahorro', valor: tasa, unidad: 'porc', dec: 0 } },
     ],
     lineas: d.perfil?.meta_tasa_ahorro != null ? [['Tu meta', fmt.pct(d.perfil.meta_tasa_ahorro, 0)]] : [],
     nota: 'Cuánto de lo que ganaste en el mes no lo gastaste.',
@@ -109,7 +109,7 @@ export function modeloMes(e, R, per) {
       ...(spy ? [{ id: 'spy', valor: spy.rend, unidad: 'pct', hoja: 'comparacion' }, { id: 'dif_spy', valor: dif, unidad: 'pp', hoja: 'comparacion' }] : []),
       { id: 'patrimonio', valor: e.total_usd, unidad: 'usd', hoja: 'patrimonio' },
       { id: 'aportes', valor: R.aportado, unidad: 'usd', hoja: 'aportes' },
-      ...(ahorro ? [{ id: 'ahorro', valor: tasa, unidad: 'pct', hoja: 'ahorro' }] : []),
+      ...(ahorro ? [{ id: 'ahorro', valor: tasa, unidad: 'porc', hoja: 'ahorro' }] : []),
       // las dos partes del resultado: son renglones de la cuenta (el resultado es su suma)
       ...(origen ? [{ id: 'precio', valor: origen.precio, unidad: 'pct', hoja: 'origen', componente: true }, { id: 'dolar', valor: origen.dolar, unidad: 'pct', hoja: 'origen', componente: true }] : []),
     ],
@@ -165,6 +165,45 @@ export function modeloBloques(filas) {
     };
   });
 }
+
+// ---------- Etapa 5: sacar lo repetido ----------
+// Las reglas fuera de rango, en una línea (la tabla completa está en Informes → Trimestral).
+export function resumenReglas(reglas) {
+  const fuera = reglas.filter(r => r.activa).sort((a, b) => (b.nivel === 'violada') - (a.nivel === 'violada'));
+  const nombre = r => { const t = /^[A-Z]{2,6}\b/.exec(String(r.valor)); return `${r.id} ${t ? t[0] : r.politica.toLowerCase()}`; };
+  const n = fuera.length, vistas = fuera.slice(0, 2).map(nombre);
+  return {
+    n, ids: fuera.map(r => r.id),
+    linea: !n ? 'Reglas en orden' : `${n} ${n === 1 ? 'regla fuera de rango' : 'reglas fuera de rango'}: ${vistas.join(', ')}${n > 2 ? ` y ${n - 2} más` : ''}`,
+  };
+}
+
+// Costos de los últimos 12 meses (regla C3). `c`: costosAnuales(e); `C3`: la regla, si está.
+export function costosMes(c, C3) {
+  const pctAlerta = C3?.alerta == null ? null : `${fmt.num(C3.alerta * 100, (C3.alerta * 100) % 1 ? 2 : 0)}%`;
+  return {
+    usd: c.usd, pct: c.pct, alerta: pctAlerta, auditoria: C3?.auditoria,
+    hoja: {
+      titulo: 'Costos de 12 meses',
+      cuentas: [
+        { titulo: 'Lo que pagaste', filas: [{ etq: 'Gastos de compras', valor: c.compras, unidad: 'usd', dec: 2 }, { etq: 'Gastos de ventas', valor: c.ventas, unidad: 'usd', dec: 2, op: '+' }], total: { etq: 'Costos', valor: c.usd, unidad: 'usd', dec: 2 } },
+        { titulo: 'Sobre tu patrimonio medio', filas: [{ etq: 'Costos', valor: c.usd, unidad: 'usd', dec: 2 }, { etq: 'Patrimonio medio', valor: c.patrimonio_medio, unidad: 'usd', op: '÷' }], total: { etq: 'Costos sobre patrimonio', valor: c.pct, unidad: 'porc', dec: 2 } },
+      ],
+      lineas: C3 ? [['Alerta (regla C3)', fmt.pct(C3.alerta, 2)], ['Auditoría', fmt.pct(C3.auditoria, 2)]] : [],
+      nota: 'Son las comisiones y los gastos de tus operaciones; no incluye los honorarios de los fondos comunes, que ya vienen descontados de la cuotaparte.',
+    },
+    explicables: [{ id: 'costos_usd', valor: c.usd, unidad: 'usd', cuenta: 0, dec: 2 }, { id: 'costos_pct', valor: c.pct, unidad: 'porc', cuenta: 1, dec: 2 }],
+  };
+}
+
+// Lo que se hizo en el período (decisiones registradas), de la más nueva a la más vieja, con un tope.
+export function queSeHizo(e, R, tope = 5) {
+  const lista = (e.datos.decisiones || []).filter(x => x.fecha > R.f0 && x.fecha <= R.fin).sort((a, b) => a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : 0);
+  return { total: lista.length, lista: lista.slice(0, tope) };
+}
+
+// El anexo del PDF: todas las cuentas de las hojas, para no perder nada en papel. `hojas`: las que arma Mes, en orden.
+export const hojasAnexo = hojas => hojas.filter(Boolean);
 
 // "Falta plata en tu historia: USD 330": el aviso, en una línea, y lo que dice al abrirlo. null si la historia cierra.
 // `historia`: historiaCartera(e).

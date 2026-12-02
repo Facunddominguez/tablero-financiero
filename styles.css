@@ -541,3 +541,18 @@ dialog.dialogo.hoja-abajo { margin: auto auto 0; width: 100%; max-width: 34rem; 
 .bloque-res { font: 500 .95rem var(--f-num); letter-spacing: -.03em; text-align: right; }
 .bloque-tasa { grid-column: 1 / -1; font-size: .8rem; color: var(--tinta-2); }
 .bloque-res.sube, .bloque-tasa .sube { color: var(--sube); } .bloque-res.baja, .bloque-tasa .baja { color: var(--baja); }
+
+/* Reglas, costos y anexo */
+.mes-lineas { display: grid; gap: .5rem; margin-top: .4rem; padding-top: .9rem; border-top: 1px solid var(--linea); }
+.mes-linea { font-size: .92rem; color: var(--tinta-2); }
+.mes-linea.alerta { color: var(--alerta); } .mes-linea.ok { color: var(--ok); }
+.mes-linea .enlace { color: var(--tinta); }
+.reglas { border-top: 1px solid var(--linea); }
+.regla { padding: .6rem 0; border-bottom: 1px solid var(--linea); }
+.regla-cab { display: flex; align-items: baseline; gap: .6rem; }
+.regla-clave { flex: none; min-width: 3.6rem; font: 600 .88rem var(--f-num); }
+.regla-cab .regla-pol { flex: 1; min-width: 0; }
+.regla-valor { margin: .15rem 0 0 4.2rem; font: .85rem var(--f-num); color: var(--tinta-2); overflow-wrap: anywhere; }
+.regla-valor .desglose { font-family: var(--f-texto); }
+.anexo h3 { font: 600 1rem var(--f-titulo); margin: 1rem 0 .4rem; }
+@media print { .anexo { break-before: page; } .anexo-hoja { break-inside: avoid; } }

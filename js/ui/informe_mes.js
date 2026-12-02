@@ -1,8 +1,8 @@
 // Informes → Mes: un solo informe, con selector de período. Dibuja lo que arma js/informe_mes.js (puro).
 import { h, fmt, fechas, suma, poner } from '../util.js';
 import { costosAnuales, rendimientoPorBloque, historiaCartera, resumenPeriodo, benchmarks } from '../finanzas.js';
-import { tabla, chip, boton, NIVEL, cargarScript, CDN, coloresSeries, signoClase, explicable, ayudaExplicable, dialogo } from './comun.js';
-import { PERIODOS, modeloMes, avisoHistoria, origenResultado, seriesGrafico, modeloBloques } from '../informe_mes.js';
+import { chip, boton, NIVEL, cargarScript, CDN, coloresSeries, signoClase, explicable, ayudaExplicable, dialogo, cuerpoHoja } from './comun.js';
+import { PERIODOS, modeloMes, avisoHistoria, origenResultado, seriesGrafico, modeloBloques, resumenReglas, costosMes, queSeHizo, hojasAnexo } from '../informe_mes.js';
 
 const color = (n, txt) => h('span.' + (signoClase(n) || 'plano'), txt);
 const sec = (titulo, ...c) => h('section', h('h2', titulo), c);
@@ -14,10 +14,10 @@ export function datosRendimiento(e) {
   return { historia, bench: benchmarks(e, historia.flujos) };
 }
 
-export const tablaReglas = reglas => tabla([
-  { titulo: 'Regla', celda: r => h('strong.num', r.id) }, { titulo: 'Política', celda: r => r.explicar ? [r.politica, h('small.desglose', r.detalle)] : r.politica },
-  { titulo: 'Valor', num: 1, celda: r => r.valor }, { titulo: 'Estado', celda: r => chip(NIVEL[r.nivel][0], NIVEL[r.nivel][1]) },
-], reglas);
+// Las reglas, una por renglón (en el celular una tabla de cuatro columnas se cortaba a la derecha).
+export const tablaReglas = reglas => h('ul.reglas', reglas.map(r => h('li.regla',
+  h('div.regla-cab', h('strong.regla-clave', r.id), h('span.regla-pol', r.politica), chip(NIVEL[r.nivel][0], NIVEL[r.nivel][1])),
+  h('p.regla-valor', r.valor, r.explicar ? h('small.desglose', r.detalle) : null))));
 
 // ---------- De dónde vino el resultado ----------
 // Una barra partida en dos, cada parte con su ancho según cuánto pesó (el color dice si sumó o restó) y su número debajo.
@@ -71,13 +71,12 @@ function graficoMes(R) {
   });
   dibujar();
   return [
-    h('div.grafico-cab', h('div.leyenda-linea', leyenda, S.ultimoRec >= 0 ? h('span', h('i.punteada'), 'estimado') : null), h('div.conmutador.chico', { role: 'group', 'aria-label': 'Unidad del gráfico' }, unidades)),
+    h('div.grafico-cab', h('div.leyenda-linea', leyenda, S.ultimoRec >= 0 ? h('span', h('i.punteada'), 'estimado') : null), h('div.conmutador.chico.no-imprimir', { role: 'group', 'aria-label': 'Unidad del gráfico' }, unidades)),
     h('div.grafico.grafico-mes', lienzo)];
 }
 
 // ---------- Por bloque ----------
-function seccionBloques(e) {
-  const filas = modeloBloques(rendimientoPorBloque(e));
+function seccionBloques(filas) {
   if (!filas.length) return null;
   return sec('Por bloque', h('p.nota', 'Desde cada compra y solo lo que tenés hoy: no cuenta lo vendido ni la reserva.'),
     h('ul.bloques', filas.map(b => h('li', explicable(h('span.bloque',
@@ -131,19 +130,21 @@ function contenidoMes(ctx, datos, per) {
     per === 'mes' ? celda('Ahorro del mes', M.tasaAhorro != null ? explicable(fmt.pct(M.tasaAhorro, 0), hx.ahorro) : h('span.plano', 'sin cargar')) : null);
   const aviso = avisoHistoria(e, datos.historia);
 
-  // ----- lo que todavía no se resumió (etapas 3 a 5) -----
-  const C3 = d.reglas.find(x => x.id === 'C3'), c = costosAnuales(e);
-  const hechos = (d.decisiones || []).filter(x => fechas.mes(x.fecha) === fechas.mes(e.hoy));
-  const tareas = ctx.plan.pasos.filter(p => !p.informativo);
+  // ----- lo que no sigue al período: reglas, costos -----
+  const reglas = resumenReglas(ctx.plan.reglas), C = costosMes(costosAnuales(e), d.reglas.find(x => x.id === 'C3'));
+  const hechos = queSeHizo(e, R);
+  const bloques = modeloBloques(rendimientoPorBloque(e));
+  const lineaReglas = h('p.mes-linea' + (reglas.n ? '.alerta' : '.ok'), h('span', reglas.linea), reglas.n ? [' ', h('a.enlace', { href: '#informes/trimestral' }, 'Ver')] : null);
+  const lineaCostos = h('p.mes-linea', 'Costos de 12 meses: ', explicable(fmt.usd(C.usd, 2), C.hoja), ' (', explicable(fmt.pct(C.pct, 2), C.hoja), C.alerta ? `; alerta en ${C.alerta})` : ')');
   return [
     frase, vs, datosFila, aviso ? lineaHistoria(ctx, aviso) : null,
     M.origen ? sec('De dónde vino el resultado', barraOrigen(M.origen)) : null,
     sec('Evolución', graficoMes(R)),
-    seccionBloques(e),
-    sec('Cumplimiento de reglas', tablaReglas(ctx.plan.reglas)),
-    sec('Qué se hizo', hechos.length ? h('ul.lista-simple', hechos.map(x => h('li', `${fmt.fecha(x.fecha)} · ${x.texto}`))) : h('p.nota', 'Nada registrado este mes.')),
-    sec('Qué sigue', tareas.length ? h('ul.lista-simple', tareas.map(p => h('li', p.titulo))) : h('p', `Todo en orden. Próxima acción: ${fmt.fecha(ctx.plan.proxima.fecha)}, ${ctx.plan.proxima.texto}.`)),
-    sec('Costos (regla C3)', h('div.resumen', dato('Últimos 12 meses', fmt.usd(c.usd, 2), 'comisiones y gastos de operaciones'), dato('Sobre patrimonio medio', fmt.pct(c.pct, 2), C3 ? `alerta ${fmt.pct(C3.alerta, 2)}` : ''))),
+    seccionBloques(bloques),
+    hechos.total ? sec('Qué se hizo', h('ul.lista-simple', hechos.lista.map(x => h('li', `${fmt.fecha(x.fecha)} · ${x.texto}`)))) : null,
+    h('div.mes-lineas', lineaReglas, lineaCostos),
+    // el PDF imprime esta vista corta y, al final, todas las cuentas de las hojas
+    h('section.solo-imprimir.anexo', h('h2', 'Anexo: las cuentas'), hojasAnexo([...Object.values(hx), ...bloques.map(b => b.hoja), C.hoja]).map(hoja => h('div.anexo-hoja', h('h3', hoja.titulo), cuerpoHoja(hoja)))),
   ];
 }
 
@@ -161,6 +162,6 @@ export function informeMes(ctx) {
   return h('article.informe.informe-mes',
     h('header.informe-cab.solo-imprimir', h('h1', 'Informe del mes'), h('p', `al ${fmt.fecha(e.hoy)}`)),
     ayudaExplicable(),
-    h('div.conmutador.chico', { role: 'group', 'aria-label': 'Período' }, botones),
+    h('div.conmutador.chico.no-imprimir', { role: 'group', 'aria-label': 'Período' }, botones),
     cuerpo);
 }

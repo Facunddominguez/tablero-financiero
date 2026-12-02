@@ -21,8 +21,8 @@ export function cuentaNodo(c) {
   const fila = (op, etq, val, clase = '') => h('p.cuenta-fila' + (clase ? '.' + clase : ''), h('span.cuenta-op', op), h('span.cuenta-etq', etq), h('strong.cuenta-val', val));
   return h('div.cuenta',
     c.titulo ? h('p.cuenta-titulo', c.titulo) : null,
-    c.filas.map((f, i) => fila(i === 0 ? '' : f.op || '+', f.etq, textoValor(f.valor, f.unidad))),
-    h('p.cuenta-fila.cuenta-total.' + (claseSigno(c.total.valor) || 'plano'), h('span.cuenta-op', '='), h('span.cuenta-etq', c.total.etq), h('strong.cuenta-val', textoValor(c.total.valor, c.total.unidad, { abs: c.total.abs }))));
+    c.filas.map((f, i) => fila(i === 0 ? '' : f.op || '+', f.etq, textoValor(f.valor, f.unidad, f))),
+    h('p.cuenta-fila.cuenta-total.' + (claseSigno(c.total.valor) || 'plano'), h('span.cuenta-op', '='), h('span.cuenta-etq', c.total.etq), h('strong.cuenta-val', textoValor(c.total.valor, c.total.unidad, c.total))));
 }
 export function cuerpoHoja(hoja) {
   return h('div.hoja', (hoja.cuentas || []).map(cuentaNodo),

@@ -42,7 +42,48 @@ for (const nombre of PERIODOS) {
   }
   medidas.push({ periodo: nombre, alto_px: m.alto, pantallas: Math.round(m.alto / ALTO * 100) / 100, palabras: m.palabras, numeros: numero(m.texto), subrayados: n, menos_delante_de_ganancia: /[−-]\s*(USD\s*)?[\d.,]+\s*(USD\s*)?(de\s+)?ganancia/i.test(m.texto), revision });
 }
+// ----- comprobaciones en el navegador -----
+const comprobaciones = {};
+const irA = async h => { await pagina.evaluate(x => { location.hash = x; }, h); await pagina.waitForTimeout(700); };
+if (!process.env.SIN_COMPROBAR) {
+  await irA('informes/mes');
+  // 1. el PDF imprime la vista corta y, al final, el anexo con todas las cuentas
+  await pagina.emulateMedia({ media: 'print' });
+  comprobaciones.impresion = await pagina.evaluate(() => {
+    const visible = el => !!el && getComputedStyle(el).display !== 'none';
+    const anexo = document.querySelector('.anexo');
+    return {
+      anexo_visible: visible(anexo), hojas_en_el_anexo: document.querySelectorAll('.anexo-hoja').length, cuentas_en_el_anexo: document.querySelectorAll('.anexo .cuenta').length,
+      palabras_del_anexo: anexo.innerText.split(/\s+/).filter(Boolean).length,
+      selector_oculto: !visible(document.querySelector('.informe-mes .conmutador')), ayuda_oculta: !visible(document.querySelector('.ayuda-explicable')),
+    };
+  });
+  await pagina.screenshot({ path: join(salida, `${etiqueta}-mes-impresion.png`), fullPage: true });
+  if (process.env.PDF) await pagina.pdf({ path: join(salida, `${etiqueta}-mes-impresion.pdf`), format: 'A4' });
+  await pagina.emulateMedia({ media: 'screen' });
+  // 2. la línea de ayuda se cierra con la cruz y no vuelve (se recuerda en el dispositivo)
+  await pagina.click('.ayuda-explicable .icono');
+  await irA('hoy'); await irA('informes/mes');
+  comprobaciones.ayuda = { vuelve_despues_de_cerrarla: (await pagina.$$('.ayuda-explicable')).length > 0, guardada: await pagina.evaluate(() => localStorage.getItem('tablero.ayuda_explicable')) };
+  // 3. si el navegador no deja guardar, no pasa nada: se muestra, se cierra y no hay errores
+  await pagina.evaluate(() => { Storage.prototype.getItem = () => { throw new Error('sin almacenamiento'); }; Storage.prototype.setItem = () => { throw new Error('sin almacenamiento'); }; });
+  await irA('hoy'); await irA('informes/mes');
+  const antes = errores.length, hay = (await pagina.$$('.ayuda-explicable')).length;
+  if (hay) await pagina.click('.ayuda-explicable .icono');
+  comprobaciones.sin_almacenamiento = { la_muestra: hay === 1, se_cierra: (await pagina.$$('.ayuda-explicable')).length === 0, errores_nuevos: errores.length - antes };
+  // 4. las reglas de Trimestral ya no se cortan a la derecha
+  await irA('informes/trimestral');
+  comprobaciones.trimestral_reglas = await pagina.evaluate(() => {
+    const lista = document.querySelector('.reglas');
+    if (!lista) return null;
+    const derecha = Math.max(...[...lista.querySelectorAll('*')].map(x => x.getBoundingClientRect().right));
+    return { renglones: lista.children.length, borde_derecho_px: Math.round(derecha), ancho_pantalla_px: window.innerWidth, cortado: derecha > window.innerWidth + 1 || lista.scrollWidth > lista.clientWidth + 1 };
+  });
+  const lista = await pagina.$('.reglas');
+  if (lista) await lista.screenshot({ path: join(salida, `${etiqueta}-trimestral-reglas.png`) });
+}
 await cerrar();
-writeFileSync(join(salida, `${etiqueta}-medidas.json`), JSON.stringify({ etiqueta, viewport: `${ANCHO}x${ALTO}`, medidas, errores }, null, 1));
+writeFileSync(join(salida, `${etiqueta}-medidas.json`), JSON.stringify({ etiqueta, viewport: `${ANCHO}x${ALTO}`, medidas, comprobaciones, errores }, null, 1));
+if (Object.keys(comprobaciones).length) console.log(JSON.stringify(comprobaciones));
 for (const m of medidas) console.log(`${m.periodo.padEnd(16)} ${String(m.alto_px).padStart(6)} px  ${String(m.pantallas).padStart(5)} pantallas  ${String(m.palabras).padStart(4)} palabras  ${String(m.numeros).padStart(3)} números  ${m.subrayados} subrayados`);
 if (errores.length) { console.log('ERRORES:', errores); process.exitCode = 1; }
