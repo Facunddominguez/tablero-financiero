@@ -513,3 +513,13 @@ dialog.dialogo.hoja-abajo { margin: auto auto 0; width: 100%; max-width: 34rem; 
 .aviso-linea { display: flex; gap: .5rem; align-items: baseline; justify-content: space-between; font-size: .88rem; color: var(--alerta); margin: 0 0 1rem; }
 .aviso-linea .enlace { color: var(--tinta); }
 .informe-mes section { margin-bottom: 1.4rem; }
+
+/* De dónde vino el resultado: una barra partida en dos */
+.origen-barra { display: grid; gap: 3px; height: .8rem; margin: .2rem 0 .6rem; }
+.origen-barra span { display: block; border-radius: 4px; min-width: .5rem; }
+.origen-barra .sube { background: var(--sube); } .origen-barra .baja { background: var(--baja); }
+.origen-partes { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+.origen-parte { display: grid; gap: .1rem; font-size: .84rem; color: var(--tinta-2); }
+.origen-parte:last-child { text-align: right; justify-items: end; }
+.origen-num { font: 500 1.05rem var(--f-num); letter-spacing: -.03em; }
+.origen-num.sube { color: var(--sube); } .origen-num.baja { color: var(--baja); }

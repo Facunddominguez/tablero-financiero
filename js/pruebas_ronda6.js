@@ -3,7 +3,7 @@ import { igual, si, cerca, mundo } from './pruebas_ronda2.js';
 import { snapshotDe } from './estado.js';
 import { historiaCartera, benchmarks, resumenPeriodo } from './finanzas.js';
 import { resolverCuenta, cuentaCierra } from './cuenta.js';
-import { hojaResultado, PERIODOS, modeloMes, avisoHistoria } from './informe_mes.js';
+import { hojaResultado, PERIODOS, modeloMes, avisoHistoria, origenResultado } from './informe_mes.js';
 
 const HOY = '2026-11-30';
 // El mundo de ejemplo tal como lo ve la app: con registros diarios (la app guarda uno cada día que se abre). `valores`: { fecha: patrimonio }.
@@ -49,7 +49,8 @@ export function revisarExplicables(modelo, que) {
     const hoja = modelo.hojas[x.hoja];
     si(hoja?.cuentas?.length, `${que} · ${x.id}: la hoja "${x.hoja}" no trae ninguna cuenta`);
     for (const c of hoja.cuentas) si(cuentaCierra(c, TOLERANCIA[c.total.unidad] ?? 0.5), `${que} · ${hoja.titulo}: la cuenta "${c.titulo || c.total.etq}" da ${resolverCuenta(c)} y muestra ${c.total.valor}`);
-    si(hoja.cuentas.some(c => Math.abs(Math.abs(c.total.valor) - Math.abs(x.valor)) <= TOLERANCIA[x.unidad]), `${que} · ${x.id}: ninguna cuenta de la hoja "${hoja.titulo}" da ${x.valor}`);
+    const dan = c => [c.total.valor, ...(x.componente ? c.filas.map(f => f.valor) : [])];
+    si(hoja.cuentas.some(c => dan(c).some(v => Math.abs(Math.abs(v) - Math.abs(x.valor)) <= TOLERANCIA[x.unidad])), `${que} · ${x.id}: ninguna cuenta de la hoja "${hoja.titulo}" da ${x.valor}`);
   }
 }
 // Todo texto que muestra el modelo, para buscar frases que no tienen que aparecer.
@@ -104,6 +105,32 @@ function etapa2() {
   ];
 }
 
+function etapa3() {
+  return [
+    ['Mes: precio de tus papeles más dólar de los CEDEAR da el resultado del período, en cada período y con cada historia', async () => {
+      for (const [nombre, hacer] of Object.entries(MUNDOS)) {
+        const { e } = hacer();
+        for (const [per, R] of Object.entries(periodosDe(e))) {
+          const o = origenResultado(R), yo = R.filas[0];
+          si(o, `${nombre} · ${per}: con el ejemplo hay datos del canje`);
+          cerca(o.precio + o.dolar, yo.rend, 1e-12, `${nombre} · ${per}: precio + dólar`);
+          cerca(resolverCuenta(o.hoja.cuentas[0]), yo.rend, 1e-12, `${nombre} · ${per}: la cuenta de la hoja`);
+          const m = modeloMes(e, R, per);
+          si(m.hojas.origen === o.hoja || textos(m.hojas.origen) === textos(o.hoja), 'la hoja de la barra es la del modelo');
+        }
+      }
+    }],
+    ['Mes: la explicación del canje está una sola vez (en la hoja de la barra) y con los dos nombres', async () => {
+      const { e } = mundoConRegistros();
+      const m = modeloMes(e, periodosDe(e).mes, 'mes'), o = m.hojas.origen;
+      si(/CCL/.test(o.nota) && /MEP/.test(o.nota) && o.cuentas[0].filas.map(f => f.etq).join() === 'Precio de tus papeles,Dólar de los CEDEAR', 'qué es, y los dos nombres');
+      si(/^de [+−]?\d/.test(o.lineas[0][1]) && / a [+−]?\d/.test(o.lineas[0][1]), 'de cuánto a cuánto pasó: ' + o.lineas[0][1]);
+      for (const k of ['resultado', 'comparacion', 'patrimonio', 'aportes']) si(!/contado con liqui/.test(textos(m.hojas[k])), `la explicación del canje no se repite en "${k}"`);
+      si(!/Efecto canje|Activos/.test(textos(m)), 'los nombres viejos no aparecen');
+    }],
+  ];
+}
+
 export function pruebasRonda6() {
-  return [...etapa1(), ...etapa2()];
+  return [...etapa1(), ...etapa2(), ...etapa3()];
 }

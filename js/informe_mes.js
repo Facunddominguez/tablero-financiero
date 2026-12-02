@@ -95,13 +95,14 @@ export function modeloMes(e, R, per) {
     nota: 'Cuánto de lo que ganaste en el mes no lo gastaste.',
   };
 
+  const origen = origenResultado(R);
   return {
-    per, periodo, f0: R.f0, fin: R.fin,
+    per, periodo, f0: R.f0, fin: R.fin, origen,
     frase: { texto: periodo.texto, verbo: yo.ganancia < 0 ? 'perdiste' : 'ganaste', ganancia: yo.ganancia, usd: Math.abs(yo.ganancia), rend: yo.rend },
     contraSpy: spy ? { nombre: spy.nombre, rend: spy.rend, dif, abajo: dif < 0 } : null,
     nucleo: nuc ? { nombre: nombreNucleo(nuc.nombre), rend: nuc.rend, dif: difN } : null,
     patrimonio: e.total_usd, aportado: R.aportado, tasaAhorro: tasa,
-    hojas: { resultado, comparacion, patrimonio, aportes, ahorro },
+    hojas: { resultado, comparacion, patrimonio, aportes, ahorro, origen: origen?.hoja ?? null },
     explicables: [
       { id: 'ganancia', valor: yo.ganancia, unidad: 'usd', hoja: 'resultado' },
       { id: 'rendimiento', valor: yo.rend, unidad: 'pct', hoja: 'resultado' },
@@ -109,7 +110,27 @@ export function modeloMes(e, R, per) {
       { id: 'patrimonio', valor: e.total_usd, unidad: 'usd', hoja: 'patrimonio' },
       { id: 'aportes', valor: R.aportado, unidad: 'usd', hoja: 'aportes' },
       ...(ahorro ? [{ id: 'ahorro', valor: tasa, unidad: 'pct', hoja: 'ahorro' }] : []),
+      // las dos partes del resultado: son renglones de la cuenta (el resultado es su suma)
+      ...(origen ? [{ id: 'precio', valor: origen.precio, unidad: 'pct', hoja: 'origen', componente: true }, { id: 'dolar', valor: origen.dolar, unidad: 'pct', hoja: 'origen', componente: true }] : []),
     ],
+  };
+}
+
+// ---------- Etapa 3: de dónde vino el resultado ----------
+// El resultado de una cartera (tu cartera o lo que cubra R) partido en dos: el precio de tus papeles y el dólar de los CEDEAR.
+// Las dos partes suman el total. null si todavía no hay datos del canje.
+export function origenResultado(R) {
+  const yo = R.filas?.[0];
+  if (!yo || yo.activos == null) return null;
+  const c = R.canje;
+  return {
+    precio: yo.activos, dolar: yo.efecto_canje, total: yo.rend, canje: c,
+    hoja: {
+      titulo: 'De dónde vino el resultado',
+      cuentas: [{ filas: [{ etq: 'Precio de tus papeles', valor: yo.activos, unidad: 'pct' }, { etq: 'Dólar de los CEDEAR', valor: yo.efecto_canje, unidad: 'pct', op: '+' }], total: { etq: 'Resultado', valor: yo.rend, unidad: 'pct' } }],
+      lineas: c ? [['Dólar de los CEDEAR (CCL) contra el MEP', `de ${fmt.pctSigno(c.desde)} a ${fmt.pctSigno(c.hasta)}`]] : [],
+      nota: 'Los CEDEAR siguen al dólar contado con liqui (CCL) y no al MEP: si el CCL sube contra el MEP, valen más en dólares MEP aunque la acción no se mueva. «Dólar de los CEDEAR» es lo que eso sumó o restó; «Precio de tus papeles», todo lo demás.',
+    },
   };
 }
 

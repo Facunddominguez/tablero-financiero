@@ -2,7 +2,7 @@
 import { h, fmt, fechas, suma, poner } from '../util.js';
 import { costosAnuales, rendimientoPorBloque, historiaCartera, resumenPeriodo, benchmarks } from '../finanzas.js';
 import { tabla, chip, boton, NIVEL, cargarScript, CDN, coloresSeries, signoClase, explicable, ayudaExplicable, dialogo } from './comun.js';
-import { PERIODOS, modeloMes, avisoHistoria } from '../informe_mes.js';
+import { PERIODOS, modeloMes, avisoHistoria, origenResultado } from '../informe_mes.js';
 
 const color = (n, txt) => h('span.' + (signoClase(n) || 'plano'), txt);
 const sec = (titulo, ...c) => h('section', h('h2', titulo), c);
@@ -19,24 +19,21 @@ export const tablaReglas = reglas => tabla([
   { titulo: 'Valor', num: 1, celda: r => r.valor }, { titulo: 'Estado', celda: r => chip(NIVEL[r.nivel][0], NIVEL[r.nivel][1]) },
 ], reglas);
 
-// ---------- Activos y efecto canje ----------
-const EXPLICA_CANJE = 'El canje es la diferencia entre el dólar contado con liqui (CCL) y el dólar bolsa (MEP). Los CEDEARs siguen al primero: si el canje sube, valen más en dólares MEP aunque la acción no se mueva.';
-function notaCanje(canje) {
-  const paso = canje ? ` En este período pasó de ${fmt.pct(canje.desde)} a ${fmt.pct(canje.hasta)}.` : '';
-  return h('p.nota.nota-canje', `${EXPLICA_CANJE}${paso} «Activos» es el rendimiento con el canje quieto; sumado al «Efecto canje» da el total.`);
+// ---------- De dónde vino el resultado ----------
+// Una barra partida en dos, cada parte con su ancho según cuánto pesó (el color dice si sumó o restó) y su número debajo.
+// La explicación del canje vive una sola vez: en la hoja de esta barra.
+export function barraOrigen(o) {
+  const parte = (etq, v) => h('div.origen-parte', h('span.origen-etq', etq), explicable(fmt.pctSigno(v, 1), o.hoja, { clase: 'origen-num ' + (signoClase(v) || 'plano') }));
+  const total = Math.abs(o.precio) + Math.abs(o.dolar) || 1;
+  const ancho = v => Math.max(Math.abs(v) / total * 100, 8); // en fr sobre 100: así llenan el ancho
+  return h('div.origen',
+    h('div.origen-barra', { role: 'img', 'aria-label': `Precio de tus papeles ${fmt.pctSigno(o.precio, 1)}, dólar de los CEDEAR ${fmt.pctSigno(o.dolar, 1)}`, style: `grid-template-columns:${ancho(o.precio)}fr ${ancho(o.dolar)}fr` },
+      h('span.' + (o.precio < 0 ? 'baja' : 'sube')), h('span.' + (o.dolar < 0 ? 'baja' : 'sube'))),
+    h('div.origen-partes', parte('Precio de tus papeles', o.precio), parte('Dólar de los CEDEAR', o.dolar)));
 }
-const hayCanje = R => !!R.filas?.some(f => f.activos != null);
-const columnasCanje = pc => [
-  { titulo: 'Activos', num: 1, celda: f => pc(f.activos) },
-  { titulo: 'Efecto canje', num: 1, celda: f => pc(f.efecto_canje) },
-];
-export function seccionCanje(R, titulo) {
-  if (!R.filas) return null;
-  if (!hayCanje(R)) return sec(titulo, h('p.nota', 'Todavía no hay datos del canje: aparecen cuando se actualicen los precios.'));
-  const pc = x => x == null ? '—' : color(x, fmt.pctSigno(x, 1));
-  return sec(titulo,
-    h('div.tabla-periodo', tabla([{ titulo: '', celda: f => h('strong', f.nombre) }, { titulo: 'Total', num: 1, celda: f => pc(f.rend) }, ...columnasCanje(pc)], R.filas)),
-    notaCanje(R.canje));
+export function seccionOrigen(R, titulo = 'De dónde vino el resultado') {
+  const o = origenResultado(R);
+  return sec(titulo, o ? barraOrigen(o) : h('p.nota', 'Todavía no hay datos del dólar de los CEDEAR: aparecen cuando se actualicen los precios.'));
 }
 
 // ---------- Gráficos ----------
@@ -96,7 +93,6 @@ function contenidoMes(ctx, datos, per) {
   if (R.puntos.length < 2) return h('p.nota', 'Todavía no hay datos de este período.');
   const M = modeloMes(e, R, per), hx = M.hojas, F = M.frase;
   const sube = F.ganancia < 0 ? 'baja' : 'sube';
-  const pc = x => x == null ? '—' : color(x, fmt.pctSigno(x, 1));
   const spy = M.contraSpy;
   const frase = h('p.mes-frase.' + sube, `${F.texto} ${F.verbo} `, explicable(`USD ${fmt.num(F.usd)}`, hx.resultado), ' (', explicable(fmt.pctSigno(F.rend, 1), hx.resultado), ')');
   const vs = spy ? h('p.mes-vs', `Con la misma plata en ${spy.nombre}: `, explicable(fmt.pctSigno(spy.rend, 1), hx.comparacion), ' · ',
@@ -114,11 +110,10 @@ function contenidoMes(ctx, datos, per) {
   const ultimoRec = R.puntos.reduce((m, p, i) => p.rec ? i : m, -1);
   const hechos = (d.decisiones || []).filter(x => fechas.mes(x.fecha) === fechas.mes(e.hoy));
   const tareas = ctx.plan.pasos.filter(p => !p.informativo);
-  const tasa = (f, k) => f.reciente || f[k] == null ? '—' : [color(f[k], fmt.pctSigno(f[k])), f[k + '_activos'] == null ? null : h('span.desglose', h('span', `activos ${fmt.pctSigno(f[k + '_activos'])}`), h('span', `canje ${fmt.pctSigno(f[k] - f[k + '_activos'])}`))];
+  const tasa = (f, k) => f.reciente || f[k] == null ? '—' : [color(f[k], fmt.pctSigno(f[k])), f[k + '_activos'] == null ? null : h('span.desglose', h('span', `precio ${fmt.pctSigno(f[k + '_activos'])}`), h('span', `dólar ${fmt.pctSigno(f[k] - f[k + '_activos'])}`))];
   return [
     frase, vs, datosFila, aviso ? lineaHistoria(ctx, aviso) : null,
-    hayCanje(R) ? h('div.tabla-periodo', tabla([{ titulo: '', celda: f => h('strong', f.nombre) }, { titulo: 'En dólares', num: 1, celda: f => pc(f.rend) }, ...columnasCanje(pc), ...(R.dias >= 365 ? [{ titulo: 'Por año', num: 1, celda: f => pc(f.anual) }] : []), ...(R.inflacion ? [{ titulo: 'Descontando inflación', num: 1, celda: f => pc(f.real) }] : [])], R.filas)) : null,
-    hayCanje(R) ? notaCanje(R.canje) : null,
+    M.origen ? sec('De dónde vino el resultado', barraOrigen(M.origen)) : null,
     sec('Evolución en USD', R.puntos.length < 3 ? h('p.nota', 'El gráfico aparece a partir del tercer día con datos en el período.') : graficoLineas(R.puntos, R.nombres, R.usd, { aria: 'Evolución del patrimonio contra los benchmarks', y: v => fmt.num(v), tip: v => fmt.usd(v), punteadoHasta: ultimoRec })),
     R.puntos.length < 3 ? null : sec('Evolución en %', graficoLineas(R.puntos, R.nombres, pcPeriodo, { aria: 'Rendimiento acumulado en % contra los benchmarks', y: v => fmt.num(v, 0) + '%', tip: v => fmt.pctSigno(v / 100, 1), cero: true, punteadoHasta: ultimoRec })),
     sec('Por bloque, desde cada compra (tasa anual)', tabla([

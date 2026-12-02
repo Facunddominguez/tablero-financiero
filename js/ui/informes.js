@@ -7,7 +7,7 @@ import { puntajePredicciones, compararFantasmas, contraReferencia, HORIZONTES } 
 import { nuevaPrediccion, borrarPrediccion, editarFantasma, borrarFantasma, editarReferencias } from './diario.js';
 import { tablaSatelites } from './satelites.js';
 import { tabla, chip, aviso, boton, NIVEL, signoClase, parteRiesgo } from './comun.js';
-import { informeMes, datosRendimiento, seccionCanje, tablaReglas } from './informe_mes.js';
+import { informeMes, datosRendimiento, seccionOrigen, tablaReglas } from './informe_mes.js';
 import { informeProyeccion } from './proyeccion.js';
 import { seccionesArgentina } from './argentina.js';
 import { seccionClima } from './clima.js';
@@ -58,7 +58,7 @@ function seccionReferencias(ctx) {
       { titulo: 'Desde tu compra', num: 1, celda: f => [contra(f.compra, f.referencia), f.desde ? h('span.desglose', fmt.fecha(f.desde)) : null] },
     ], filas),
     pedirSeries(faltan),
-    h('p.nota', { style: 'margin-top:.6rem' }, 'Precios en dólares de EE.UU. con dividendos, sin el canje (afecta igual a los dos).'),
+    h('p.nota', { style: 'margin-top:.6rem' }, 'Precios en dólares de EE.UU. con dividendos, sin el dólar de los CEDEAR (afecta igual a los dos).'),
     h('div.acciones.izq.no-imprimir', { style: 'margin-top:.6rem' }, boton('Cambiar las referencias', () => editarReferencias(ctx), 'chico')));
 }
 
@@ -127,7 +127,7 @@ function trimestral(ctx) {
       item(!R.C3?.activa, 'Costos', `${fmt.pct(c.pct, 2)} del patrimonio medio en los últimos 12 meses (${fmt.usd(c.usd, 2)}).`),
       item(!fuera.length && R.R5?.nivel === 'ok', 'Satélites', `${fuera.length ? `Fuera de su banda: ${fuera.map(p => `${p.ticker} ${fmt.pct(p.pct_lp)}`).join(', ')}. ` : 'Todos dentro de su banda. '}En total son ${fmt.pct(e.satelites_lp)} de largo plazo${R.R5 && R.R5.nivel !== 'ok' ? ` (regla R5 ${NIVEL[R.R5.nivel][0].toLowerCase()}: los satélites no reciben aportes)` : ''}.`),
       item(true, 'Watchlist', `${(d.watchlist || []).length} nombres en seguimiento. ${R.R7?.activa ? 'Bloqueada por la regla R7: solo observación.' : 'Habilitada: máximo inicial por nombre según la tabla.'}`))),
-    seccionCanje(T, 'Activos y efecto canje, desde el inicio'),
+    seccionOrigen(T, 'De dónde vino el resultado, desde el inicio'),
     seccionesArgentina(e),
     seccionClima(ctx),
     seccionRiesgo(e),
