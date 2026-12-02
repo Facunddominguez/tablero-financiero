@@ -1,0 +1,120 @@
+{
+ "etiqueta": "ronda7-despues",
+ "viewport": "390x844",
+ "medidas": [
+  {
+   "periodo": "Mes",
+   "metas": {
+    "pantallas": true,
+    "palabras": true,
+    "numeros": true
+   },
+   "alto_px": 1741,
+   "pantallas": 2.06,
+   "palabras": 210,
+   "numeros": 26,
+   "frase": "En noviembre perdiste USD 144 (−1,6% de tu plata)",
+   "vs": "Con la misma plata en SPY: ganabas USD 394 · USD 538 más que vos",
+   "avisos_de_salto": 1
+  },
+  {
+   "periodo": "Año",
+   "metas": {
+    "pantallas": true,
+    "palabras": true,
+    "numeros": true
+   },
+   "alto_px": 1724,
+   "pantallas": 2.04,
+   "palabras": 206,
+   "numeros": 27,
+   "frase": "Desde el 02/03/2026 ganaste USD 228 (+2,7% de tu plata)",
+   "vs": "Con la misma plata en SPY: ganabas USD 1.035 · USD 807 más que vos",
+   "avisos_de_salto": 1
+  },
+  {
+   "periodo": "Desde el inicio",
+   "metas": {
+    "pantallas": true,
+    "palabras": true,
+    "numeros": true
+   },
+   "alto_px": 1724,
+   "pantallas": 2.04,
+   "palabras": 206,
+   "numeros": 27,
+   "frase": "Desde el 02/03/2026 ganaste USD 228 (+2,7% de tu plata)",
+   "vs": "Con la misma plata en SPY: ganabas USD 1.035 · USD 807 más que vos",
+   "avisos_de_salto": 1
+  }
+ ],
+ "hojas": {
+  "vale_hoy": "De qué está hecho lo que vale hoy × Núcleo USD 2.662 + Resto del largo plazo USD 1.384 + Reserva de emergencia USD 4.568 = Total USD 8.613 Dólar MEP de ese día 1.000,00 Es lo que guardó el registro diario de ese día. El resto del largo plazo incluye los satélites, YPF, la renta fija y la caja.",
+  "valia": "De qué estaba hecho el 30/10 × Es un valor estimado: es anterior al primer registro diario (02/11/2026) y se calculó con las tenencias de hoy y los precios de cada día, así que no hay detalle de qué había."
+ },
+ "comprobaciones": {
+  "resultado_mes": {
+   "oracion": null,
+   "boton_tramo_por_tramo": true
+  },
+  "valores_tocables": 2,
+  "tramos_mes": {
+   "titulo": "Registro por registro",
+   "filas": 2,
+   "grises": 1,
+   "filas_texto": [
+    "02/11 | 9.275 | 0 | +138 | +1,5%",
+    "30/11 | 8.895 | 0 | −282 | −3,2%"
+   ],
+   "ultima_fila": "Total | 9.275 | 0 | −144 | −1,6%"
+  },
+  "resultado_año": {
+   "oracion": null,
+   "boton_tramo_por_tramo": true
+  },
+  "tramos_año": {
+   "titulo": "Mes por mes",
+   "filas": 9,
+   "grises": 9,
+   "filas_texto": [
+    "mar 26 | 6.901 | 0 | +144 | +2,1%",
+    "abr 26 | 7.045 | +588 | +13 | +0,2%",
+    "may 26 | 7.646 | +393 | −83 | −1,0%",
+    "jun 26 | 7.955 | +1.022 | +81 | +0,9%",
+    "jul 26 | 9.058 | 0 | +173 | +1,9%",
+    "ago 26 | 9.231 | 0 | +41 | +0,4%",
+    "sep 26 | 9.273 | 0 | −69 | −0,7%",
+    "oct 26 | 9.204 | 0 | +72 | +0,8%",
+    "nov 26 | 9.275 | 0 | −144 | −1,6%"
+   ],
+   "ultima_fila": "Total | 6.901 | +2.003 | +228 | +2,7%"
+  },
+  "resultado_desde-el-inicio": {
+   "oracion": null,
+   "boton_tramo_por_tramo": true
+  },
+  "tramos_desde-el-inicio": {
+   "titulo": "Mes por mes",
+   "filas": 9,
+   "grises": 9,
+   "filas_texto": [
+    "mar 26 | 6.901 | 0 | +144 | +2,1%",
+    "abr 26 | 7.045 | +588 | +13 | +0,2%",
+    "may 26 | 7.646 | +393 | −83 | −1,0%",
+    "jun 26 | 7.955 | +1.022 | +81 | +0,9%",
+    "jul 26 | 9.058 | 0 | +173 | +1,9%",
+    "ago 26 | 9.231 | 0 | +41 | +0,4%",
+    "sep 26 | 9.273 | 0 | −69 | −0,7%",
+    "oct 26 | 9.204 | 0 | +72 | +0,8%",
+    "nov 26 | 9.275 | 0 | −144 | −1,6%"
+   ],
+   "ultima_fila": "Total | 6.901 | +2.003 | +228 | +2,7%"
+  },
+  "impresion": {
+   "tablas_en_el_anexo": 1,
+   "visibles": 1,
+   "boton_oculto": true
+  }
+ },
+ "errores": []
+}

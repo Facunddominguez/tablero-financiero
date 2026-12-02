@@ -67,3 +67,20 @@ y las reglas de Trimestral. Sale con error si Mes pasa de 3 pantallas, 300 palab
 | `ronda6-despues-impresion.png` | La vista de impresión: la vista corta y, al final, el anexo con las cuentas |
 | `ronda6-etapa0…5-medidas.json` | Medidas de Mes antes de la ronda y después de cada etapa |
 | `ronda6-despues-medidas.json` | Medidas finales por período, las hojas y las comprobaciones en el navegador |
+
+## Ronda 7 · Informes → Mes, que los números cierren
+
+Se sacan con `NODE_PATH=$(npm root -g) node tools/capturas_ronda7.mjs docs/capturas <etiqueta>`; `CASO_REAL=1` arma el mes que sube 6% con poca plata y baja 3% con más plata después de un aporte (ganancia en porcentaje, pérdida en dólares) y `CASO_SALTO=1`, un registro que baja USD 480 y otro que sube USD 350 sin que los precios lo expliquen. Los `*-medidas.json` traen alto, palabras, números y lo que dice cada hoja.
+
+| Archivo | Qué muestra |
+|---|---|
+| `ronda7-antes-mes-mes.png` / `ronda7-despues-mes.png` | Mes con el ejemplo, antes y después |
+| `ronda7-antes-caso-real-mes-mes.png` / `ronda7-despues-caso-real-mes.png` | El caso real: antes decía "perdiste USD 160 (+2,8%)"; después, "(−2,5% de tu plata)" |
+| `ronda7-despues-caso-real-hoja-resultado.png` | La hoja del resultado con la oración que explica la diferencia |
+| `ronda7-despues-caso-real-hoja-vale-hoy.png` / `…-hoja-valia.png` | De qué estaba hecho un valor |
+| `ronda7-despues-caso-real-tramos-mes.png` | Tramo por tramo, un registro por fila |
+| `ronda7-despues-tramos-año.png` | Tramo por tramo, un mes por fila, con lo estimado en gris |
+| `ronda7-despues-caso-salto-aviso-de-salto.png` | Los dos avisos de salto en Mes |
+| `ronda7-despues-caso-salto-formulario-retiro.png` | "Cargar retiro" abre "Saqué plata" ya completado |
+| `ronda7-despues-caso-salto-formulario-saque-plata.png` | "Saqué plata" abierto desde el menú |
+| `ronda7-despues-caso-salto-mes-despues-del-retiro.png` | Mes después de cargar el retiro: queda un solo aviso |

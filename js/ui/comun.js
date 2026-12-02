@@ -19,12 +19,13 @@ export function dialogo(titulo, cuerpo, { ancho, clase } = {}) {
 const claseSigno = n => n > 0 ? 'sube' : n < 0 ? 'baja' : '';
 // El total de una cuenta: gris si es cero (un porcentaje que redondea a 0,0% también).
 const claseTotal = t => (['pct', 'porc', 'pp'].includes(t.unidad) ? fmt.esCero(t.valor, t.dec ?? 1) : t.valor === 0) ? 'plano' : claseSigno(t.valor) || 'plano';
-export function cuentaNodo(c) {
+// `plano`: sin números que se tocan (el anexo del PDF no los necesita).
+export function cuentaNodo(c, { plano = false } = {}) {
   const fila = (op, etq, val, clase = '') => h('p.cuenta-fila' + (clase ? '.' + clase : ''), h('span.cuenta-op', op), h('span.cuenta-etq', etq), h('strong.cuenta-val', val));
   return h('div.cuenta',
     c.titulo ? h('p.cuenta-titulo', c.titulo) : null,
     // un renglón puede traer su propia hoja (de qué estaba hecho ese valor): el número se toca
-    c.filas.map((f, i) => fila(i === 0 ? '' : f.op || '+', f.etq, f.hoja ? explicable(textoValor(f.valor, f.unidad, f), f.hoja, { etiqueta: `${f.etq}, ${textoValor(f.valor, f.unidad, f)}` }) : textoValor(f.valor, f.unidad, f))),
+    c.filas.map((f, i) => fila(i === 0 ? '' : f.op || '+', f.etq, f.hoja && !plano ? explicable(textoValor(f.valor, f.unidad, f), f.hoja, { etiqueta: `${f.etq}, ${textoValor(f.valor, f.unidad, f)}` }) : textoValor(f.valor, f.unidad, f))),
     h('p.cuenta-fila.cuenta-total.' + claseTotal(c.total), h('span.cuenta-op', '='), h('span.cuenta-etq', c.total.etq), h('strong.cuenta-val', textoValor(c.total.valor, c.total.unidad, c.total))));
 }
 // Una tabla de una hoja: { columnas, filas: [{ celdas, estimado }], pie }. Una celda es un texto o { t, signo } (signo: 'sube' | 'baja' | 'plano').
@@ -37,7 +38,7 @@ export function tablaHoja(t) {
 }
 // `completa`: en el PDF las hojas van con su tabla a la vista, no detrás de un botón.
 export function cuerpoHoja(hoja, { completa = false } = {}) {
-  return h('div.hoja', (hoja.cuentas || []).map(cuentaNodo),
+  return h('div.hoja', (hoja.cuentas || []).map(c => cuentaNodo(c, { plano: completa })),
     hoja.oracion ? h('p.hoja-oracion', hoja.oracion) : null,
     hoja.tabla ? tablaHoja(hoja.tabla) : null,
     hoja.lineas?.length ? h('dl.hoja-lineas', hoja.lineas.map(([e, t]) => [h('dt', e), h('dd', t)])) : null,

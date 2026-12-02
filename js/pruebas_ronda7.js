@@ -58,11 +58,13 @@ export const MUNDOS = {
 
 function etapa1() {
   return [
-    ['Caso real: el mes ganó 6% con poca plata y perdió 3% con más: la frase dice "perdiste" con el porcentaje sobre tu plata negativo', async () => {
+    ['Caso real: el mes ganó 6% con poca plata y perdió 3% con más: la frase dice "perdiste" con el porcentaje sobre tu plata negativo y la hoja explica la diferencia', async () => {
       const { e } = mundoCasoReal(), R = periodosDe(e).mes, m = modeloMes(e, R, 'mes'), yo = R.filas[0];
       si(yo.rend > 0 && yo.ganancia < 0, `el caso real tiene que tener signos distintos: encadenado ${yo.rend}, dólares ${yo.ganancia}`);
       si(m.frase.verbo === 'perdiste' && m.frase.ganancia < 0 && m.frase.rend < 0, JSON.stringify(m.frase));
       si(m.frase.rendEncadenado > 0 && m.frase.rendEncadenado === yo.rend, 'el encadenado sigue siendo positivo y es el de siempre: va en la hoja de la comparación');
+      // y la hoja explica la diferencia: en porcentaje ganaste, en dólares perdiste
+      si(/en porcentaje ganaste, en dólares perdiste\.$/.test(m.hojas.resultado.oracion), String(m.hojas.resultado.oracion));
       cerca(m.frase.rend, yo.ganancia / yo.plata, 1e-12, 'el porcentaje es la ganancia sobre la plata promedio');
       // la plata promedio: lo que valía al arrancar más el aporte ponderado por los días que estuvo (Dietz modificado)
       const H = historiaCartera(e), [p0] = R.puntos, D = 31, w = (D - 11) / D; // del 30/10 al 30/11, el aporte entró el 10/11

@@ -20,10 +20,10 @@ export const tablaReglas = reglas => h('ul.reglas', reglas.map(r => h('li.regla'
   h('p.regla-valor', r.valor, r.explicar ? h('small.desglose', r.detalle) : null))));
 
 // ---------- De dónde vino el resultado ----------
-// Una barra partida en dos, cada parte con su ancho según cuánto pesó (el color dice si sumó o restó) y su número debajo.
+// Una barra partida en dos, cada parte con su ancho según cuánto pesó en dólares (el color dice si sumó o restó) y su número debajo.
 // La explicación del canje vive una sola vez: en la hoja de esta barra.
 export function barraOrigen(o) {
-  const partes = partesOrigen(o), dibujadas = partes.filter(p => p.dibuja); // lo que redondea a 0,0% no dibuja segmento
+  const partes = partesOrigen(o), dibujadas = partes.filter(p => p.dibuja); // lo que redondea a USD 0 no dibuja segmento
   const total = dibujadas.reduce((a, p) => a + Math.abs(p.valor), 0) || 1;
   const ancho = p => Math.max(Math.abs(p.valor) / total * 100, 8); // en fr sobre 100: así llenan el ancho
   return h('div.origen',

@@ -90,7 +90,8 @@ if (!process.env.SIN_COMPROBAR) {
   comprobaciones.barra_con_parte_en_cero = await pagina.evaluate(async () => {
     const { barraOrigen } = await import('/js/ui/informe_mes.js');
     const hoja = { titulo: 'x', cuentas: [] };
-    const una = barraOrigen({ precio: -0.00004, dolar: 0.012, hoja }), dos = barraOrigen({ precio: -0.03, dolar: 0.012, hoja }), ninguna = barraOrigen({ precio: 0.00001, dolar: -0.00001, hoja });
+    // (desde la ronda 7 la barra está en dólares: lo que redondea a USD 0 no se dibuja)
+    const una = barraOrigen({ precio: -0.2, dolar: 12, hoja }), dos = barraOrigen({ precio: -300, dolar: 120, hoja }), ninguna = barraOrigen({ precio: 0.1, dolar: -0.1, hoja });
     const caja = document.createElement('div');
     caja.id = 'prueba-barras'; caja.style.cssText = 'position:fixed;left:0;top:0;width:390px;padding:16px;background:var(--papel);z-index:99;display:grid;gap:24px';
     for (const b of [una, dos, ninguna]) caja.append(b);

@@ -302,7 +302,7 @@ export function tramosDelPeriodo(e, R, historia, per) {
       titulo: porMes ? 'Mes por mes' : 'Registro por registro',
       tabla: {
         columnas: ['Fecha', 'Valía', 'Entró o salió', 'Ganaste o perdiste', '% del tramo'],
-        filas: filas.map(f => ({ celdas: celdas(porMes ? fmt.mesCorto(f.f) : fechaCorta(f.f, e.hoy), f), estimado: f.estimado })),
+        filas: filas.map(f => ({ celdas: celdas(porMes ? fmt.mesCorto(f.f).replace(/ 20(\d\d)$/, ' $1') : fechaCorta(f.f, e.hoy), f), estimado: f.estimado })),
         pie: ['Total', fmt.num(total.valia), usdSigno(entro), { t: usdSigno(ganancia), signo: signo(ganancia) }, total.rend == null ? '—' : { t: fmt.pctSigno(total.rend, 1), signo: fmt.esCero(total.rend) ? 'plano' : total.rend < 0 ? 'baja' : 'sube' }],
       },
       lineas: [['Valía al arrancar / vale al cerrar', `${fmt.usd(total.valia)} / ${fmt.usd(total.valor)}`]],

@@ -1,5 +1,60 @@
 # Plan de trabajo por etapas
 
+## Ronda 7 · Que los números de Informes → Mes cierren (rama `ronda-7`, 02/12/2026)
+
+Caso real: Mes decía "perdiste USD 438 (+0,2%)". Los dólares salen de la suma de lo ganado en cada tramo y el porcentaje, del rendimiento encadenado por tiempo: están bien calculados pero pueden tener distinto signo si se ganó con poca plata y se perdió con más, y la pantalla los ponía juntos como si fueran lo mismo. Además no había cómo cargar un retiro: sacar plata de la reserva o de Balanz contaba como pérdida. Esta ronda **sí agrega cálculos en `js/finanzas.js`**; todo lo que ya existía da lo mismo (se agregaron campos y funciones, no se tocó ninguna cuenta anterior). Un commit por etapa, un solo PR.
+
+> La rama de trabajo del entorno se llama `claude/tablero-ronda-7-informes-mes-c9fvyg` (el entorno no deja empujar a otra); el PR sale de ahí.
+
+| Etapa | Estado | Qué hace |
+|---|---|---|
+| 1 · Arriba, todo en dólares y con el mismo signo | Hecha | "En noviembre perdiste USD 438 (−4,8% de tu plata)": el porcentaje es la ganancia ÷ la plata promedio (Dietz modificado), siempre con el signo de los dólares (`plataPromedio` en `finanzas.js`). SPY en dólares ("ganabas USD 310 · USD 748 más que vos"). El encadenado pasa a la hoja de la comparación, con su oración. "De dónde vino" en dólares: el dólar de los CEDEAR se acumula tramo por tramo con la cuenta de `sumarCanje` y el precio es el resto: suman exacto. |
+| 2 · Hojas que explican y un tercer nivel | Hecha | Oración "Ganaste 6% cuando tenías USD 1.773 y perdiste 3% cuando tenías USD 8.879: en porcentaje ganaste, en dólares perdiste" cuando los signos difieren. "Valía el X" y "Vale hoy" se tocan (núcleo, resto del largo plazo y reserva del registro diario; si es estimado, lo dice). "Ver tramo por tramo": una fila por registro (Mes) o por mes (Año y Desde el inicio); la última fila suma y coincide con la frase; lo estimado en gris. |
+| 3 · Retiros y saltos | Hecha | "Saqué plata" (fecha, monto, de dónde): un flujo negativo que cuenta igual que un aporte en la historia, la ganancia, el porcentaje, el XIRR y SPY (que vende lo mismo ese día). Detector de saltos entre registros (`saltosDeHistoria`): una línea por salto en Mes, como mucho dos, con "Cargar retiro" (o "Cargar aporte" si subió) y "Fue otra cosa". |
+| 4 · Pruebas y cierre | Hecha | `js/pruebas_ronda7.js` (19 pruebas), capturas y medidas en `docs/capturas/ronda7-*`, estas notas y el PR. |
+
+### Medidas (390 × 844, cartera de `js/ejemplo.js`, `tools/capturas_ronda7.mjs`)
+
+Alto en pantallas (844 px = 1), palabras y números visibles de Informes → Mes sin contar las hojas (los JSON están en `docs/capturas/ronda7-*-medidas.json`).
+
+| Caso | Pantallas | Palabras | Números |
+|---|---|---|---|
+| Antes de la ronda (ronda 6), Mes · Año | 2,00 · 1,98 | 186 · 182 | 26 · 27 |
+| Después, ejemplo, Mes · Año y Desde el inicio | 2,06 · 2,04 | 210 · 206 | 26 · 27 |
+| Después, caso real (6% con poca plata, −3% con más), Mes · Año | 1,93 · 1,91 | 180 · 176 | 23 · 24 |
+| Después, con dos avisos de salto, Mes · Año | 2,15 · 2,13 | 231 · 227 | 28 · 29 |
+| Meta | ≤ 3 | ≤ 300 | ≤ 30 |
+
+Para entrar en 30 números con los dos avisos, la línea de costos pasó de "Costos de 12 meses: USD 33,59 (0,58%; alerta en 1%)" a "Costos del último año: USD 33,59 (0,58%)": los 12 meses y la alerta de la regla C3 siguen en su hoja.
+
+### Decisiones tomadas (para confirmar)
+
+- **La frase**: el porcentaje es ganancia ÷ plata promedio del período. La plata promedio es lo que valía al arrancar más cada entrada ponderada por los días que estuvo (las entradas son las que el encadenado descuenta, con su fecha: un aporte cargado tarde cuenta el día en que apareció en los registros). En "Desde el inicio" lo que valía al arrancar es el primer punto (el primer aporte es el valor de partida). Si la plata promedio no es positiva (retiros enormes), la frase sale sin porcentaje.
+- **Trimestral** sigue con el rendimiento encadenado (su checklist compara la cartera con SPY por tiempo) y su "De dónde vino" ahora va en dólares, como el de Mes. Para confirmar si el checklist también pasa a dólares.
+- **SPY en dólares**: "ganabas / perdías USD X" y "USD Y más / menos que vos" (si SPY ganó menos que vos). Es la ganancia de `resumenPeriodo` de SPY con tus mismos flujos: lo que valdría − lo que valía − la plata que entró. El núcleo ideal queda en la hoja.
+- **Dólar de los CEDEAR en dólares**: en cada tramo, valor de partida × parte expuesta al canje × lo que se movió el canje (la misma `w` y las mismas fechas que `sumarCanje`); el precio de tus papeles es el resto, así suman exacto. La barra se dibuja con los dólares; una parte que redondea a USD 0 no se dibuja. El porcentaje por tiempo (precio + dólar = rendimiento) queda como segunda cuenta de esa hoja.
+- **La oración de los signos** usa los tramos por mes (Año y Desde el inicio) y, si por mes un tramo compensa al otro, los registros de cada día; elige el tramo de cada signo que más pesa en dólares. "Cuando tenías USD X" es la plata promedio de ese tramo.
+- **Valía / Vale hoy**: el registro diario guarda `n` (núcleo), `lp` (largo plazo: todo menos la reserva) y `t` (total), así que la hoja muestra núcleo, resto del largo plazo —que incluye la caja, que el registro no separa— y reserva de emergencia, y el MEP de ese día. No hay "reserva y caja" por separado.
+- **Tramo por tramo**: "Valía" es lo que valía al arrancar cada tramo; "% del tramo" es la ganancia ÷ plata promedio del tramo; la última fila es la frase. El salto entre lo estimado y el primer registro no cuenta (se dice en la nota). El PDF imprime la tabla a la vista.
+- **Retiro**: no es una pérdida ni el aporte del mes ni el último aporte; figura en la tabla de aportes del contador (resta en el total). **De dónde**: caja e inversiones (ya vendidas) descuentan de la caja (primero los dólares, el resto en pesos al MEP); la reserva descuenta de sus fondos al precio del último resumen. **Solo si se marca "Restarla ahora de mis saldos"**; si los saldos ya bajaron (el aviso de salto lo abre sin marcar), el retiro solo explica la baja. Si la reserva no alcanza, el resto sale de la caja.
+- **SPY con un retiro** vende ese día las unidades equivalentes; no hay tope: si el retiro supera lo que SPY simulado tiene, su valor queda negativo (no pasa con retiros razonables).
+- **Detector**: valúa los lotes que había en el registro anterior con el histórico escalado a lo que valen hoy (el mismo de la historia estimada, con el canje) en las dos fechas; suma lo que entró o salió (aportes y retiros cargados) y lo cobrado (dividendos y cupones). Salto: más de USD 100 y más del 2% del valor anterior. No modela lo que se vendió entre los dos registros ni la caja en pesos, así que puede haber falsos avisos: "Fue otra cosa" (evento `salto_descartado`, por la fecha de llegada) los apaga. Se muestran los del período que se mira, los de más plata primero, como mucho dos.
+- **Mundos de prueba**: `casoReal` (poca plata que sube 6%, un aporte, mucha plata que baja 3%) y `casoSalto` (registros que siguen los precios salvo una baja de USD 480 y una suba de USD 350) están en `js/pruebas_ronda7.js` y los usan las pruebas y `tools/sitio_ejemplo.mjs` (`CASO_REAL=1`, `CASO_SALTO=1`); `js/ejemplo.js` no cambió. Como los registros del caso real son inventados y no siguen los precios del ejemplo, ese mundo da por revisados ("Fue otra cosa") los saltos que el detector vería.
+- **La hoja del anexo del PDF** ya no trae números que se tocan (no sirven en papel) y sí la tabla tramo por tramo.
+
+### Para probar con los datos reales (después de mergear)
+
+1. Informes → Mes: leer la frase y comprobar que "perdiste" o "ganaste" y el signo del porcentaje coinciden; tocar el porcentaje y mirar la plata promedio contra lo que recordás.
+2. En un mes donde el encadenado daba otro signo que los dólares (el de USD 438): abrir la hoja del resultado y leer la oración con los dos tramos.
+3. Tocar "Vale hoy" y "Valía el …": el núcleo, el resto y la reserva tienen que sumar lo mismo que el broker (la caja está en el resto).
+4. "Ver tramo por tramo" en los tres períodos: la última fila tiene que dar lo de la frase.
+5. Comparar "Con la misma plata en SPY" con la hoja de la comparación.
+6. Cargar un retiro de prueba (⋯ → Registrar un movimiento → Saqué plata) con "Restarla…" marcado y comprobar que baja la caja o la reserva y que Mes no lo cuenta como pérdida; borrarlo después con un respaldo o con un aporte inverso.
+7. Si aparece un aviso de salto, mirar que sea un retiro, un aporte, una venta o un movimiento que realmente no cargaste; con ventas grandes entre dos registros puede ser un falso aviso.
+8. `tests.html` con la clave (o `node tools/pruebas_node.mjs`).
+
+---
+
 ## Ronda 6 · Informes → Mes, claro y corto (rama `ronda-6`, 02/12/2026)
 
 Informes → Mes eran dos informes pegados (mensual y rendimiento): con la cartera de ejemplo en 390 × 844, 6,4 pantallas, 816 palabras y 139 números. Esta ronda **no cambia ningún cálculo de `js/finanzas.js`**: cambia qué se muestra, cómo se llama y dónde se explica. `js/finanzas.js` quedó **idéntico a `main`** (cero líneas de diferencia). Lo que las hojas necesitan (lo que entró en el período, el salto entre lo estimado y lo registrado y la lista de aportes) se saca en `js/informe_mes.js` de lo que ya devuelven `historiaCartera` y `resumenPeriodo`: la ganancia menos lo que valía y lo que vale, y el aviso de la historia (`cierre`). Un commit por etapa, un solo PR.
