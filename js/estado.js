@@ -38,6 +38,38 @@ export function sinRetirados(datos) {
   return d;
 }
 
+// Una salida de plata ya cargada como retiro que se descuenta de los saldos: de la caja o, si es de la reserva, de sus fondos (primero los vehículos de la reserva).
+// Los fondos se descuentan al precio del último resumen (el de la pantalla se conoce recién al valuar): es una aproximación.
+function sacarLotes(d, ticker, cantidad) {
+  let falta = cantidad;
+  for (const l of d.lotes_costo.filter(l => l.ticker === ticker).sort((a, b) => a.fecha_compra < b.fecha_compra ? -1 : 1)) {
+    if (falta <= 0) break;
+    const usa = Math.min(falta, l.cantidad);
+    l.gastos = (l.gastos || 0) * (1 - usa / l.cantidad); l.cantidad -= usa; falta -= usa;
+  }
+  d.lotes_costo = d.lotes_costo.filter(l => l.cantidad > 1e-9);
+}
+function tomarDeCaja(d, usd, mep) {
+  const dolares = Math.min(Math.max(0, d.caja.USD_MEP), usd);
+  d.caja.USD_MEP -= dolares;
+  d.caja.ARS -= (usd - dolares) * mep;
+}
+function descontarRetiro(d, usd, de, mep) {
+  mep = mep > 0 ? mep : d.meta.tc_snapshot.mep;
+  let falta = usd;
+  if (de === 'reserva') {
+    const orden = [...new Set([...(d.emergencia?.vehiculos || []), ...d.posiciones.filter(p => p.bloque === 'emergencia').map(p => p.ticker)])];
+    for (const t of orden) {
+      const pos = d.posiciones.find(p => p.ticker === t);
+      if (!pos || falta <= 1e-9) continue;
+      const porUnidad = pos.moneda_precio === 'USD' ? pos.precio : pos.precio / mep, q = Math.min(pos.cantidad, falta / porUnidad);
+      pos.cantidad -= q; falta -= q * porUnidad; sacarLotes(d, t, q);
+      if (pos.cantidad <= 1e-9) d.posiciones = d.posiciones.filter(x => x !== pos);
+    }
+  }
+  if (falta > 1e-9) tomarDeCaja(d, falta, mep); // de la caja (o lo que la reserva no cubrió)
+}
+
 const arsDe = (c, mep) => c.cantidad * c.precio * (c.moneda === 'USD' ? mep : 1) + (c.gastos || 0);
 
 function sumarCompra(d, c, fecha, mep, nota) {
@@ -59,6 +91,7 @@ export function aplicarEventos(base, eventosLocales = []) {
   d.cobros = d.cobros || []; d.realizados = d.realizados || []; d.snapshots = d.snapshots || {};
   d.predicciones = d.predicciones || []; d.fantasmas = d.fantasmas || [];
   d.senales_radar = d.senales_radar || {}; // empresa → cuándo se anotó sola su última señal
+  d.saltos_descartados = d.saltos_descartados || []; // fechas de saltos del valor que dijiste que no eran un retiro ni un aporte
   d.objetivos_por_activo = d.objetivos_por_activo || {};
   const vistos = new Set();
   const todos = [...(base.eventos || []), ...eventosLocales]
@@ -75,6 +108,13 @@ export function aplicarEventos(base, eventosLocales = []) {
         d.caja.ARS += ars;
         break;
       }
+      case 'retiro': { // plata que salió de tu cuenta: un flujo negativo que cuenta igual que un aporte (historia, ganancia, porcentaje, XIRR, SPY)
+        const usd = Math.abs(e.usd);
+        d.cashflows_externos_usd.push({ fecha: e.fecha, usd: -usd, evento: e.id, retiro: true, ...(e.de ? { de: e.de } : {}) });
+        if (e.descontar) descontarRetiro(d, usd, e.de, e.mep); // solo si tus saldos todavía no la muestran; si ya bajaron, el retiro solo explica la baja
+        break;
+      }
+      case 'salto_descartado': if (!d.saltos_descartados.includes(e.hasta)) d.saltos_descartados.push(e.hasta); break; // "Fue otra cosa": no se vuelve a avisar ese salto
       case 'aporte_historico': d.cashflows_externos_usd.push({ fecha: e.fecha, usd: e.usd, evento: e.id }); break; // aporte viejo que faltaba: no mueve la caja
       case 'compra': // con plata que ya estaba en caja
         for (const c of e.compras || []) {

@@ -602,7 +602,7 @@ export function planificador(e, hoy = e.hoy) {
 
   // 1 · Aporte mensual
   const cobro = fechas.diaDelMes(hoy, cfg.dia_cobro);
-  const yaAporto = d.cashflows_externos_usd.some(a => fechas.mes(a.fecha) === mes);
+  const yaAporto = d.cashflows_externos_usd.some(a => a.usd > 0 && fechas.mes(a.fecha) === mes); // un retiro no es el aporte del mes
   if (hoy >= cobro && !yaAporto) {
     const monto = aporteDelMes(e, mes);
     const paraNucleo = Math.max(0, monto - aReserva);

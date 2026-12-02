@@ -198,6 +198,19 @@ export function curvaPorcentual(puntos, aportes) {
   return out;
 }
 
+// Los flujos de plata (aportes y retiros) en la fecha en que aparecen en los registros diarios: un aporte con compras cargado con
+// fecha anterior cuenta el día en que se cargó, que es cuando cambian las tenencias; los demás, en su fecha. Un retiro es un flujo
+// negativo: cuenta igual que un aporte, con el signo cambiado.
+export function flujosVisibles(estado) {
+  const d = estado.datos;
+  // En los registros diarios un aporte aparece el día en que se cargó en la app si se cargó con fecha anterior.
+  const momentos = new Map((d.eventos || []).filter(e => e.tipo === 'aporte' && e.ts).map(e => [e.id, e.ts]));
+  return (d.cashflows_externos_usd || []).map(a => {
+    const ts = a.evento && momentos.get(a.evento), cargado = ts ? fechas.deMomento(ts) : null;
+    return { fecha: cargado && cargado > a.fecha ? cargado : a.fecha, usd: a.usd };
+  });
+}
+
 // ---------- Historia de tu cartera ----------
 // Antes del primer registro diario no hay valores guardados: se estiman con los lotes que tenés hoy, cada uno
 // desde su fecha de compra, valuados con el precio histórico de su subyacente en EE.UU. (escalado para que hoy
@@ -208,6 +221,9 @@ export function curvaPorcentual(puntos, aportes) {
 //   indice/ganancia: factor y USD acumulados (los aportes no cuentan como ganancia);
 //   indiceCanje: cuánto de ese factor se debe al canje (null sin datos): en cada tramo, la parte de la cartera
 //                en CEDEARs y acciones locales por lo que se movió CCL ÷ MEP;
+//   gananciaCanje: lo mismo en dólares acumulados (esa parte del valor de partida de cada tramo × lo que se movió el canje);
+//                lo que queda de `ganancia` es lo que se debe al precio de tus papeles;
+//   entradas: la plata que el encadenado descontó de la ganancia, con su fecha: [{ f, usd }] (negativa si salió);
 //   flujos: aportes cargados en su fecha + implícitos (los mismos que se simulan en SPY y el núcleo);
 //   cierre: lo estimado contra el primer registro diario, para avisar si no coinciden.
 export function historiaCartera(estado) {
@@ -215,26 +231,24 @@ export function historiaCartera(estado) {
   const snaps = Object.entries(d.snapshots || {}).sort().map(([f, s]) => ({ f, v: s.t }));
   const primero = snaps.length ? snaps[0].f : hoy;
   const aportes = d.cashflows_externos_usd || [];
-  // En los registros diarios un aporte aparece el día en que se cargó en la app si se cargó con fecha anterior.
-  const momentos = new Map((d.eventos || []).filter(e => e.tipo === 'aporte' && e.ts).map(e => [e.id, e.ts]));
-  const visibles = aportes.map(a => {
-    const ts = a.evento && momentos.get(a.evento), cargado = ts ? fechas.deMomento(ts) : null;
-    return { fecha: cargado && cargado > a.fecha ? cargado : a.fecha, usd: a.usd };
-  });
+  const visibles = flujosVisibles(estado);
   const canje = canjeDe(estado);
   const rec = reconstruir(estado, primero, canje);
 
-  const puntos = [], indice = [], ganancia = [], indiceCanje = [];
-  let I = 1, G = 0, C = 1;
-  // Parte del valor expuesta al canje (w) entre dos fechas.
-  const sumarCanje = (w, desde, hasta) => { if (canje && w > 0) C *= 1 + w * (canje(hasta) / canje(desde) - 1); };
+  const puntos = [], indice = [], ganancia = [], indiceCanje = [], gananciaCanje = [], entradas = [];
+  let I = 1, G = 0, C = 1, GC = 0;
+  // Parte del valor expuesta al canje (w) entre dos fechas: cuánto sumó o restó, como factor (C) y en dólares (GC, sobre el valor de partida v).
+  const sumarCanje = (w, desde, hasta, v) => { if (canje && w > 0) { const x = canje(hasta) / canje(desde) - 1; C *= 1 + w * x; GC += v * w * x; } };
   if (rec) {
     rec.puntos.forEach((p, k) => {
       if (k > 0) {
         const ant = rec.puntos[k - 1];
-        if (ant.v > 0) { I *= (p.v - p.entra) / ant.v; G += p.v - ant.v - p.entra; sumarCanje(ant.x / ant.v, ant.f, p.f); }
+        if (ant.v > 0) {
+          I *= (p.v - p.entra) / ant.v; G += p.v - ant.v - p.entra; sumarCanje(ant.x / ant.v, ant.f, p.f, ant.v);
+          if (p.entra) entradas.push({ f: p.f, usd: p.entra });
+        }
       }
-      if (p.f < primero) { puntos.push({ f: p.f, v: p.v, rec: true }); indice.push(I); ganancia.push(G); indiceCanje.push(C); }
+      if (p.f < primero) { puntos.push({ f: p.f, v: p.v, rec: true }); indice.push(I); ganancia.push(G); indiceCanje.push(C); gananciaCanje.push(GC); }
     });
   }
   const parte = canje ? parteExpuesta(estado, snaps, canje) : () => 0;
@@ -244,15 +258,92 @@ export function historiaCartera(estado) {
       const ant = snaps[k - 1], largo = Math.max(1, fechas.dias(ant.f, p.f));
       const tramo = visibles.filter(a => a.fecha > ant.f && a.fecha <= p.f);
       const flujo = suma(tramo, a => a.usd), pond = suma(tramo, a => a.usd * fechas.dias(a.fecha, p.f) / largo);
-      if (ant.v > 0 && ant.v + pond > 0) { I *= 1 + (p.v - ant.v - flujo) / (ant.v + pond); G += p.v - ant.v - flujo; sumarCanje(parte(ant.f), ant.f, p.f); }
+      if (ant.v > 0 && ant.v + pond > 0) {
+        I *= 1 + (p.v - ant.v - flujo) / (ant.v + pond); G += p.v - ant.v - flujo; sumarCanje(parte(ant.f), ant.f, p.f, ant.v);
+        for (const a of tramo) entradas.push({ f: a.fecha, usd: a.usd });
+      }
     }
-    puntos.push({ f: p.f, v: p.v, rec: false }); indice.push(I); ganancia.push(G); indiceCanje.push(C);
+    puntos.push({ f: p.f, v: p.v, rec: false }); indice.push(I); ganancia.push(G); indiceCanje.push(C); gananciaCanje.push(GC);
   });
   const flujos = [...aportes.map(a => ({ fecha: a.fecha, usd: a.usd })), ...(rec ? rec.implicitos : [])]
     .sort((a, b) => a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0);
   const fin = rec?.puntos[rec.puntos.length - 1];
   const cierre = rec && snaps.length ? { fecha: primero, estimado: fin.v, registrado: snaps[0].v } : null;
-  return { puntos, indice, ganancia, indiceCanje: canje ? indiceCanje : null, flujos, cierre };
+  return { puntos, indice, ganancia, indiceCanje: canje ? indiceCanje : null, gananciaCanje: canje ? gananciaCanje : null, entradas, flujos, cierre };
+}
+
+// La plata promedio del período: lo que valía al arrancar más cada entrada ponderada por los días que estuvo adentro
+// (Dietz modificado, sobre todo el período). Una salida (un retiro) resta por los días que ya no estuvo. Con ella, la ganancia
+// en dólares y el porcentaje "de tu plata" siempre tienen el mismo signo mientras la plata promedio sea positiva.
+// Devuelve null si el período no tiene dos puntos o si la plata promedio no es positiva (con retiros enormes puede pasar).
+export function plataPromedio(historia, k = 0, hasta = historia.puntos.length - 1) {
+  const p = historia.puntos;
+  if (hasta - k < 1 || !p[k]) return null;
+  const f0 = p[k].f, fin = p[hasta].f, D = Math.max(1, fechas.dias(f0, fin));
+  const plata = p[k].v + suma(historia.entradas.filter(a => a.f > f0 && a.f <= fin), a => a.usd * (D - fechas.dias(f0, a.f)) / D);
+  return plata > 0 ? plata : null;
+}
+
+// La ganancia de un tramo sobre la plata que tenías (la plata promedio del tramo). null si no hay plata o es cero.
+export const rendimientoSobrePlata = (ganancia, plata) => plata > 0 ? ganancia / plata : null;
+
+// Los tramos de la historia desde el punto k: uno por cada par de registros (`porMes` false) o uno por mes (true, cada mes cierra en su último
+// registro). Los tramos se pegan sin huecos: la suma de la ganancia y de lo que entró es la del período entero.
+// Cada tramo: { desde, f, valia (al arrancar), valor (al cerrar), entro (negativo si salió), ganancia, capital (plata promedio del tramo, Dietz modificado),
+//   rend (ganancia ÷ capital: el mismo "de tu plata" de la frase, para ese tramo), estimado (alguno de sus extremos es anterior al primer registro diario),
+//   salto (lo que cambió el valor sin ser ganancia ni plata que entró: solo el tramo que cruza el primer registro diario, entre lo estimado y lo registrado) }.
+export function tramosHistoria(historia, k = 0, porMes = false) {
+  const p = historia.puntos, cortes = [];
+  for (let i = k + 1; i < p.length; i++) if (!porMes || i === p.length - 1 || p[i + 1].f.slice(0, 7) !== p[i].f.slice(0, 7)) cortes.push(i);
+  let desde = k;
+  return cortes.map(i => {
+    const a = p[desde], b = p[i], D = Math.max(1, fechas.dias(a.f, b.f));
+    const flujos = historia.entradas.filter(x => x.f > a.f && x.f <= b.f), entro = suma(flujos, x => x.usd);
+    const ganancia = historia.ganancia[i] - historia.ganancia[desde];
+    const capital = a.v + suma(flujos, x => x.usd * (D - fechas.dias(a.f, x.f)) / D);
+    const salto = b.v - a.v - entro - ganancia;
+    desde = i;
+    return { desde: a.f, f: b.f, valia: a.v, valor: b.v, entro, ganancia, capital: capital > 0 ? capital : null, rend: rendimientoSobrePlata(ganancia, capital), estimado: !!(a.rec || b.rec), salto: Math.abs(salto) > 0.5 ? salto : 0 };
+  });
+}
+
+// ---------- Saltos que los precios no explican ----------
+// Entre dos registros diarios seguidos, el valor cambió: parte lo explican los precios (lo que tenías en el registro anterior, valuado a los
+// precios de los dos días, con el histórico y las cotizaciones guardadas), parte la plata que entró o salió (aportes y retiros ya cargados) y parte
+// lo cobrado (dividendos y cupones). Lo que queda sin explicar es un salto: probablemente un retiro (o un aporte) sin cargar.
+// Es un salto si la diferencia pasa de `minimoUsd` y del `minimoPct` del valor anterior. Devuelve, de mayor a menor, [{ desde, f, usd (con signo), cambio, precio,
+// cobrado, flujo, valorAntes }]. Límites: lo que se vendió entre los dos registros ya no figura en los lotes (su variación de precio no se explica), y la
+// caja en pesos no se valúa: con mucho de eso, un salto puede ser falso y alcanza con tocar "Fue otra cosa".
+export function saltosDeHistoria(estado, { minimoUsd = 100, minimoPct = 0.02 } = {}) {
+  const d = estado.datos;
+  const regs = Object.entries(d.snapshots || {}).filter(([, s]) => s.t > 0).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([f, s]) => ({ f, v: s.t }));
+  const explicado = explicadoPorPrecios(estado);
+  if (regs.length < 2 || !explicado) return [];
+  const flujos = flujosVisibles(estado), cobros = (d.cobros || []).filter(c => c.clase !== 'amortizacion');
+  const saltos = [];
+  for (let k = 1; k < regs.length; k++) {
+    const A = regs[k - 1], B = regs[k];
+    const flujo = suma(flujos.filter(a => a.fecha > A.f && a.fecha <= B.f), a => a.usd);
+    const cobrado = suma(cobros.filter(c => c.fecha > A.f && c.fecha <= B.f), c => c.usd || 0);
+    const precio = explicado(A.f, B.f), cambio = B.v - A.v, sin = cambio - flujo - precio - cobrado;
+    if (Math.abs(sin) > minimoUsd && Math.abs(sin) > minimoPct * A.v) saltos.push({ desde: A.f, f: B.f, usd: sin, cambio, precio, cobrado, flujo, valorAntes: A.v });
+  }
+  return saltos.sort((a, b) => Math.abs(b.usd) - Math.abs(a.usd));
+}
+
+// Cuánto cambió, por los precios, el valor de lo que tenías en la fecha `desde` entre `desde` y `hasta` (en dólares): los lotes de esa fecha, valuados con el
+// histórico de precios escalado a lo que valen hoy (el mismo que usa la historia estimada). null si no hay histórico de precios.
+export function explicadoPorPrecios(estado) {
+  const d = estado.datos, hist = estado.historico;
+  if (!hist?.fechas?.length) return null;
+  const canje = canjeDe(estado), iHoy = indice(hist, estado.hoy, 'valuacion');
+  const lotes = (d.lotes_costo || []).filter(l => l.fecha_compra && l.cantidad > 0);
+  const precios = lotes.map(l => precioLote(estado, l, iHoy, undefined, canje));
+  return (desde, hasta) => {
+    let precio = 0;
+    lotes.forEach((l, j) => { if (l.fecha_compra <= desde && precios[j]) precio += l.cantidad * (precios[j](hasta) - precios[j](desde)); });
+    return precio;
+  };
 }
 
 // Parte de la cartera en CEDEARs y acciones locales en la fecha de cada registro diario: la guardada en el registro (x);
@@ -406,8 +497,12 @@ export function resumenPeriodo(estado, historia, bench, per) {
     const ganancia = i === 0
       ? historia.ganancia[historia.ganancia.length - 1] - historia.ganancia[k]
       : usd[i][usd[i].length - 1] - usd[i][0] - suma(bench[i - 1].valorEn.flujos.filter(enTramo), a => a.usd);
+    // Solo para tu cartera: en dólares, cuánto fue el dólar de los CEDEAR (el canje de cada tramo sobre lo expuesto) y cuánto el precio de tus papeles (el resto), y la plata promedio.
+    const dolar = i === 0 && historia.gananciaCanje ? historia.gananciaCanje[historia.gananciaCanje.length - 1] - historia.gananciaCanje[k] : null;
+    const plata = i === 0 ? plataPromedio(historia, k) : null;
     return {
       nombre, rend, ganancia, activos, efecto_canje: activos == null ? null : rend - activos,
+      ...(i === 0 ? { plata, rend_plata: rendimientoSobrePlata(ganancia, plata), ganancia_dolar: dolar, ganancia_precio: dolar == null ? null : ganancia - dolar } : {}),
       anual: dias >= 365 ? Math.pow(1 + rend, 365 / dias) - 1 : null,
       real: inflacion ? (1 + rend) / (1 + inflacion.valor) - 1 : null,
     };

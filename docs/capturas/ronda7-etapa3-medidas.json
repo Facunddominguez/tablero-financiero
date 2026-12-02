@@ -1,0 +1,174 @@
+{
+ "etiqueta": "etapa3",
+ "viewport": "390x844",
+ "medidas": [
+  {
+   "periodo": "Mes",
+   "metas": {
+    "pantallas": true,
+    "palabras": true,
+    "numeros": true
+   },
+   "alto_px": 1818,
+   "pantallas": 2.15,
+   "palabras": 231,
+   "numeros": 28,
+   "frase": "En noviembre ganaste USD 61 (+0,7% de tu plata)",
+   "vs": "Con la misma plata en SPY: ganabas USD 394 · USD 332 más que vos",
+   "avisos_de_salto": 2
+  },
+  {
+   "periodo": "Año",
+   "metas": {
+    "pantallas": true,
+    "palabras": true,
+    "numeros": true
+   },
+   "alto_px": 1801,
+   "pantallas": 2.13,
+   "palabras": 227,
+   "numeros": 29,
+   "frase": "Desde el 02/03/2026 ganaste USD 437 (+5,1% de tu plata)",
+   "vs": "Con la misma plata en SPY: ganabas USD 1.035 · USD 597 más que vos",
+   "avisos_de_salto": 2
+  },
+  {
+   "periodo": "Desde el inicio",
+   "metas": {
+    "pantallas": true,
+    "palabras": true,
+    "numeros": true
+   },
+   "alto_px": 1801,
+   "pantallas": 2.13,
+   "palabras": 227,
+   "numeros": 29,
+   "frase": "Desde el 02/03/2026 ganaste USD 437 (+5,1% de tu plata)",
+   "vs": "Con la misma plata en SPY: ganabas USD 1.035 · USD 597 más que vos",
+   "avisos_de_salto": 2
+  }
+ ],
+ "hojas": {
+  "vale_hoy": "De qué está hecho lo que vale hoy × Núcleo USD 2.662 + Resto del largo plazo USD 1.384 + Reserva de emergencia USD 4.568 = Total USD 8.613 Dólar MEP de ese día 1.000,00 Es lo que guardó el registro diario de ese día. El resto del largo plazo incluye los satélites, YPF, la renta fija y la caja.",
+  "valia": "De qué estaba hecho el 30/10 × Es un valor estimado: es anterior al primer registro diario (02/11/2026) y se calculó con las tenencias de hoy y los precios de cada día, así que no hay detalle de qué había."
+ },
+ "comprobaciones": {
+  "resultado_mes": {
+   "oracion": null,
+   "boton_tramo_por_tramo": true
+  },
+  "valores_tocables": 2,
+  "tramos_mes": {
+   "titulo": "Registro por registro",
+   "filas": 6,
+   "grises": 1,
+   "filas_texto": [
+    "02/11 | 9.390 | 0 | +23 | +0,2%",
+    "09/11 | 8.575 | 0 | +24 | +0,3%",
+    "12/11 | 8.599 | 0 | −443 | −5,2%",
+    "19/11 | 8.156 | 0 | +22 | +0,3%",
+    "24/11 | 8.178 | 0 | +402 | +4,9%",
+    "30/11 | 8.580 | 0 | +33 | +0,4%"
+   ],
+   "ultima_fila": "Total | 9.390 | 0 | +61 | +0,7%"
+  },
+  "resultado_año": {
+   "oracion": null,
+   "boton_tramo_por_tramo": true
+  },
+  "tramos_año": {
+   "titulo": "Mes por mes",
+   "filas": 9,
+   "grises": 9,
+   "filas_texto": [
+    "mar 2026 | 6.970 | 0 | +148 | +2,1%",
+    "abr 2026 | 7.117 | +606 | +12 | +0,2%",
+    "may 2026 | 7.736 | +404 | −87 | −1,1%",
+    "jun 2026 | 8.053 | +1.034 | +83 | +0,9%",
+    "jul 2026 | 9.170 | 0 | +178 | +1,9%",
+    "ago 2026 | 9.348 | 0 | +41 | +0,4%",
+    "sep 2026 | 9.389 | 0 | −72 | −0,8%",
+    "oct 2026 | 9.317 | 0 | +73 | +0,8%",
+    "nov 2026 | 9.390 | 0 | +61 | +0,7%"
+   ],
+   "ultima_fila": "Total | 6.970 | +2.044 | +437 | +5,1%"
+  },
+  "resultado_desde-el-inicio": {
+   "oracion": null,
+   "boton_tramo_por_tramo": true
+  },
+  "tramos_desde-el-inicio": {
+   "titulo": "Mes por mes",
+   "filas": 9,
+   "grises": 9,
+   "filas_texto": [
+    "mar 2026 | 6.970 | 0 | +148 | +2,1%",
+    "abr 2026 | 7.117 | +606 | +12 | +0,2%",
+    "may 2026 | 7.736 | +404 | −87 | −1,1%",
+    "jun 2026 | 8.053 | +1.034 | +83 | +0,9%",
+    "jul 2026 | 9.170 | 0 | +178 | +1,9%",
+    "ago 2026 | 9.348 | 0 | +41 | +0,4%",
+    "sep 2026 | 9.389 | 0 | −72 | −0,8%",
+    "oct 2026 | 9.317 | 0 | +73 | +0,8%",
+    "nov 2026 | 9.390 | 0 | +61 | +0,7%"
+   ],
+   "ultima_fila": "Total | 6.970 | +2.044 | +437 | +5,1%"
+  },
+  "impresion": {
+   "tablas_en_el_anexo": 1,
+   "visibles": 1,
+   "boton_oculto": true
+  },
+  "saltos": {
+   "antes": [
+    {
+     "texto": "El 12/11 bajó USD 480 y los precios no lo explican. ¿Sacaste plata? Cargar retiro · Fue otra cosa",
+     "botones": [
+      "Cargar retiro",
+      "Fue otra cosa"
+     ]
+    },
+    {
+     "texto": "El 24/11 subió USD 350 y los precios no lo explican. ¿Falta cargar un aporte? Cargar aporte · Fue otra cosa",
+     "botones": [
+      "Cargar aporte",
+      "Fue otra cosa"
+     ]
+    }
+   ],
+   "frase_antes": "En noviembre ganaste USD 61 (+0,7% de tu plata)",
+   "despues_del_retiro": [
+    {
+     "texto": "El 24/11 subió USD 350 y los precios no lo explican. ¿Falta cargar un aporte? Cargar aporte · Fue otra cosa",
+     "botones": [
+      "Cargar aporte",
+      "Fue otra cosa"
+     ]
+    }
+   ],
+   "frase_despues_del_retiro": "En noviembre ganaste USD 541 (+5,9% de tu plata)",
+   "despues_de_fue_otra_cosa": [],
+   "al_volver": []
+  },
+  "formulario_retiro": {
+   "titulo": "Registrar un movimiento",
+   "tipo": "Saqué plata",
+   "fecha": "2026-11-12",
+   "monto": "480,00",
+   "de_donde": "De la caja",
+   "restar_de_los_saldos": false,
+   "texto": "Registrar un movimiento × Qué pasó Cobré un dividendo Cobré un cupón Vendí Saqué plata Falta cargar un aporte viejo Fecha Monto (USD) De dónde salió De la caja De la reserva de emergencia De mis inversiones (ya vendidas) Restarla ahora de mis saldos Dejala marcada si tu caja o tu reserva todavía muestran esa plata. Si ya bajaron, desmarcala: el retiro solo explica la baja. Cuenta igual que un aporte, con el signo cambiado: no es una pérdida. Cancelar Registrar"
+  },
+  "formulario_desde_el_menu": {
+   "opciones": [
+    "Cobré un dividendo",
+    "Cobré un cupón",
+    "Vendí",
+    "Saqué plata",
+    "Falta cargar un aporte viejo"
+   ],
+   "texto": "Registrar un movimiento × Qué pasó Cobré un dividendo Cobré un cupón Vendí Saqué plata Falta cargar un aporte viejo Fecha Monto (USD) De dónde salió De la caja De la reserva de emergencia De mis inversiones (ya vendidas) Restarla ahora de mis saldos Dejala marcada si tu caja o tu reserva todavía muestran esa plata. Si ya bajaron, desmarcala: el retiro solo explica la baja. Cuenta igual que un aporte, con el signo cambiado: no es una pérdida. Cancelar Registrar"
+  }
+ },
+ "errores": []
+}

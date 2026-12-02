@@ -28,11 +28,12 @@ function etapa1() {
       for (const [nombre, hacer] of Object.entries(MUNDOS)) {
         const { e } = hacer();
         for (const [per, R] of Object.entries(periodosDe(e))) {
-          const yo = R.filas[0], hoja = hojaResultado(e, R, historiaCartera(e)), [usd, pct] = hoja.cuentas;
+          const yo = R.filas[0], hoja = hojaResultado(e, R, historiaCartera(e)), [usd, sobre] = hoja.cuentas;
           cerca(resolverCuenta(usd), yo.ganancia, 0.5, `${nombre} · ${per}: la cuenta en USD`);
           cerca(usd.total.valor, yo.ganancia, 1e-9, `${nombre} · ${per}: el resultado es la ganancia`);
           si(cuentaCierra(usd), `${nombre} · ${per}: no cierra`);
-          cerca(resolverCuenta(pct), yo.rend, 1e-9, `${nombre} · ${per}: la cuenta en %`);
+          // ronda 7: el porcentaje de la hoja es la ganancia sobre tu plata promedio (el encadenado pasó a la hoja de la comparación)
+          cerca(resolverCuenta(sobre), yo.rend_plata, 1e-9, `${nombre} · ${per}: la cuenta en %`);
           si(usd.total.etq === (yo.ganancia < 0 ? 'Perdiste' : 'Ganaste'), 'la palabra sigue al signo');
         }
       }
@@ -80,7 +81,8 @@ function etapa2() {
         const m = modeloMes(e, R, per);
         si(m.frase.ganancia < 0 && m.frase.verbo === 'perdiste' && m.frase.usd === -m.frase.ganancia && m.frase.usd > 0, `${per}: ${JSON.stringify(m.frase)}`);
         si(!/−[^"]{0,14}ganancia/i.test(textos(m)), `${per}: un menos delante de "ganancia"`);
-        si(textos(m.hojas.resultado).includes('Perdiste') && !textos(m.hojas.resultado).includes('Ganaste'), `${per}: la hoja dice otra cosa`);
+        // (la tabla tramo por tramo de la ronda 7 trae "Ganaste o perdiste" como título de columna: se mira la cuenta)
+        si(textos(m.hojas.resultado.cuentas).includes('Perdiste') && !textos(m.hojas.resultado.cuentas).includes('Ganaste'), `${per}: la hoja dice otra cosa`);
       }
       const { e: ganando } = mundo({ hoy: HOY });
       const m = modeloMes(ganando, periodosDe(ganando).mes, 'mes');
@@ -101,7 +103,8 @@ function etapa2() {
         const { e } = hacer(), historia = historiaCartera(e), bench = benchmarks(e, historia.flujos);
         for (const per of ['mes', 'anio', 'todo']) {
           const R = resumenPeriodo(e, historia, bench, per), m = modeloMes(e, R, per), [yo, spy] = R.filas;
-          igual([m.frase.rend, m.frase.ganancia, m.contraSpy.rend, m.aportado, m.patrimonio], [yo.rend, yo.ganancia, spy.rend, R.aportado, e.total_usd], `${nombre} · ${per}`);
+          // ronda 7: la frase lleva el porcentaje sobre tu plata; el encadenado sigue siendo el de siempre y va en la hoja de la comparación
+          igual([m.frase.rendEncadenado, m.frase.rend, m.frase.ganancia, m.contraSpy.rend, m.contraSpy.ganancia, m.aportado, m.patrimonio], [yo.rend, yo.rend_plata, yo.ganancia, spy.rend, spy.ganancia, R.aportado, e.total_usd], `${nombre} · ${per}`);
           cerca(m.contraSpy.dif, yo.rend - spy.rend, 1e-12, 'la diferencia con SPY');
         }
       }
@@ -123,14 +126,16 @@ function etapa2() {
 
 function etapa3() {
   return [
-    ['Mes: precio de tus papeles más dólar de los CEDEAR da el resultado del período, en cada período y con cada historia', async () => {
+    ['Mes: precio de tus papeles más dólar de los CEDEAR, en dólares, da lo que ganaste o perdiste, en cada período y con cada historia', async () => {
       for (const [nombre, hacer] of Object.entries(MUNDOS)) {
         const { e } = hacer();
         for (const [per, R] of Object.entries(periodosDe(e))) {
           const o = origenResultado(R), yo = R.filas[0];
           si(o, `${nombre} · ${per}: con el ejemplo hay datos del canje`);
-          cerca(o.precio + o.dolar, yo.rend, 1e-12, `${nombre} · ${per}: precio + dólar`);
-          cerca(resolverCuenta(o.hoja.cuentas[0]), yo.rend, 1e-12, `${nombre} · ${per}: la cuenta de la hoja`);
+          cerca(o.precio + o.dolar, yo.ganancia, 1e-9, `${nombre} · ${per}: precio + dólar`);
+          cerca(resolverCuenta(o.hoja.cuentas[0]), yo.ganancia, 1e-9, `${nombre} · ${per}: la cuenta de la hoja`);
+          // y en porcentaje (por tiempo), en la segunda cuenta de la misma hoja: sigue sumando el rendimiento de siempre
+          cerca(resolverCuenta(o.hoja.cuentas[1]), yo.rend, 1e-12, `${nombre} · ${per}: la cuenta en porcentaje`);
           const m = modeloMes(e, R, per);
           si(m.hojas.origen === o.hoja || textos(m.hojas.origen) === textos(o.hoja), 'la hoja de la barra es la del modelo');
         }
@@ -140,6 +145,7 @@ function etapa3() {
       const { e } = mundoConRegistros();
       const m = modeloMes(e, periodosDe(e).mes, 'mes'), o = m.hojas.origen;
       si(/CCL/.test(o.nota) && /MEP/.test(o.nota) && o.cuentas[0].filas.map(f => f.etq).join() === 'Precio de tus papeles,Dólar de los CEDEAR', 'qué es, y los dos nombres');
+      si(o.cuentas[0].filas.every(f => f.unidad === 'usd'), 'la barra está en dólares');
       si(/^de [+−]?\d/.test(o.lineas[0][1]) && / a [+−]?\d/.test(o.lineas[0][1]), 'de cuánto a cuánto pasó: ' + o.lineas[0][1]);
       for (const k of ['resultado', 'comparacion', 'patrimonio', 'aportes']) si(!/contado con liqui/.test(textos(m.hojas[k])), `la explicación del canje no se repite en "${k}"`);
       si(!/Efecto canje|Activos/.test(textos(m)), 'los nombres viejos no aparecen');
@@ -251,12 +257,12 @@ function correcciones() {
       }
       igual([fmt.pctSigno(-0.0006), fmt.pctSigno(0.0006), fmt.esCero(0.0006)], ['−0,1%', '+0,1%', false], 'lo que no redondea a cero conserva su signo');
       igual([fmt.pctSigno(-0.00004, 2), fmt.pctSigno(-0.012)], ['−0,00%'.replace('−', '')  /* con 2 decimales −0,004% también es cero */, '−1,2%'], 'con más decimales y con signo normal');
-      // la barra: la parte que redondea a cero no se dibuja y va en gris; la otra sí
-      const [precio, dolar] = partesOrigen({ precio: -0.00004, dolar: 0.012 });
-      si(!precio.dibuja && precio.signo === 'plano' && precio.texto === '0,0%', JSON.stringify(precio));
-      si(dolar.dibuja && dolar.signo === 'sube' && dolar.texto === '+1,2%', JSON.stringify(dolar));
-      igual(partesOrigen({ precio: 0.00003, dolar: -0.00002 }).map(p => p.dibuja), [false, false], 'si las dos redondean a cero no hay barra');
-      igual(partesOrigen({ precio: -0.03, dolar: 0.012 }).map(p => [p.dibuja, p.signo]), [[true, 'baja'], [true, 'sube']], 'las dos con peso se dibujan');
+      // la barra (en dólares desde la ronda 7): la parte que redondea a USD 0 no se dibuja y va en gris; la otra sí
+      const [precio, dolar] = partesOrigen({ precio: -0.2, dolar: 12 });
+      si(!precio.dibuja && precio.signo === 'plano' && precio.texto === fmt.usd(0), JSON.stringify(precio));
+      si(dolar.dibuja && dolar.signo === 'sube' && dolar.texto === fmt.usdSigno(12), JSON.stringify(dolar));
+      igual(partesOrigen({ precio: 0.3, dolar: -0.2 }).map(p => p.dibuja), [false, false], 'si las dos redondean a cero no hay barra');
+      igual(partesOrigen({ precio: -300, dolar: 120 }).map(p => [p.dibuja, p.signo, p.texto]), [[true, 'baja', fmt.usdSigno(-300)], [true, 'sube', fmt.usdSigno(120)]], 'las dos con peso se dibujan');
       // en ninguna hoja de Mes aparece "−0,0%" ni "+0,0%"
       for (const [nombre, hacer] of Object.entries(MUNDOS)) {
         const { e } = hacer();

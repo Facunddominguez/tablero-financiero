@@ -144,9 +144,9 @@ function trimestral(ctx) {
 const tablaAportes = lista => {
   const orden = lista.slice().sort((a, b) => a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0);
   return tabla([
-    { titulo: 'Fecha', celda: a => [fmt.fecha(a.fecha), a.fecha_estimada ? chip('estimada', 'alerta') : null] },
+    { titulo: 'Fecha', celda: a => [fmt.fecha(a.fecha), a.fecha_estimada ? chip('estimada', 'alerta') : null, a.retiro ? chip('retiro') : null] },
     { titulo: 'USD', num: 1, celda: a => fmt.num(a.usd, 2) },
-  ], orden, { pie: ['Total', fmt.num(suma(orden, a => a.usd), 2)] });
+  ], orden, { pie: ['Total (los retiros restan)', fmt.num(suma(orden, a => a.usd), 2)] });
 };
 function anual(ctx) {
   const e = ctx.estado, d = e.datos;
@@ -175,8 +175,8 @@ function anual(ctx) {
       { titulo: 'Fecha', celda: l => fmt.fecha(l.fecha_compra) }, { titulo: 'Especie', celda: l => l.ticker }, { titulo: 'Cantidad', num: 1, celda: l => fmt.cant(l.cantidad) },
       { titulo: 'Precio', num: 1, celda: l => `${l.moneda === 'USD' ? 'USD' : '$'} ${fmt.num(l.precio_compra, l.precio_compra < 100 ? 4 : 2)}` }, { titulo: 'Gastos $', num: 1, celda: l => fmt.num(l.gastos || 0, 2) }, { titulo: 'MEP del día', num: 1, celda: l => fmt.num(l.mep_dia, 2) },
     ], compras.slice().sort((a, b) => a.fecha_compra < b.fecha_compra ? -1 : 1)) : h('p.nota', 'Sin compras en el año.')),
-    sec(`Aportes externos de ${anio}`, aportes.length ? tablaAportes(aportes) : h('p.nota', 'Sin aportes en el año.')),
-    d.cashflows_externos_usd.length > aportes.length ? sec('Todos los aportes externos', h('details.otra-forma',
+    sec(`Aportes y retiros de ${anio}`, aportes.length ? tablaAportes(aportes) : h('p.nota', 'Sin aportes ni retiros en el año.')),
+    d.cashflows_externos_usd.length > aportes.length ? sec('Todos los aportes y retiros', h('details.otra-forma',
       h('summary', `Ver los ${d.cashflows_externos_usd.length} desde el ${fmt.fecha(d.cashflows_externos_usd.map(a => a.fecha).sort()[0])}`),
       tablaAportes(d.cashflows_externos_usd))) : null,
     h('p.descargo', 'Los valores en pesos usan el dólar MEP indicado arriba; para Bienes Personales corresponde la valuación oficial al 31/12.'));

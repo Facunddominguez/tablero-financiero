@@ -136,14 +136,23 @@ function importarExcel(ctx) {
   return d;
 }
 
-// ---------- Registrar cobro, venta o aporte histórico ----------
+// ---------- Registrar cobro, venta, retiro o aporte histórico ----------
+// `inicial`: el tipo ('dividendo', 'cupon', 'venta', 'retiro', 'aporte_historico') o { tipo, fecha, usd, descontar } para abrirlo ya completado (el aviso de salto de Mes).
+const TIPOS_MOVIMIENTO = { dividendo: 'Cobré un dividendo', cupon: 'Cobré un cupón', venta: 'Vendí', retiro: 'Saqué plata', aporte_historico: 'Falta cargar un aporte viejo' };
+const DE_DONDE = { caja: 'De la caja', reserva: 'De la reserva de emergencia', inversiones: 'De mis inversiones (ya vendidas)' };
 function registrarMovimiento(ctx, inicial = 'dividendo') {
-  const e = ctx.estado;
-  const fTipo = h('select', ['dividendo', 'cupon', 'venta', 'aporte_historico'].map(t => h('option', { value: t, selected: t === inicial }, { dividendo: 'Cobré un dividendo', cupon: 'Cobré un cupón', venta: 'Vendí', aporte_historico: 'Falta cargar un aporte viejo' }[t])));
+  const e = ctx.estado, pre = typeof inicial === 'object' ? inicial : { tipo: inicial };
+  inicial = pre.tipo;
+  const fTipo = h('select', Object.entries(TIPOS_MOVIMIENTO).map(([t, texto]) => h('option', { value: t, selected: t === inicial }, texto)));
   const fTicker = h('select', e.posiciones.map(p => h('option', { value: p.ticker }, p.ticker)));
-  const fFecha = entrada({ type: 'date', inputmode: null, value: e.hoy, max: e.hoy });
-  const fUsd = entrada({ placeholder: '0,00' }), fCant = entrada({ inputmode: 'numeric' }), fPrecio = entrada(), fGastos = entrada({ value: '0' }), fMep = entrada({ value: fmt.num(e.mep, 2) });
+  const fFecha = entrada({ type: 'date', inputmode: null, value: pre.fecha || e.hoy, max: e.hoy });
+  const fUsd = entrada({ placeholder: '0,00', value: pre.usd > 0 ? fmt.num(pre.usd, 2) : '' }), fCant = entrada({ inputmode: 'numeric' }), fPrecio = entrada(), fGastos = entrada({ value: '0' }), fMep = entrada({ value: fmt.num(e.mep, 2) });
   const cTicker = campo('Activo', fTicker), cUsd = campo('Monto (USD)', fUsd);
+  // Saqué plata: de dónde salió, y si todavía hay que restarla de los saldos (si ya bajaron, el retiro solo explica la baja)
+  const fDe = h('select', Object.entries(DE_DONDE).map(([k, texto]) => h('option', { value: k }, texto)));
+  const fDescontar = h('input', { type: 'checkbox', checked: pre.descontar !== false });
+  const retiro = h('div', campo('De dónde salió', fDe),
+    h('label.casilla', fDescontar, h('span', 'Restarla ahora de mis saldos'), h('small', 'Dejala marcada si tu caja o tu reserva todavía muestran esa plata. Si ya bajaron, desmarcala: el retiro solo explica la baja. Cuenta igual que un aporte, con el signo cambiado: no es una pérdida.')));
   const justo = h('div.nota-precios');
   const venta = h('div', justo, h('div.fila-campos', campo('Cantidad', fCant), campo('Precio $ por unidad', fPrecio)), h('div.fila-campos', campo('Gastos $', fGastos), campo('Dólar MEP', fMep)),
     h('p.nota', 'Antes de vender: la ida y vuelta no debería costar más de lo que fija la regla C2.'));
@@ -159,7 +168,7 @@ function registrarMovimiento(ctx, inicial = 'dividendo') {
       notaPrecios(ctx, pintarJusto),
     ] : h('p.nota', `${textoVentana(e.feriados, e.hoy, { vender: true })} ${p.tipo === 'cedear' ? avisoPrecioJusto(e) || `Sin precio justo para ${p.ticker}.` : 'El precio justo es solo para CEDEARs.'}`));
   };
-  const ver = () => { const t = fTipo.value; venta.hidden = t !== 'venta'; cUsd.hidden = t === 'venta'; cTicker.hidden = t === 'aporte_historico'; if (t === 'venta') pintarJusto(); };
+  const ver = () => { const t = fTipo.value; venta.hidden = t !== 'venta'; retiro.hidden = t !== 'retiro'; cUsd.hidden = t === 'venta'; cTicker.hidden = t === 'aporte_historico' || t === 'retiro'; if (t === 'venta') pintarJusto(); };
   fTipo.addEventListener('change', ver); fTicker.addEventListener('change', ver); ver();
   const d = dialogo('Registrar un movimiento', h('form.formulario', {
     onsubmit: async ev => {
@@ -176,13 +185,18 @@ function registrarMovimiento(ctx, inicial = 'dividendo') {
       } else {
         const usd = aNumero(fUsd.value);
         if (!(usd > 0)) { error.textContent = 'Completá el monto en dólares.'; return; }
-        evento = t === 'aporte_historico' ? { tipo: 'aporte_historico', fecha, usd } : { tipo: 'cobro', fecha, ticker: fTicker.value, clase: t, usd };
-        texto = t === 'aporte_historico' ? `Aporte histórico cargado: ${fmt.usd(usd, 2)} del ${fmt.fecha(fecha)}` : `Cobro de ${t === 'cupon' ? 'cupón' : 'dividendo'} de ${fTicker.value}: ${fmt.usd(usd, 2)}`;
+        if (t === 'retiro') {
+          evento = { tipo: 'retiro', fecha, usd, de: fDe.value, descontar: fDescontar.checked, mep: e.mep };
+          texto = `Retiro de ${fmt.usd(usd, 2)} ${DE_DONDE[fDe.value].toLowerCase()} el ${fmt.fecha(fecha)}`;
+        } else {
+          evento = t === 'aporte_historico' ? { tipo: 'aporte_historico', fecha, usd } : { tipo: 'cobro', fecha, ticker: fTicker.value, clase: t, usd };
+          texto = t === 'aporte_historico' ? `Aporte histórico cargado: ${fmt.usd(usd, 2)} del ${fmt.fecha(fecha)}` : `Cobro de ${t === 'cupon' ? 'cupón' : 'dividendo'} de ${fTicker.value}: ${fmt.usd(usd, 2)}`;
+        }
       }
       await ctx.registrar(evento, { tipo: 'decision', fecha: e.hoy, texto });
       d.close();
     },
-  }, campo('Qué pasó', fTipo), h('div.fila-campos', cTicker, campo('Fecha', fFecha)), cUsd, venta, error,
+  }, campo('Qué pasó', fTipo), h('div.fila-campos', cTicker, campo('Fecha', fFecha)), cUsd, retiro, venta, error,
     h('div.acciones', boton('Cancelar', () => d.close(), 'fantasma'), h('button.boton.primario', { type: 'submit' }, 'Registrar'))), { ancho: '30rem' });
   return d;
 }
@@ -425,7 +439,7 @@ function filasSenales(e) {
 function fuentes(ctx) {
   const e = ctx.estado, m = e.mercado || {}, d = e.datos;
   const cuando = iso => !iso ? '—' : iso.length > 10 ? `${fmt.fecha(iso.slice(0, 10))} · ${fmt.hace(iso)}` : fmt.fecha(iso);
-  const ultimoAporte = d.cashflows_externos_usd[d.cashflows_externos_usd.length - 1];
+  const ultimoAporte = d.cashflows_externos_usd.filter(a => a.usd > 0).at(-1); // los retiros no son aportes
   const filas = [
     ['Dólar MEP y CCL', 'dolarapi.com', m.fx?.fecha || m.fx?.actualizado, m.fx?.stale],
     ['CEDEARs', 'data912.com', m.cedears?.actualizado, m.cedears?.stale],
@@ -524,7 +538,7 @@ function respaldo(ctx) {
 
 const SECCIONES = {
   importar: ['Excel de Balanz', 'Actualiza lotes y cantidades', importarExcel],
-  movimiento: ['Registrar un movimiento', 'Dividendo, cupón, venta o un aporte viejo', registrarMovimiento],
+  movimiento: ['Registrar un movimiento', 'Dividendo, cupón, venta, retiro o un aporte viejo', registrarMovimiento],
   decisiones: ['Anotar una decisión', 'Qué hiciste y por qué', decisiones],
   prediccion: ['Anotar una predicción', 'Qué esperás, con qué probabilidad y hasta cuándo', nuevaPrediccion],
   sincronizar: ['Sincronizar', 'Ver tus cambios en otros dispositivos', sincronizar],

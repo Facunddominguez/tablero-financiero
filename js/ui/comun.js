@@ -19,17 +19,35 @@ export function dialogo(titulo, cuerpo, { ancho, clase } = {}) {
 const claseSigno = n => n > 0 ? 'sube' : n < 0 ? 'baja' : '';
 // El total de una cuenta: gris si es cero (un porcentaje que redondea a 0,0% también).
 const claseTotal = t => (['pct', 'porc', 'pp'].includes(t.unidad) ? fmt.esCero(t.valor, t.dec ?? 1) : t.valor === 0) ? 'plano' : claseSigno(t.valor) || 'plano';
-export function cuentaNodo(c) {
+// `plano`: sin números que se tocan (el anexo del PDF no los necesita).
+export function cuentaNodo(c, { plano = false } = {}) {
   const fila = (op, etq, val, clase = '') => h('p.cuenta-fila' + (clase ? '.' + clase : ''), h('span.cuenta-op', op), h('span.cuenta-etq', etq), h('strong.cuenta-val', val));
   return h('div.cuenta',
     c.titulo ? h('p.cuenta-titulo', c.titulo) : null,
-    c.filas.map((f, i) => fila(i === 0 ? '' : f.op || '+', f.etq, textoValor(f.valor, f.unidad, f))),
+    // un renglón puede traer su propia hoja (de qué estaba hecho ese valor): el número se toca
+    c.filas.map((f, i) => fila(i === 0 ? '' : f.op || '+', f.etq, f.hoja && !plano ? explicable(textoValor(f.valor, f.unidad, f), f.hoja, { etiqueta: `${f.etq}, ${textoValor(f.valor, f.unidad, f)}` }) : textoValor(f.valor, f.unidad, f))),
     h('p.cuenta-fila.cuenta-total.' + claseTotal(c.total), h('span.cuenta-op', '='), h('span.cuenta-etq', c.total.etq), h('strong.cuenta-val', textoValor(c.total.valor, c.total.unidad, c.total))));
 }
-export function cuerpoHoja(hoja) {
-  return h('div.hoja', (hoja.cuentas || []).map(cuentaNodo),
+// Una tabla de una hoja: { columnas, filas: [{ celdas, estimado }], pie }. Una celda es un texto o { t, signo } (signo: 'sube' | 'baja' | 'plano').
+export function tablaHoja(t) {
+  const celda = (c, i, tag) => { const o = typeof c === 'object' ? c : { t: c }; return h(`${tag}${i ? '.num' : ''}${o.signo ? '.' + o.signo : ''}`, o.t); };
+  return h('div.tabla-caja', h('table.tabla.compacta.tabla-tramos',
+    h('thead', h('tr', t.columnas.map((c, i) => h('th' + (i ? '.num' : ''), c)))),
+    h('tbody', t.filas.map(f => h('tr' + (f.estimado ? '.estimado' : ''), f.celdas.map((c, i) => celda(c, i, 'td'))))),
+    t.pie ? h('tfoot', h('tr', t.pie.map((c, i) => celda(c, i, 'td')))) : null));
+}
+// `completa`: en el PDF las hojas van con su tabla a la vista, no detrás de un botón.
+export function cuerpoHoja(hoja, { completa = false } = {}) {
+  return h('div.hoja', (hoja.cuentas || []).map(c => cuentaNodo(c, { plano: completa })),
+    hoja.oracion ? h('p.hoja-oracion', hoja.oracion) : null,
+    hoja.tabla ? tablaHoja(hoja.tabla) : null,
     hoja.lineas?.length ? h('dl.hoja-lineas', hoja.lineas.map(([e, t]) => [h('dt', e), h('dd', t)])) : null,
-    hoja.nota ? h('p.nota', hoja.nota) : null);
+    hoja.nota ? h('p.nota', hoja.nota) : null,
+    // al pie de la hoja, un tercer nivel de detalle: se abre desde un botón (y en el PDF se imprime entero)
+    hoja.detalle ? [
+      h('div.hoja-pie.no-imprimir', h('button.boton.chico.fantasma', { type: 'button', onclick: () => abrirHoja(hoja.detalle.hoja) }, hoja.detalle.etq)),
+      completa ? h('div.solo-imprimir', h('p.cuenta-titulo', hoja.detalle.hoja.titulo), cuerpoHoja(hoja.detalle.hoja)) : null,
+    ] : null);
 }
 // Abre la hoja desde abajo (el diálogo de siempre). Devuelve el diálogo.
 export const abrirHoja = hoja => dialogo(hoja.titulo, cuerpoHoja(hoja), { clase: 'hoja-abajo' });
