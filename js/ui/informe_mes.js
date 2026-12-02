@@ -88,7 +88,7 @@ function seccionBloques(filas) {
 
 // ---------- Aviso de la historia ----------
 // El detalle de "falta o sobra plata en tu historia", con qué hacer.
-function detalleHistoria(ctx, a) {
+function detalleHistoria(ctx, a, cerrar) {
   const { cierre, desfase, brecha } = a;
   const f = cierre && fmt.fecha(cierre.fecha), dif = fmt.usd(Math.abs(desfase)), falta = desfase > 0;
   return h('div.aviso-cierre',
@@ -102,12 +102,12 @@ function detalleHistoria(ctx, a) {
     ] : null,
     brecha ? h('p', `Lo que hoy tenés costó ${fmt.usd(brecha.costo)} y los aportes cargados suman ${fmt.usd(brecha.aportado)}: si falta cargar algún aporte, lo anterior a tus registros diarios es menos preciso.`) : null,
     h('div.acciones.izq',
-      falta || brecha ? boton('Cargar un aporte viejo', () => { ctx.menu('movimiento', 'aporte_historico'); }, 'chico.primario') : null,
-      boton('Ver mis aportes cargados', () => { location.hash = 'informes/contador'; }, 'chico.fantasma')),
+      falta || brecha ? boton('Cargar un aporte viejo', () => { cerrar(); ctx.menu('movimiento', 'aporte_historico'); }, 'chico.primario') : null,
+      boton('Ver mis aportes cargados', () => { cerrar(); location.hash = 'informes/contador'; }, 'chico.fantasma')),
     h('p.nota', 'Mientras tanto, tu patrimonio de hoy y "Mes" están bien. "Año" y "Desde el inicio" son aproximados.'));
 }
 function lineaHistoria(ctx, a) {
-  const abrir = () => dialogo('Tu historia', detalleHistoria(ctx, a), { clase: 'hoja-abajo' });
+  const abrir = () => { const d = dialogo('Tu historia', detalleHistoria(ctx, a, () => d.close()), { clase: 'hoja-abajo' }); };
   return h('p.aviso-linea.alerta', h('span', a.linea), ' ', h('button.enlace', { type: 'button', onclick: abrir }, 'Ver'));
 }
 
