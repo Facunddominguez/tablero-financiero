@@ -134,6 +134,38 @@ export function origenResultado(R) {
   };
 }
 
+// ---------- Etapa 4: gráfico y bloques ----------
+// Las series del gráfico: tu cartera contra SPY y, apagado de entrada, el núcleo ideal. En USD o en %.
+export function seriesGrafico(R) {
+  const nombres = R.nombres.map(n => n.replace(/^Núcleo /, 'Núcleo ideal '));
+  return {
+    puntos: R.puntos, nombres, usd: R.usd, pct: R.pct.map(serie => serie.map(x => x * 100)),
+    visibles: nombres.map((n, i) => i < 2), // el núcleo ideal se prende desde la leyenda
+    ultimoRec: R.puntos.reduce((m, p, i) => p.rec ? i : m, -1), // hasta acá la línea de tu cartera es estimada (va punteada)
+  };
+}
+
+// Una fila por bloque, desde cada compra y solo con lo que hoy tenés. `filas`: rendimientoPorBloque(e).
+export function modeloBloques(filas) {
+  return filas.map(f => {
+    const nombre = f.nombre.replace(/ \(todo\)$/, '');
+    const tasa = f.reciente ? null : f.xirr;
+    const leGano = !f.reciente && f.xirr != null && f.xirr_spy != null ? f.xirr >= f.xirr_spy : null;
+    const resultado = { titulo: 'Cuánto ganaste o perdiste', filas: [{ etq: 'Vale hoy', valor: f.valor, unidad: 'usd' }, { etq: 'Costó', valor: f.costo, unidad: 'usd', op: '−' }], total: { etq: f.ganancia < 0 ? 'Perdiste' : 'Ganaste', valor: f.ganancia, unidad: 'usd', abs: true } };
+    const anual = f.reciente || f.xirr == null ? null : f.xirr_activos != null
+      ? { titulo: 'Tasa anual desde cada compra', filas: [{ etq: 'Precio de tus papeles', valor: f.xirr_activos, unidad: 'pct' }, { etq: 'Dólar de los CEDEAR', valor: f.xirr - f.xirr_activos, unidad: 'pct', op: '+' }], total: { etq: 'Tasa anual', valor: f.xirr, unidad: 'pct' } }
+      : { titulo: 'Tasa anual desde cada compra', filas: [{ etq: 'Tasa anual', valor: f.xirr, unidad: 'pct' }], total: { etq: 'Tasa anual', valor: f.xirr, unidad: 'pct' } };
+    const lineas = [['Antigüedad media', `${fmt.num(f.meses, 0)} ${Math.round(f.meses) === 1 ? 'mes' : 'meses'}`],
+      ...(f.reciente ? [['Tasa anual', 'todavía no dice nada']] : [['La misma plata en el núcleo', f.xirr_nucleo == null ? '—' : fmt.pctSigno(f.xirr_nucleo)], ['La misma plata en SPY', f.xirr_spy == null ? '—' : fmt.pctSigno(f.xirr_spy)]])];
+    return {
+      nombre, ganancia: f.ganancia, tasa, leGano, reciente: f.reciente,
+      etiqueta: `${nombre}: ${f.ganancia < 0 ? 'perdiste' : 'ganaste'} USD ${fmt.num(Math.abs(f.ganancia))}${tasa == null ? '' : `, ${fmt.pctSigno(tasa, 1)} por año`}${leGano == null ? '' : leGano ? ', le ganó a SPY' : ', no le ganó a SPY'}`,
+      hoja: { titulo: nombre, cuentas: [resultado, ...(anual ? [anual] : [])], lineas, nota: f.reciente ? 'Con menos de tres meses de antigüedad media, la tasa anual todavía no dice nada.' : 'La tasa anual cuenta cada compra desde su fecha y la compara con haber puesto esa misma plata, esos mismos días, en el núcleo o en SPY con CEDEAR.' },
+      explicables: [{ id: 'ganancia', valor: f.ganancia, unidad: 'usd', cuenta: 0 }, ...(anual ? [{ id: 'tasa', valor: f.xirr, unidad: 'pct', cuenta: 1 }] : [])],
+    };
+  });
+}
+
 // "Falta plata en tu historia: USD 330": el aviso, en una línea, y lo que dice al abrirlo. null si la historia cierra.
 // `historia`: historiaCartera(e).
 export function avisoHistoria(e, historia) {

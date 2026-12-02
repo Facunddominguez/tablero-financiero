@@ -2,7 +2,7 @@
 import { h, fmt, fechas, suma, poner } from '../util.js';
 import { costosAnuales, rendimientoPorBloque, historiaCartera, resumenPeriodo, benchmarks } from '../finanzas.js';
 import { tabla, chip, boton, NIVEL, cargarScript, CDN, coloresSeries, signoClase, explicable, ayudaExplicable, dialogo } from './comun.js';
-import { PERIODOS, modeloMes, avisoHistoria, origenResultado } from '../informe_mes.js';
+import { PERIODOS, modeloMes, avisoHistoria, origenResultado, seriesGrafico, modeloBloques } from '../informe_mes.js';
 
 const color = (n, txt) => h('span.' + (signoClase(n) || 'plano'), txt);
 const sec = (titulo, ...c) => h('section', h('h2', titulo), c);
@@ -36,27 +36,55 @@ export function seccionOrigen(R, titulo = 'De dónde vino el resultado') {
   return sec(titulo, o ? barraOrigen(o) : h('p.nota', 'Todavía no hay datos del dólar de los CEDEAR: aparecen cuando se actualicen los precios.'));
 }
 
-// ---------- Gráficos ----------
-function graficoLineas(puntos, nombres, series, op) {
-  const lienzo = h('canvas', { role: 'img', 'aria-label': op.aria });
-  cargarScript(CDN.chart).then(() => {
+// ---------- Gráfico ----------
+// Un solo gráfico, en USD o en %. Tu cartera contra SPY; el núcleo ideal arranca apagado y se prende desde la leyenda.
+function graficoMes(R) {
+  const S = seriesGrafico(R);
+  if (R.puntos.length < 3) return h('p.nota', 'El gráfico aparece a partir del tercer día con datos del período.');
+  let unidad = 'usd', chart = null;
+  const visibles = [...S.visibles];
+  const lienzo = h('canvas', { role: 'img', 'aria-label': 'Evolución de tu cartera contra SPY' });
+  const dibujar = () => cargarScript(CDN.chart).then(() => {
     if (!lienzo.isConnected) return;
-    const c = coloresSeries();
-    new Chart(lienzo, {
+    chart?.destroy();
+    const c = coloresSeries(), pct = unidad === 'pct', series = pct ? S.pct : S.usd, p = S.puntos;
+    chart = new Chart(lienzo, {
       type: 'line',
-      data: { labels: puntos.map(p => `${p.f.slice(8, 10)}/${p.f.slice(5, 7)}/${p.f.slice(2, 4)}`), datasets: series.map((data, i) => ({ label: nombres[i], data, borderColor: c.series[i], backgroundColor: c.series[i], borderWidth: 2, pointRadius: puntos.length > 40 ? 0 : 2.5, pointHoverRadius: 5, tension: 0, ...(i === 0 && op.punteadoHasta >= 0 ? { segment: { borderDash: g => g.p1DataIndex <= op.punteadoHasta ? [5, 4] : undefined } } : {}) })) },
+      data: { labels: p.map(x => `${x.f.slice(8, 10)}/${x.f.slice(5, 7)}/${x.f.slice(2, 4)}`), datasets: series.map((data, i) => ({ label: S.nombres[i], data, hidden: !visibles[i], borderColor: c.series[i], backgroundColor: c.series[i], borderWidth: 2, pointRadius: p.length > 40 ? 0 : 2.5, pointHoverRadius: 5, tension: 0, ...(i === 0 && S.ultimoRec >= 0 ? { segment: { borderDash: g => g.p1DataIndex <= S.ultimoRec ? [5, 4] : undefined } } : {}) })) },
       options: {
         animation: false, responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
-        plugins: { legend: { display: false }, tooltip: { callbacks: { label: x => ` ${x.dataset.label}: ${op.tip(x.parsed.y)}` }, bodyFont: { family: c.num } } },
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: x => ` ${x.dataset.label}: ${pct ? fmt.pctSigno(x.parsed.y / 100, 1) : fmt.usd(x.parsed.y)}` }, bodyFont: { family: c.num } } },
         scales: {
-          x: { grid: { display: false }, ticks: { color: c.tinta2, maxTicksLimit: 6, font: { family: c.num, size: 11 } }, border: { color: c.linea } },
-          y: { grid: { color: op.cero ? (g => g.tick.value === 0 ? c.tinta2 : c.linea) : c.linea }, ticks: { color: c.tinta2, font: { family: c.num, size: 11 }, callback: op.y }, border: { display: false } },
+          x: { grid: { display: false }, ticks: { color: c.tinta2, maxTicksLimit: 5, font: { family: c.num, size: 11 } }, border: { color: c.linea } },
+          y: { grid: { color: pct ? (g => g.tick.value === 0 ? c.tinta2 : c.linea) : c.linea }, ticks: { color: c.tinta2, font: { family: c.num, size: 11 }, callback: v => pct ? fmt.num(v, 0) + '%' : fmt.num(v) }, border: { display: false } },
         },
       },
     });
   }).catch(() => {});
-  return [h('div.leyenda-linea', nombres.map((n, i) => h('span', h('i', { style: `background:var(--serie-${i + 1})` }), n)),
-    op.punteadoHasta >= 0 ? h('span', h('i.punteada'), 'estimado') : null), h('div.grafico', lienzo)];
+  const unidades = [['usd', 'USD'], ['pct', '%']].map(([k, t]) => h('button', { type: 'button', 'aria-pressed': String(k === unidad), onclick: () => { unidad = k; unidades.forEach((b, i) => b.setAttribute('aria-pressed', String(['usd', 'pct'][i] === unidad))); dibujar(); } }, t));
+  const leyenda = S.nombres.map((n, i) => {
+    const b = h('button.leyenda-btn', { type: 'button', 'aria-pressed': String(visibles[i]), onclick: () => {
+      visibles[i] = !visibles[i]; b.setAttribute('aria-pressed', String(visibles[i]));
+      if (chart) { chart.setDatasetVisibility(i, visibles[i]); chart.update(); }
+    } }, h('i', { style: `background:var(--serie-${i + 1})` }), n);
+    return b;
+  });
+  dibujar();
+  return [
+    h('div.grafico-cab', h('div.leyenda-linea', leyenda, S.ultimoRec >= 0 ? h('span', h('i.punteada'), 'estimado') : null), h('div.conmutador.chico', { role: 'group', 'aria-label': 'Unidad del gráfico' }, unidades)),
+    h('div.grafico.grafico-mes', lienzo)];
+}
+
+// ---------- Por bloque ----------
+function seccionBloques(e) {
+  const filas = modeloBloques(rendimientoPorBloque(e));
+  if (!filas.length) return null;
+  return sec('Por bloque', h('p.nota', 'Desde cada compra y solo lo que tenés hoy: no cuenta lo vendido ni la reserva.'),
+    h('ul.bloques', filas.map(b => h('li', explicable(h('span.bloque',
+      h('span.bloque-nombre', b.nombre),
+      h('span.bloque-res.' + (b.ganancia < 0 ? 'baja' : 'sube'), `${b.ganancia < 0 ? 'Perdiste' : 'Ganaste'} USD ${fmt.num(Math.abs(b.ganancia))}`),
+      h('span.bloque-tasa', b.tasa == null ? 'menos de 3 meses' : `${fmt.pctSigno(b.tasa, 1)} por año`,
+        b.leGano == null ? null : h('span.' + (b.leGano ? 'sube' : 'baja'), b.leGano ? ' · le ganó a SPY' : ' · no le ganó a SPY'))), b.hoja, { clase: 'fila', etiqueta: b.etiqueta })))));
 }
 
 // ---------- Aviso de la historia ----------
@@ -105,22 +133,13 @@ function contenidoMes(ctx, datos, per) {
 
   // ----- lo que todavía no se resumió (etapas 3 a 5) -----
   const C3 = d.reglas.find(x => x.id === 'C3'), c = costosAnuales(e);
-  const bloques = rendimientoPorBloque(e);
-  const pcPeriodo = R.pct.map(serie => serie.map(x => x * 100));
-  const ultimoRec = R.puntos.reduce((m, p, i) => p.rec ? i : m, -1);
   const hechos = (d.decisiones || []).filter(x => fechas.mes(x.fecha) === fechas.mes(e.hoy));
   const tareas = ctx.plan.pasos.filter(p => !p.informativo);
-  const tasa = (f, k) => f.reciente || f[k] == null ? '—' : [color(f[k], fmt.pctSigno(f[k])), f[k + '_activos'] == null ? null : h('span.desglose', h('span', `precio ${fmt.pctSigno(f[k + '_activos'])}`), h('span', `dólar ${fmt.pctSigno(f[k] - f[k + '_activos'])}`))];
   return [
     frase, vs, datosFila, aviso ? lineaHistoria(ctx, aviso) : null,
     M.origen ? sec('De dónde vino el resultado', barraOrigen(M.origen)) : null,
-    sec('Evolución en USD', R.puntos.length < 3 ? h('p.nota', 'El gráfico aparece a partir del tercer día con datos en el período.') : graficoLineas(R.puntos, R.nombres, R.usd, { aria: 'Evolución del patrimonio contra los benchmarks', y: v => fmt.num(v), tip: v => fmt.usd(v), punteadoHasta: ultimoRec })),
-    R.puntos.length < 3 ? null : sec('Evolución en %', graficoLineas(R.puntos, R.nombres, pcPeriodo, { aria: 'Rendimiento acumulado en % contra los benchmarks', y: v => fmt.num(v, 0) + '%', tip: v => fmt.pctSigno(v / 100, 1), cero: true, punteadoHasta: ultimoRec })),
-    sec('Por bloque, desde cada compra (tasa anual)', tabla([
-      { titulo: '', celda: f => h('strong', f.nombre) }, { titulo: 'Costó', num: 1, celda: f => fmt.num(f.costo) }, { titulo: 'Vale', num: 1, celda: f => fmt.num(f.valor) },
-      { titulo: 'Ganancia', num: 1, celda: f => color(f.ganancia, fmt.signo(f.ganancia)) }, { titulo: 'Antigüedad', num: 1, celda: f => `${fmt.num(f.meses, 0)} m` },
-      { titulo: 'Anual', num: 1, celda: f => tasa(f, 'xirr') }, { titulo: 'En el núcleo', num: 1, celda: f => tasa(f, 'xirr_nucleo') }, { titulo: 'En SPY', num: 1, celda: f => tasa(f, 'xirr_spy') },
-    ], bloques)),
+    sec('Evolución', graficoMes(R)),
+    seccionBloques(e),
     sec('Cumplimiento de reglas', tablaReglas(ctx.plan.reglas)),
     sec('Qué se hizo', hechos.length ? h('ul.lista-simple', hechos.map(x => h('li', `${fmt.fecha(x.fecha)} · ${x.texto}`))) : h('p.nota', 'Nada registrado este mes.')),
     sec('Qué sigue', tareas.length ? h('ul.lista-simple', tareas.map(p => h('li', p.titulo))) : h('p', `Todo en orden. Próxima acción: ${fmt.fecha(ctx.plan.proxima.fecha)}, ${ctx.plan.proxima.texto}.`)),

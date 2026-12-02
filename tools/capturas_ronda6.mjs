@@ -36,7 +36,7 @@ for (const nombre of PERIODOS) {
       const d = document.querySelector('dialog[open]');
       return d ? { titulo: d.querySelector('h2')?.innerText, totales: [...d.querySelectorAll('.cuenta-total')].map(x => x.innerText.replace(/\s+/g, ' ')), palabras: d.innerText.split(/\s+/).filter(Boolean).length } : null;
     });
-    revision.push({ texto, aria: aria === `${texto}, ver cómo se calcula`, hoja });
+    revision.push({ texto, aria: aria.endsWith(', ver cómo se calcula') && aria.length > 25, hoja });
     if (i === 0 && nombre === PERIODOS[0]) await pagina.screenshot({ path: join(salida, `${etiqueta}-mes-hoja.png`) });
     await pagina.keyboard.press('Escape'); await pagina.waitForTimeout(100);
   }

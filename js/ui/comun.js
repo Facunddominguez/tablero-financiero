@@ -33,8 +33,9 @@ export function cuerpoHoja(hoja) {
 export const abrirHoja = hoja => dialogo(hoja.titulo, cuerpoHoja(hoja), { clase: 'hoja-abajo' });
 
 // El número se ve subrayado con puntos; al tocarlo se abre la hoja con la cuenta. Es un botón con su nombre completo para lectores de pantalla.
-export function explicable(valor, hoja, { clase = '' } = {}) {
-  const texto = typeof valor === 'string' || typeof valor === 'number' ? String(valor) : valor.textContent;
+// `etiqueta`: lo que lee un lector de pantalla si el contenido no es un número suelto (una fila entera, por ejemplo).
+export function explicable(valor, hoja, { clase = '', etiqueta } = {}) {
+  const texto = etiqueta || (typeof valor === 'string' || typeof valor === 'number' ? String(valor) : valor.textContent);
   return h('button.explicable' + (clase ? '.' + clase : ''), { type: 'button', 'aria-label': `${texto}, ver cómo se calcula`, onclick: () => abrirHoja(hoja) }, valor);
 }
 

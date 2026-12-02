@@ -1,9 +1,9 @@
 // Pruebas públicas de la ronda 6 (sin datos privados): Informes → Mes, claro y corto. Corren junto con js/pruebas_publicas.js.
 import { igual, si, cerca, mundo } from './pruebas_ronda2.js';
 import { snapshotDe } from './estado.js';
-import { historiaCartera, benchmarks, resumenPeriodo } from './finanzas.js';
+import { historiaCartera, benchmarks, resumenPeriodo, rendimientoPorBloque } from './finanzas.js';
 import { resolverCuenta, cuentaCierra } from './cuenta.js';
-import { hojaResultado, PERIODOS, modeloMes, avisoHistoria, origenResultado } from './informe_mes.js';
+import { hojaResultado, PERIODOS, modeloMes, avisoHistoria, origenResultado, seriesGrafico, modeloBloques } from './informe_mes.js';
 
 const HOY = '2026-11-30';
 // El mundo de ejemplo tal como lo ve la app: con registros diarios (la app guarda uno cada día que se abre). `valores`: { fecha: patrimonio }.
@@ -131,6 +131,44 @@ function etapa3() {
   ];
 }
 
+function etapa4() {
+  return [
+    ['Gráfico: un solo gráfico con tu cartera y SPY a la vista y el núcleo ideal apagado, en USD y en %', async () => {
+      const { e } = mundoConRegistros();
+      for (const [per, R] of Object.entries(periodosDe(e))) {
+        const S = seriesGrafico(R);
+        igual(S.nombres, ['Tu cartera', 'SPY', 'Núcleo ideal 50/30/10/10'], per + ': nombres');
+        igual(S.visibles, [true, true, false], per + ': el núcleo ideal arranca apagado');
+        si(S.usd.length === 3 && S.pct.length === 3 && S.usd.every(x => x.length === S.puntos.length) && S.pct.every(x => x.length === S.puntos.length), per + ': mismas series en USD y en %');
+        cerca(S.pct[0].at(-1), R.filas[0].rend * 100, 1e-9, per + ': el último punto en % es el rendimiento');
+        cerca(S.usd[0].at(-1), R.puntos.at(-1).v, 1e-9, per + ': el último punto en USD es lo que vale');
+      }
+    }],
+    ['Por bloque: una fila por bloque con ganaste o perdiste, la tasa anual y si le ganó a SPY; la hoja trae costó, vale, antigüedad y tasas', async () => {
+      for (const [nombre, hacer] of Object.entries(MUNDOS)) {
+        const { e } = hacer(), crudas = rendimientoPorBloque(e), filas = modeloBloques(crudas);
+        igual(filas.map(f => f.nombre), crudas.map(f => f.nombre.replace(' (todo)', '')), nombre + ': los bloques');
+        si(['Largo plazo', 'Núcleo', 'Satélites', 'YPF'].every(n => filas.some(f => f.nombre === n)), nombre + ': largo plazo, núcleo, satélites y YPF');
+        filas.forEach((f, i) => {
+          const c = crudas[i];
+          cerca(f.ganancia, c.valor - c.costo, 1e-9, `${nombre} · ${f.nombre}: ganancia`);
+          si(f.leGano === (c.reciente ? null : c.xirr >= c.xirr_spy), `${nombre} · ${f.nombre}: le ganó a SPY`);
+          const [res, anual] = f.hoja.cuentas;
+          si(res.total.etq === (f.ganancia < 0 ? 'Perdiste' : 'Ganaste') && cuentaCierra(res), `${nombre} · ${f.nombre}: la cuenta en USD`);
+          si(res.filas.map(x => x.etq).join() === 'Vale hoy,Costó', 'vale y costó');
+          if (!f.reciente) { cerca(resolverCuenta(anual), c.xirr, 1e-9, `${nombre} · ${f.nombre}: la cuenta de la tasa`); si(f.tasa === c.xirr, 'la tasa anual'); }
+          si(f.hoja.lineas.some(([t]) => t === 'Antigüedad media') && (f.reciente || (f.hoja.lineas.some(([t]) => /núcleo/.test(t)) && f.hoja.lineas.some(([t]) => /SPY/.test(t)))), `${nombre} · ${f.nombre}: antigüedad y las dos comparaciones`);
+          for (const x of f.explicables) si(Math.abs(f.hoja.cuentas[x.cuenta].total.valor - x.valor) <= TOLERANCIA[x.unidad], `${nombre} · ${f.nombre}: ${x.id} es el resultado de su cuenta`);
+        });
+      }
+    }],
+    ['Por bloque: un bloque con menos de tres meses no muestra tasa ni marca contra SPY', async () => {
+      const f = modeloBloques([{ nombre: 'Núcleo', costo: 1000, valor: 990, ganancia: -10, meses: 1.5, reciente: true, xirr: 0.5, xirr_spy: 0.1, xirr_nucleo: 0.1, xirr_activos: 0.4 }])[0];
+      si(f.tasa === null && f.leGano === null && f.hoja.cuentas.length === 1 && /todavía no dice nada/.test(textos(f.hoja)), JSON.stringify(f));
+    }],
+  ];
+}
+
 export function pruebasRonda6() {
-  return [...etapa1(), ...etapa2(), ...etapa3()];
+  return [...etapa1(), ...etapa2(), ...etapa3(), ...etapa4()];
 }

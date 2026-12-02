@@ -523,3 +523,21 @@ dialog.dialogo.hoja-abajo { margin: auto auto 0; width: 100%; max-width: 34rem; 
 .origen-parte:last-child { text-align: right; justify-items: end; }
 .origen-num { font: 500 1.05rem var(--f-num); letter-spacing: -.03em; }
 .origen-num.sube { color: var(--sube); } .origen-num.baja { color: var(--baja); }
+
+/* Gráfico y bloques */
+.grafico-cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem .8rem; }
+.grafico-cab .conmutador.chico { margin: 0; height: 2.1rem; }
+.grafico-cab .leyenda-linea { margin: 0; gap: .1rem .6rem; }
+.leyenda-btn { all: unset; cursor: pointer; display: inline-flex; align-items: center; padding: .35rem 0; }
+.leyenda-btn[aria-pressed="false"] { opacity: .45; text-decoration: line-through; }
+.leyenda-btn:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; border-radius: 3px; }
+.grafico.grafico-mes { height: 11rem; margin: .3rem 0 0; }
+.bloques { border-top: 1px solid var(--linea); }
+.bloques li { border-bottom: 1px solid var(--linea); }
+.explicable.fila { display: block; text-decoration: none; padding: .55rem 0; width: 100%; }
+.explicable.fila:hover { background: color-mix(in srgb, var(--linea) 40%, transparent); }
+.bloque { display: grid; grid-template-columns: 1fr auto; gap: .05rem .8rem; align-items: baseline; }
+.bloque-nombre { font-weight: 600; }
+.bloque-res { font: 500 .95rem var(--f-num); letter-spacing: -.03em; text-align: right; }
+.bloque-tasa { grid-column: 1 / -1; font-size: .8rem; color: var(--tinta-2); }
+.bloque-res.sube, .bloque-tasa .sube { color: var(--sube); } .bloque-res.baja, .bloque-tasa .baja { color: var(--baja); }
