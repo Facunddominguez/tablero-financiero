@@ -17,6 +17,7 @@ import { pruebasRonda3 } from './pruebas_ronda3.js';
 import { pruebasRonda4 } from './pruebas_ronda4.js';
 import { pruebasRonda5 } from './pruebas_ronda5.js';
 import { pruebasRonda6 } from './pruebas_ronda6.js';
+import { pruebasRonda7 } from './pruebas_ronda7.js';
 
 const cerca = (a, b, tol, que) => { if (!(Math.abs(a - b) <= tol)) throw new Error(`${que}: dio ${a}, esperado ≈ ${b}`); };
 
@@ -657,5 +658,6 @@ export function pruebasPublicas() {
     ...pruebasRonda4(),
     ...pruebasRonda5(),
     ...pruebasRonda6(),
+    ...pruebasRonda7(),
   ];
 }

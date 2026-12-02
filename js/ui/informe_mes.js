@@ -121,9 +121,12 @@ function contenidoMes(ctx, datos, per) {
   const M = modeloMes(e, R, per, datos.historia), hx = M.hojas, F = M.frase;
   const sube = F.ganancia < 0 ? 'baja' : 'sube';
   const spy = M.contraSpy;
-  const frase = h('p.mes-frase.' + sube, `${F.texto} ${F.verbo} `, explicable(`USD ${fmt.num(F.usd)}`, hx.resultado), ' (', explicable(fmt.esCero(F.rend) ? h('span.plano', fmt.pctSigno(F.rend, 1)) : fmt.pctSigno(F.rend, 1), hx.resultado), ')');
-  const vs = spy ? h('p.mes-vs', `Con la misma plata en ${spy.nombre}: `, explicable(fmt.pctSigno(spy.rend, 1), hx.comparacion), ' · ',
-    Math.abs(spy.dif) < 0.0005 ? 'quedaste igual' : [spy.abajo ? 'quedaste ' : 'le ganaste ', explicable(`${fmt.num(Math.abs(spy.dif) * 100, 1)} puntos`, hx.comparacion), spy.abajo ? ' abajo' : '']) : h('p.mes-vs', 'Sin datos de SPY para comparar.');
+  // "En noviembre perdiste USD 438 (−4,8% de tu plata)": los dólares y el porcentaje tienen siempre el mismo signo.
+  const frase = h('p.mes-frase.' + sube, `${F.texto} ${F.verbo} `, explicable(`USD ${fmt.num(F.usd)}`, hx.resultado),
+    F.rend == null ? null : [' (', explicable(fmt.esCero(F.rend) ? h('span.plano', fmt.pctSigno(F.rend, 1)) : fmt.pctSigno(F.rend, 1), hx.resultado), ' de tu plata)']);
+  // "Con la misma plata en SPY: ganabas USD 310 · USD 748 más que vos"
+  const vs = spy ? h('p.mes-vs', `Con la misma plata en ${spy.nombre}: ${spy.ganancia < 0 ? 'perdías' : 'ganabas'} `, explicable(fmt.usd(Math.abs(spy.ganancia)), hx.comparacion), ' · ',
+    spy.igual ? 'quedaste igual' : [explicable(fmt.usd(Math.abs(spy.difUsd)), hx.comparacion), spy.abajo ? ' más que vos' : ' menos que vos']) : h('p.mes-vs', 'Sin datos de SPY para comparar.');
   const datosFila = h('div.mes-datos',
     celda('Patrimonio', explicable(fmt.usd(M.patrimonio), hx.patrimonio)),
     celda('Aportes', explicable(fmt.usd(M.aportado), hx.aportes)),

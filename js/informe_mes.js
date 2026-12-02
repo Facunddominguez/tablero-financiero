@@ -37,16 +37,19 @@ export function hojaResultado(e, R, historia) {
     ],
     total: { etq: yo.ganancia < 0 ? 'Perdiste' : 'Ganaste', valor: yo.ganancia, unidad: 'usd', abs: true },
   };
-  const pct = yo.activos != null
-    ? { titulo: 'En porcentaje', filas: [{ etq: 'Precio de tus papeles', valor: yo.activos, unidad: 'pct' }, { etq: 'Dólar de los CEDEAR', valor: yo.efecto_canje, unidad: 'pct', op: '+' }], total: { etq: 'Rendimiento', valor: yo.rend, unidad: 'pct' } }
-    : { titulo: 'En porcentaje', filas: [{ etq: 'Rendimiento del período', valor: yo.rend, unidad: 'pct' }], total: { etq: 'Rendimiento', valor: yo.rend, unidad: 'pct' } };
+  // El porcentaje de la frase: la ganancia sobre la plata promedio que tuviste. Tiene el signo de los dólares.
+  const sobre = yo.rend_plata == null ? null : {
+    titulo: 'En porcentaje, sobre tu plata',
+    filas: [{ etq: 'Lo que ganaste o perdiste', valor: yo.ganancia, unidad: 'usd' }, { etq: 'Plata promedio que tuviste', valor: yo.plata, unidad: 'usd', op: '÷' }],
+    total: { etq: 'De tu plata', valor: yo.rend_plata, unidad: 'pct' },
+  };
   const lineas = [
     R.dias >= 365 && yo.anual != null ? ['Por año', fmt.pctSigno(yo.anual)] : null,
     R.inflacion && yo.real != null ? [`Descontando inflación (IPC de EE.UU. hasta ${fmt.mes(R.inflacion.hasta)})`, fmt.pctSigno(yo.real)] : null,
   ].filter(Boolean);
   return {
-    titulo: 'Tu resultado', cuentas: [usd, pct], lineas,
-    nota: 'Los aportes no cuentan como ganancia: el porcentaje encadena la variación de cada día, sin la plata que entró.',
+    titulo: 'Tu resultado', cuentas: [usd, ...(sobre ? [sobre] : [])], lineas,
+    nota: 'Los aportes no cuentan como ganancia. La plata promedio es lo que tenías al arrancar más cada aporte, contado por los días que estuvo adentro (un retiro resta por los días que ya no estuvo).',
   };
 }
 
@@ -70,18 +73,38 @@ export function modeloMes(e, R, per, historia) {
   const periodo = nombrePeriodo(e, R, per);
   const resultado = hojaResultado(e, R, historia), aportesPeriodo = flujosDelPeriodo(historia, R, per);
 
-  // contra SPY (y, en la hoja, contra el núcleo ideal)
+  // contra SPY (y, en la hoja, contra el núcleo ideal). En dólares: lo que ganabas con la misma plata puesta en SPY en las mismas fechas.
+  // El rendimiento por tiempo (el porcentaje encadenado) va en la hoja: mide cómo les fue a tus papeles sin importar cuándo pusiste la plata.
   const contra = (otro, titulo) => ({
-    titulo, filas: [{ etq: 'Tu cartera', valor: yo.rend, unidad: 'pct' }, { etq: otro.nombre, valor: otro.rend, unidad: 'pct', op: '−' }],
+    titulo, filas: [{ etq: 'Rendimiento de tus papeles', valor: yo.rend, unidad: 'pct' }, { etq: otro.nombre, valor: otro.rend, unidad: 'pct', op: '−' }],
     total: { etq: yo.rend < otro.rend ? 'Quedaste abajo' : 'Le ganaste', valor: yo.rend - otro.rend, unidad: 'pp', abs: true },
   });
   const de = (otro, titulo) => otro.activos != null
     ? { titulo, filas: [{ etq: 'Precio de sus papeles', valor: otro.activos, unidad: 'pct' }, { etq: 'Dólar de los CEDEAR', valor: otro.efecto_canje, unidad: 'pct', op: '+' }], total: { etq: otro.nombre, valor: otro.rend, unidad: 'pct' } }
     : { titulo, filas: [{ etq: 'Rendimiento del período', valor: otro.rend, unidad: 'pct' }], total: { etq: otro.nombre, valor: otro.rend, unidad: 'pct' } };
+  // La cuenta en dólares de un benchmark: lo que valdría hoy menos lo que valía menos la plata que entró (la misma que a tu cartera).
+  const enDolares = (i, otro) => {
+    const fin = R.usd[i].at(-1), ini = R.usd[i][0];
+    return { titulo: `${otro.nombre} con tus mismos aportes, en dólares`, filas: [
+      { etq: `Valdría ${pn.f === e.hoy ? 'hoy' : `el ${fechaCorta(pn.f, e.hoy)}`}`, valor: fin, unidad: 'usd' }, { etq: `Valía el ${fechaCorta(p0.f, e.hoy)}`, valor: ini, unidad: 'usd', op: '−' },
+      { etq: 'Plata que entró', valor: fin - ini - otro.ganancia, unidad: 'usd', op: '−' }],
+    total: { etq: otro.ganancia < 0 ? 'Perdías' : 'Ganabas', valor: otro.ganancia, unidad: 'usd', abs: true } };
+  };
+  const p0 = R.puntos[0], pn = R.puntos[R.puntos.length - 1];
+  const difUsd = spy ? spy.ganancia - yo.ganancia : null;
+  const contraDolares = spy ? {
+    titulo: 'Tu cartera contra SPY, en dólares',
+    filas: [{ etq: `${spy.nombre} con tus mismos aportes`, valor: spy.ganancia, unidad: 'usd' }, { etq: 'Tu cartera', valor: yo.ganancia, unidad: 'usd', op: '−' }],
+    total: { etq: difUsd >= 0 ? 'SPY, más que vos' : 'SPY, menos que vos', valor: difUsd, unidad: 'usd', abs: true },
+  } : null;
+  const pctLinea = o => [o.nombre === 'SPY' ? 'SPY' : nombreNucleo(o.nombre), fmt.pctSigno(o.rend)];
   const comparacion = spy ? {
     titulo: 'Contra SPY y el núcleo ideal',
-    cuentas: [de(spy, 'SPY con tus mismos aportes'), contra(spy, 'Tu cartera contra SPY'), ...(nuc ? [de(nuc, `El ${nombreNucleo(nuc.nombre)} con tus mismos aportes`), contra(nuc, `Tu cartera contra el ${nombreNucleo(nuc.nombre)}`)] : [])],
-    nota: 'SPY y el núcleo ideal simulan comprar CEDEARs con cada aporte tuyo, el mismo día, y reinvertir los dividendos, sin costos.',
+    cuentas: [enDolares(1, spy), contraDolares, ...(nuc ? [enDolares(2, nuc)] : []),
+      contra(spy, 'Rendimiento de tus papeles contra SPY'), de(spy, 'SPY con tus mismos aportes, en porcentaje'),
+      ...(nuc ? [contra(nuc, `Rendimiento de tus papeles contra el ${nombreNucleo(nuc.nombre)}`), de(nuc, `El ${nombreNucleo(nuc.nombre)} con tus mismos aportes, en porcentaje`)] : [])],
+    lineas: [['Rendimiento de tus papeles', fmt.pctSigno(yo.rend)], pctLinea(spy), ...(nuc ? [pctLinea(nuc)] : [])],
+    nota: 'Mide cómo les fue a tus papeles, sin importar cuándo pusiste la plata. Es la forma justa de compararte con SPY. SPY y el núcleo ideal simulan comprar CEDEARs con cada aporte tuyo, el mismo día, y reinvertir los dividendos, sin costos.',
   } : null;
 
   const patrimonio = {
@@ -110,38 +133,44 @@ export function modeloMes(e, R, per, historia) {
   const origen = origenResultado(R);
   return {
     per, periodo, f0: R.f0, fin: R.puntos[R.puntos.length - 1].f, origen,
-    frase: { texto: periodo.texto, verbo: yo.ganancia < 0 ? 'perdiste' : 'ganaste', ganancia: yo.ganancia, usd: Math.abs(yo.ganancia), rend: yo.rend },
-    contraSpy: spy ? { nombre: spy.nombre, rend: spy.rend, dif, abajo: dif < 0 } : null,
+    // rend: lo que ganaste o perdiste sobre tu plata promedio (mismo signo que los dólares); rendEncadenado: el rendimiento por tiempo, que va en la hoja de la comparación.
+    frase: { texto: periodo.texto, verbo: yo.ganancia < 0 ? 'perdiste' : 'ganaste', ganancia: yo.ganancia, usd: Math.abs(yo.ganancia), rend: yo.rend_plata, rendEncadenado: yo.rend, plata: yo.plata },
+    // ganancia / difUsd: en dólares (lo que se muestra). rend / dif: el porcentaje encadenado y su diferencia, en puntos (van en la hoja).
+    contraSpy: spy ? { nombre: spy.nombre, ganancia: spy.ganancia, difUsd, abajo: difUsd > 0, igual: Math.abs(difUsd) < 0.5, rend: spy.rend, dif } : null,
     nucleo: nuc ? { nombre: nombreNucleo(nuc.nombre), rend: nuc.rend, dif: difN } : null,
     patrimonio: e.total_usd, aportado: R.aportado, tasaAhorro: tasa,
     hojas: { resultado, comparacion, patrimonio, aportes, ahorro, origen: origen?.hoja ?? null },
     explicables: [
       { id: 'ganancia', valor: yo.ganancia, unidad: 'usd', hoja: 'resultado' },
-      { id: 'rendimiento', valor: yo.rend, unidad: 'pct', hoja: 'resultado' },
-      ...(spy ? [{ id: 'spy', valor: spy.rend, unidad: 'pct', hoja: 'comparacion' }, { id: 'dif_spy', valor: dif, unidad: 'pp', hoja: 'comparacion' }] : []),
+      ...(yo.rend_plata != null ? [{ id: 'rendimiento', valor: yo.rend_plata, unidad: 'pct', hoja: 'resultado' }] : []),
+      ...(spy ? [{ id: 'spy', valor: spy.ganancia, unidad: 'usd', hoja: 'comparacion' }, { id: 'dif_spy', valor: difUsd, unidad: 'usd', hoja: 'comparacion' }] : []),
       { id: 'patrimonio', valor: e.total_usd, unidad: 'usd', hoja: 'patrimonio' },
       { id: 'aportes', valor: R.aportado, unidad: 'usd', hoja: 'aportes' },
       ...(ahorro ? [{ id: 'ahorro', valor: tasa, unidad: 'porc', hoja: 'ahorro' }] : []),
       // las dos partes del resultado: son renglones de la cuenta (el resultado es su suma)
-      ...(origen ? [{ id: 'precio', valor: origen.precio, unidad: 'pct', hoja: 'origen', componente: true }, { id: 'dolar', valor: origen.dolar, unidad: 'pct', hoja: 'origen', componente: true }] : []),
+      ...(origen ? [{ id: 'precio', valor: origen.precio, unidad: 'usd', hoja: 'origen', componente: true }, { id: 'dolar', valor: origen.dolar, unidad: 'usd', hoja: 'origen', componente: true }] : []),
     ],
   };
 }
 
 // ---------- Etapa 3: de dónde vino el resultado ----------
-// El resultado de una cartera (tu cartera o lo que cubra R) partido en dos: el precio de tus papeles y el dólar de los CEDEAR.
-// Las dos partes suman el total. null si todavía no hay datos del canje.
+// Lo que ganaste o perdiste en el período, en dólares, partido en dos: el precio de tus papeles y el dólar de los CEDEAR.
+// El dólar se acumula tramo por tramo (la parte expuesta al canje × lo que se movió el canje); el precio es el resto: las dos suman exacto.
+// null si todavía no hay datos del canje.
 export function origenResultado(R) {
   const yo = R.filas?.[0];
-  if (!yo || yo.activos == null) return null;
-  const c = R.canje;
+  if (!yo || yo.ganancia_dolar == null) return null;
+  const c = R.canje, gana = yo.ganancia;
   return {
-    precio: yo.activos, dolar: yo.efecto_canje, total: yo.rend, canje: c,
+    precio: yo.ganancia_precio, dolar: yo.ganancia_dolar, total: gana, precioPct: yo.activos, dolarPct: yo.efecto_canje, canje: c,
     hoja: {
       titulo: 'De dónde vino el resultado',
-      cuentas: [{ filas: [{ etq: 'Precio de tus papeles', valor: yo.activos, unidad: 'pct' }, { etq: 'Dólar de los CEDEAR', valor: yo.efecto_canje, unidad: 'pct', op: '+' }], total: { etq: 'Resultado', valor: yo.rend, unidad: 'pct' } }],
+      cuentas: [
+        { titulo: 'En dólares', filas: [{ etq: 'Precio de tus papeles', valor: yo.ganancia_precio, unidad: 'usd' }, { etq: 'Dólar de los CEDEAR', valor: yo.ganancia_dolar, unidad: 'usd', op: '+' }], total: { etq: gana < 0 ? 'Perdiste' : 'Ganaste', valor: gana, unidad: 'usd', abs: true } },
+        ...(yo.activos != null ? [{ titulo: 'En porcentaje, por tiempo', filas: [{ etq: 'Precio de tus papeles', valor: yo.activos, unidad: 'pct' }, { etq: 'Dólar de los CEDEAR', valor: yo.efecto_canje, unidad: 'pct', op: '+' }], total: { etq: 'Rendimiento', valor: yo.rend, unidad: 'pct' } }] : []),
+      ],
       lineas: c ? [['Dólar de los CEDEAR (CCL) contra el MEP', `de ${fmt.pctSigno(c.desde)} a ${fmt.pctSigno(c.hasta)}`]] : [],
-      nota: 'Los CEDEAR siguen al dólar contado con liqui (CCL) y no al MEP: si el CCL sube contra el MEP, valen más en dólares MEP aunque la acción no se mueva. «Dólar de los CEDEAR» es lo que eso sumó o restó; «Precio de tus papeles», todo lo demás.',
+      nota: 'Los CEDEAR siguen al dólar contado con liqui (CCL) y no al MEP: si el CCL sube contra el MEP, valen más en dólares MEP aunque la acción no se mueva. «Dólar de los CEDEAR» es lo que eso sumó o restó, tramo por tramo; «Precio de tus papeles», todo lo demás.',
     },
   };
 }
@@ -214,11 +243,11 @@ export function queSeHizo(e, R, tope = 5) {
 // El anexo del PDF: todas las cuentas de las hojas, para no perder nada en papel. `hojas`: las que arma Mes, en orden.
 export const hojasAnexo = hojas => hojas.filter(Boolean);
 
-// Las dos partes de la barra: cada una con su texto, su color (gris si redondea a 0,0%) y si se dibuja (no se dibuja si redondea a 0,0%).
+// Las dos partes de la barra, en dólares: cada una con su texto, su color (gris si redondea a USD 0) y si se dibuja (no se dibuja si redondea a USD 0).
 export function partesOrigen(o) {
   return [['precio', 'Precio de tus papeles', o.precio], ['dolar', 'Dólar de los CEDEAR', o.dolar]].map(([id, etq, valor]) => {
-    const cero = fmt.esCero(valor, 1);
-    return { id, etq, valor, texto: fmt.pctSigno(valor, 1), cero, signo: cero ? 'plano' : valor < 0 ? 'baja' : 'sube', dibuja: !cero };
+    const cero = Math.round(Math.abs(valor)) === 0;
+    return { id, etq, valor, texto: cero ? fmt.usd(0) : fmt.usdSigno(valor), cero, signo: cero ? 'plano' : valor < 0 ? 'baja' : 'sube', dibuja: !cero };
   });
 }
 
