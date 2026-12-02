@@ -1,7 +1,9 @@
 // Informes → Mes: lo que se muestra y la cuenta detrás de cada número. Puro (sin DOM): la pantalla (js/ui/informes.js)
 // solo lo dibuja y las pruebas (js/pruebas_ronda6.js) lo comprueban. No calcula nada nuevo: ordena lo que ya devuelven
 // js/finanzas.js y js/estado.js y arma, renglón por renglón, la cuenta de cada número.
-import { fmt } from './util.js';
+import { fmt, fechas } from './util.js';
+import { porGrupo } from './estado.js';
+import { brechaAportes } from './finanzas.js';
 
 export const PERIODOS = [['mes', 'Mes'], ['anio', 'Año'], ['todo', 'Desde el inicio']];
 
@@ -34,4 +36,90 @@ export function hojaResultado(e, R) {
     titulo: 'Tu resultado', cuentas: [usd, pct], lineas,
     nota: 'Los aportes no cuentan como ganancia: el porcentaje encadena la variación de cada día, sin la plata que entró.',
   };
+}
+
+// ---------- Etapa 2: un solo informe con selector de período ----------
+// Cómo se llama el período en la frase. Si los datos empiezan adentro del período (todavía no hay un punto anterior a su inicio),
+// se dice desde cuándo se mide en lugar de "en noviembre".
+export function nombrePeriodo(e, R, per) {
+  const inicio = per === 'mes' ? e.hoy.slice(0, 7) + '-01' : e.hoy.slice(0, 4) + '-01-01';
+  const parcial = per !== 'todo' && R.f0 >= inicio;
+  const texto = per === 'todo' || parcial ? `Desde el ${fmt.fecha(R.f0)}` : per === 'mes' ? `En ${fmt.mes(e.hoy).split(' de ')[0]}` : `En ${e.hoy.slice(0, 4)}`;
+  return { texto, parcial, inicio };
+}
+
+const nombreNucleo = nombre => nombre.replace(/^Núcleo /, 'núcleo ideal ');
+
+// Todo lo de arriba de Mes, para un período. R: resumenPeriodo(...) con al menos dos puntos.
+// `explicables`: cada número subrayado con su hoja y su valor, para comprobar que la cuenta da el número tocado.
+export function modeloMes(e, R, per) {
+  const d = e.datos, mes = fechas.mes(e.hoy);
+  const [yo, spy, nuc] = R.filas, dif = spy ? yo.rend - spy.rend : null, difN = nuc ? yo.rend - nuc.rend : null;
+  const periodo = nombrePeriodo(e, R, per);
+  const resultado = hojaResultado(e, R);
+
+  // contra SPY (y, en la hoja, contra el núcleo ideal)
+  const contra = (otro, titulo) => ({
+    titulo, filas: [{ etq: 'Tu cartera', valor: yo.rend, unidad: 'pct' }, { etq: otro.nombre, valor: otro.rend, unidad: 'pct', op: '−' }],
+    total: { etq: yo.rend < otro.rend ? 'Quedaste abajo' : 'Le ganaste', valor: yo.rend - otro.rend, unidad: 'pp', abs: true },
+  });
+  const de = (otro, titulo) => otro.activos != null
+    ? { titulo, filas: [{ etq: 'Precio de sus papeles', valor: otro.activos, unidad: 'pct' }, { etq: 'Dólar de los CEDEAR', valor: otro.efecto_canje, unidad: 'pct', op: '+' }], total: { etq: otro.nombre, valor: otro.rend, unidad: 'pct' } }
+    : { titulo, filas: [{ etq: 'Rendimiento del período', valor: otro.rend, unidad: 'pct' }], total: { etq: otro.nombre, valor: otro.rend, unidad: 'pct' } };
+  const comparacion = spy ? {
+    titulo: 'Contra SPY y el núcleo ideal',
+    cuentas: [de(spy, 'SPY con tus mismos aportes'), contra(spy, 'Tu cartera contra SPY'), ...(nuc ? [de(nuc, `El ${nombreNucleo(nuc.nombre)} con tus mismos aportes`), contra(nuc, `Tu cartera contra el ${nombreNucleo(nuc.nombre)}`)] : [])],
+    nota: 'SPY y el núcleo ideal simulan comprar CEDEARs con cada aporte tuyo, el mismo día, y reinvertir los dividendos, sin costos.',
+  } : null;
+
+  const patrimonio = {
+    titulo: 'Tu patrimonio',
+    cuentas: [{ titulo: 'Hoy, en dólares', filas: porGrupo(e).filter(g => Math.abs(g.usd) > 0.005).map((g, i) => ({ etq: g.nombre, valor: g.usd, unidad: 'usd', op: '+' })), total: { etq: 'Patrimonio', valor: e.total_usd, unidad: 'usd' } }],
+    nota: 'Todo lo que tenés, en dólares MEP: inversiones, reserva de emergencia y caja.',
+  };
+  const aportes = {
+    titulo: 'Aportes del período',
+    cuentas: [{ titulo: per === 'todo' ? `Desde el ${fmt.fecha(R.f0)}` : `Del ${fmt.fecha(R.f0)} a hoy`, filas: R.aportes.length ? R.aportes.map(a => ({ etq: `${fechaCorta(a.fecha, e.hoy)}${a.implicito ? ' · compra sin aporte cargado' : ''}`, valor: a.usd, unidad: 'usd', op: '+' })) : [{ etq: 'Ninguno', valor: 0, unidad: 'usd' }], total: { etq: 'Aportes', valor: R.aportado, unidad: 'usd' } }],
+    nota: 'La plata que pusiste desde afuera. No cuenta como ganancia.',
+  };
+  // Tasa de ahorro: solo en Mes, del mes de hoy (si ya lo cargaste)
+  const m = per === 'mes' ? d.meses?.[mes] : null;
+  const tasa = m?.ingreso > 0 ? (m.ingreso - m.gasto) / m.ingreso : null;
+  const ahorro = tasa == null ? null : {
+    titulo: 'Tasa de ahorro del mes',
+    cuentas: [
+      { titulo: 'Lo que ahorraste', filas: [{ etq: 'Ingreso', valor: m.ingreso, unidad: 'num' }, { etq: 'Gasto', valor: m.gasto, unidad: 'num', op: '−' }], total: { etq: 'Ahorro', valor: m.ingreso - m.gasto, unidad: 'num' } },
+      { titulo: 'Sobre lo que ingresó', filas: [{ etq: 'Ahorro', valor: m.ingreso - m.gasto, unidad: 'num' }, { etq: 'Ingreso', valor: m.ingreso, unidad: 'num', op: '÷' }], total: { etq: 'Tasa de ahorro', valor: tasa, unidad: 'pct' } },
+    ],
+    lineas: d.perfil?.meta_tasa_ahorro != null ? [['Tu meta', fmt.pct(d.perfil.meta_tasa_ahorro, 0)]] : [],
+    nota: 'Cuánto de lo que ganaste en el mes no lo gastaste.',
+  };
+
+  return {
+    per, periodo, f0: R.f0, fin: R.fin,
+    frase: { texto: periodo.texto, verbo: yo.ganancia < 0 ? 'perdiste' : 'ganaste', ganancia: yo.ganancia, usd: Math.abs(yo.ganancia), rend: yo.rend },
+    contraSpy: spy ? { nombre: spy.nombre, rend: spy.rend, dif, abajo: dif < 0 } : null,
+    nucleo: nuc ? { nombre: nombreNucleo(nuc.nombre), rend: nuc.rend, dif: difN } : null,
+    patrimonio: e.total_usd, aportado: R.aportado, tasaAhorro: tasa,
+    hojas: { resultado, comparacion, patrimonio, aportes, ahorro },
+    explicables: [
+      { id: 'ganancia', valor: yo.ganancia, unidad: 'usd', hoja: 'resultado' },
+      { id: 'rendimiento', valor: yo.rend, unidad: 'pct', hoja: 'resultado' },
+      ...(spy ? [{ id: 'spy', valor: spy.rend, unidad: 'pct', hoja: 'comparacion' }, { id: 'dif_spy', valor: dif, unidad: 'pp', hoja: 'comparacion' }] : []),
+      { id: 'patrimonio', valor: e.total_usd, unidad: 'usd', hoja: 'patrimonio' },
+      { id: 'aportes', valor: R.aportado, unidad: 'usd', hoja: 'aportes' },
+      ...(ahorro ? [{ id: 'ahorro', valor: tasa, unidad: 'pct', hoja: 'ahorro' }] : []),
+    ],
+  };
+}
+
+// "Falta plata en tu historia: USD 330": el aviso, en una línea, y lo que dice al abrirlo. null si la historia cierra.
+// `historia`: historiaCartera(e).
+export function avisoHistoria(e, historia) {
+  const cierre = historia.cierre, desfase = cierre ? cierre.registrado - cierre.estimado : 0;
+  const br = brechaAportes(e);
+  const cierraMal = cierre && Math.abs(desfase) > Math.max(50, 0.05 * cierre.registrado);
+  if (!cierraMal && !br.relevante) return null;
+  const linea = cierraMal ? `${desfase > 0 ? 'Falta cargar plata' : 'Hay plata de más'} en tu historia: ${fmt.usd(Math.abs(desfase))}` : 'Puede faltar cargar aportes';
+  return { linea, cierre: cierraMal ? cierre : null, desfase, brecha: br.relevante ? br : null };
 }

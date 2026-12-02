@@ -376,7 +376,7 @@ function precioLote(estado, l, iHoy, ancla, canje) {
 // bench: benchmarks(estado, historia.flujos), así SPY y el núcleo simulan exactamente la misma plata que entró.
 // Cada fila separa `activos` (con el canje quieto) y `efecto_canje` (lo que sumó o restó que cambiara): suman `rend`.
 // Devuelve { puntos, k, nombres, usd, pct, filas: [{ nombre, rend, activos, efecto_canje, anual, real, ganancia }],
-//            aportado, implicito, inflacion, canje: { desde, hasta }, dias, f0, fin,
+//            aportes (la lista de los que entraron en el período), aportado, implicito, inflacion, canje: { desde, hasta }, dias, f0, fin,
 //            flujo: lo que entró en el período según la historia; ajuste: el salto entre lo estimado y lo registrado, si el período lo cruza
 //            (ganancia = valor final − valor inicial − flujo − ajuste) }.
 export function resumenPeriodo(estado, historia, bench, per) {
@@ -426,7 +426,7 @@ export function resumenPeriodo(estado, historia, bench, per) {
     flujo: historia.flujoAcum[historia.flujoAcum.length - 1] - historia.flujoAcum[k],
     ajuste: historia.ajusteAcum[historia.ajusteAcum.length - 1] - historia.ajusteAcum[k],
     canje: canje ? { desde: canje(f0) - 1, hasta: canje(fin) - 1 } : null,
-    aportado: suma(delPeriodo, a => a.usd), implicito: suma(delPeriodo.filter(a => a.implicito), a => a.usd),
+    aportes: delPeriodo, aportado: suma(delPeriodo, a => a.usd), implicito: suma(delPeriodo.filter(a => a.implicito), a => a.usd),
   };
 }
 

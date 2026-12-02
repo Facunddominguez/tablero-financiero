@@ -3,7 +3,7 @@ import { igual, si, cerca, mundo } from './pruebas_ronda2.js';
 import { snapshotDe } from './estado.js';
 import { historiaCartera, benchmarks, resumenPeriodo } from './finanzas.js';
 import { resolverCuenta, cuentaCierra } from './cuenta.js';
-import { hojaResultado, PERIODOS } from './informe_mes.js';
+import { hojaResultado, PERIODOS, modeloMes, avisoHistoria } from './informe_mes.js';
 
 const HOY = '2026-11-30';
 // El mundo de ejemplo tal como lo ve la app: con registros diarios (la app guarda uno cada día que se abre). `valores`: { fecha: patrimonio }.
@@ -42,6 +42,68 @@ function etapa1() {
   ];
 }
 
+// Lo que da cada cuenta de la hoja que abre un número, contra el número tocado (tolerancia de redondeo de lo que se muestra).
+const TOLERANCIA = { usd: 0.51, pct: 0.0006, pp: 0.0006, num: 0.51 };
+export function revisarExplicables(modelo, que) {
+  for (const x of modelo.explicables) {
+    const hoja = modelo.hojas[x.hoja];
+    si(hoja?.cuentas?.length, `${que} · ${x.id}: la hoja "${x.hoja}" no trae ninguna cuenta`);
+    for (const c of hoja.cuentas) si(cuentaCierra(c, TOLERANCIA[c.total.unidad] ?? 0.5), `${que} · ${hoja.titulo}: la cuenta "${c.titulo || c.total.etq}" da ${resolverCuenta(c)} y muestra ${c.total.valor}`);
+    si(hoja.cuentas.some(c => Math.abs(Math.abs(c.total.valor) - Math.abs(x.valor)) <= TOLERANCIA[x.unidad]), `${que} · ${x.id}: ninguna cuenta de la hoja "${hoja.titulo}" da ${x.valor}`);
+  }
+}
+// Todo texto que muestra el modelo, para buscar frases que no tienen que aparecer.
+export const textos = o => JSON.stringify(o);
+
+function etapa2() {
+  return [
+    ['Mes: con pérdida el texto dice "perdiste", sin signo menos en el monto, y no hay "−" delante de "ganancia" en ninguna parte', async () => {
+      const { e } = MUNDOS['con pérdida']();
+      for (const [per, R] of Object.entries(periodosDe(e))) {
+        const m = modeloMes(e, R, per);
+        si(m.frase.ganancia < 0 && m.frase.verbo === 'perdiste' && m.frase.usd === -m.frase.ganancia && m.frase.usd > 0, `${per}: ${JSON.stringify(m.frase)}`);
+        si(!/−[^"]{0,14}ganancia/i.test(textos(m)), `${per}: un menos delante de "ganancia"`);
+        si(textos(m.hojas.resultado).includes('Perdiste') && !textos(m.hojas.resultado).includes('Ganaste'), `${per}: la hoja dice otra cosa`);
+      }
+      const { e: ganando } = mundo({ hoy: HOY });
+      const m = modeloMes(ganando, periodosDe(ganando).mes, 'mes');
+      si(m.frase.verbo === 'ganaste' && m.frase.ganancia > 0, 'con ganancia dice "ganaste"');
+    }],
+    ['Mes: cada número subrayado abre una hoja con una cuenta cuyo resultado es ese número, en cada período y con cada historia', async () => {
+      for (const [nombre, hacer] of Object.entries(MUNDOS)) {
+        const { e } = hacer();
+        for (const [per, R] of Object.entries(periodosDe(e))) {
+          const m = modeloMes(e, R, per);
+          si(m.explicables.length >= 5, `${nombre} · ${per}: faltan números explicables`);
+          revisarExplicables(m, `${nombre} · ${per}`);
+        }
+      }
+    }],
+    ['Mes: los números son los de siempre (resumen del período) y el patrimonio es el de Hoy', async () => {
+      for (const [nombre, hacer] of Object.entries(MUNDOS)) {
+        const { e } = hacer(), historia = historiaCartera(e), bench = benchmarks(e, historia.flujos);
+        for (const per of ['mes', 'anio', 'todo']) {
+          const R = resumenPeriodo(e, historia, bench, per), m = modeloMes(e, R, per), [yo, spy] = R.filas;
+          igual([m.frase.rend, m.frase.ganancia, m.contraSpy.rend, m.aportado, m.patrimonio], [yo.rend, yo.ganancia, spy.rend, R.aportado, e.total_usd], `${nombre} · ${per}`);
+          cerca(m.contraSpy.dif, yo.rend - spy.rend, 1e-12, 'la diferencia con SPY');
+        }
+      }
+    }],
+    ['Mes: la tasa de ahorro es solo del mes; el aviso de la historia sale solo si algo no cierra', async () => {
+      const { e } = mundoConRegistros();
+      const P = periodosDe(e);
+      si(modeloMes(e, P.anio, 'anio').hojas.ahorro === null && modeloMes(e, P.todo, 'todo').tasaAhorro === null, 'en Año y Desde el inicio no hay tasa de ahorro');
+      const { e: conMes } = mundo({ hoy: HOY, ajustar: x => { x.datos.meses = { '2026-11': { ingreso: 3000, gasto: 1800 } }; } });
+      const m = modeloMes(conMes, periodosDe(conMes).mes, 'mes');
+      cerca(m.tasaAhorro, 0.4, 1e-9, 'tasa de ahorro');
+      revisarExplicables(m, 'con el mes cargado');
+      si(m.explicables.some(x => x.id === 'ahorro'), 'la tasa de ahorro es explicable');
+      const a = avisoHistoria(e, historiaCartera(e));
+      si(a === null || /plata|aportes/.test(a.linea), 'si hay aviso, es una línea que lo dice');
+    }],
+  ];
+}
+
 export function pruebasRonda6() {
-  return [...etapa1()];
+  return [...etapa1(), ...etapa2()];
 }

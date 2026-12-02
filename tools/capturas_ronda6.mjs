@@ -30,7 +30,7 @@ for (const nombre of PERIODOS) {
   const n = (await pagina.$$('#app > :last-child button.explicable')).length;
   for (let i = 0; i < n; i++) {
     const b = (await pagina.$$('#app > :last-child button.explicable'))[i];
-    const texto = (await b.innerText()).trim().replace(/\s+/g, ' '), aria = await b.getAttribute('aria-label');
+    const texto = (await b.innerText()).trim().replace(/\s+/g, ' '), aria = (await b.getAttribute('aria-label')).replace(/\s/g, ' ');
     await b.click(); await pagina.waitForTimeout(150);
     const hoja = await pagina.evaluate(() => {
       const d = document.querySelector('dialog[open]');
@@ -40,7 +40,7 @@ for (const nombre of PERIODOS) {
     if (i === 0 && nombre === PERIODOS[0]) await pagina.screenshot({ path: join(salida, `${etiqueta}-mes-hoja.png`) });
     await pagina.keyboard.press('Escape'); await pagina.waitForTimeout(100);
   }
-  medidas.push({ periodo: nombre, alto_px: m.alto, pantallas: Math.round(m.alto / ALTO * 100) / 100, palabras: m.palabras, numeros: numero(m.texto), subrayados: n, revision });
+  medidas.push({ periodo: nombre, alto_px: m.alto, pantallas: Math.round(m.alto / ALTO * 100) / 100, palabras: m.palabras, numeros: numero(m.texto), subrayados: n, menos_delante_de_ganancia: /[−-]\s*(USD\s*)?[\d.,]+\s*(USD\s*)?(de\s+)?ganancia/i.test(m.texto), revision });
 }
 await cerrar();
 writeFileSync(join(salida, `${etiqueta}-medidas.json`), JSON.stringify({ etiqueta, viewport: `${ANCHO}x${ALTO}`, medidas, errores }, null, 1));
