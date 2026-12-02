@@ -34,16 +34,21 @@ const cache = {};
 const N = (min, max) => cache[min + '_' + max] || (cache[min + '_' + max] = nf(min, max));
 const ok = n => typeof n === 'number' && isFinite(n);
 
+// Lo que redondea a cero con esos decimales (x es una fracción: 0,0004 con 1 decimal de porcentaje es 0,0%).
+const redondeaACero = (x, dec) => Math.round(Math.abs(x) * 100 * 10 ** dec) === 0;
+
 export const fmt = {
   num: (n, dec = 0) => ok(n) ? N(dec, dec).format(n).replace('-', '−') : '—',
   usd: (n, dec = 0) => ok(n) ? 'USD ' + fmt.num(n, dec) : '—',
   ars: (n, dec = 0) => ok(n) ? '$ ' + fmt.num(n, dec) : '—',
   cant: n => ok(n) ? N(0, Number.isInteger(n) ? 0 : 2).format(n) : '—',
-  pct: (x, dec = 1) => ok(x) ? fmt.num(x * 100, dec) + '%' : '—',
+  // Un porcentaje que redondea a cero se escribe "0,0%", sin signo: nunca "−0,0%" ni "+0,0%".
+  esCero: (x, dec = 1) => ok(x) && redondeaACero(x, dec),
+  pct: (x, dec = 1) => ok(x) ? fmt.num(redondeaACero(x, dec) ? 0 : x * 100, dec) + '%' : '—',
   signo: (n, dec = 0) => ok(n) ? (n > 0 ? '+' : '') + fmt.num(n, dec) : '—',
   usdSigno: (n, dec = 0) => ok(n) ? (n > 0 ? '+' : n < 0 ? '−' : '') + 'USD ' + fmt.num(Math.abs(n), dec) : '—',
-  pctSigno: (x, dec = 1) => ok(x) ? (x > 0 ? '+' : '') + fmt.num(x * 100, dec) + '%' : '—',
-  pp: (x, dec = 1) => ok(x) ? (x > 0 ? '+' : '') + fmt.num(x * 100, dec) + ' pp' : '—',
+  pctSigno: (x, dec = 1) => ok(x) ? (x > 0 && !redondeaACero(x, dec) ? '+' : '') + fmt.num(redondeaACero(x, dec) ? 0 : x * 100, dec) + '%' : '—',
+  pp: (x, dec = 1) => ok(x) ? (x > 0 && !redondeaACero(x, dec) ? '+' : '') + fmt.num(redondeaACero(x, dec) ? 0 : x * 100, dec) + ' pp' : '—',
   fecha: f => f ? `${f.slice(8, 10)}/${f.slice(5, 7)}/${f.slice(0, 4)}` : '—',
   fechaLarga: f => f ? `${+f.slice(8, 10)} de ${MESES[+f.slice(5, 7) - 1]}` : '—',
   mes: f => f ? `${MESES[+f.slice(5, 7) - 1]} de ${f.slice(0, 4)}` : '—',

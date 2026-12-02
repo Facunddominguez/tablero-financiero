@@ -1,0 +1,650 @@
+{
+ "etiqueta": "ronda6-final",
+ "viewport": "390x844",
+ "medidas": [
+  {
+   "periodo": "Mes",
+   "metas": {
+    "pantallas": true,
+    "palabras": true,
+    "numeros": true
+   },
+   "alto_px": 1686,
+   "pantallas": 2,
+   "palabras": 186,
+   "numeros": 26,
+   "subrayados": 14,
+   "menos_delante_de_ganancia": false,
+   "revision": [
+    {
+     "texto": "USD 144",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "Tu resultado",
+      "totales": [
+       "= Perdiste USD 144",
+       "= Rendimiento −1,7%"
+      ],
+      "palabras": 67
+     }
+    },
+    {
+     "texto": "−1,7%",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "Tu resultado",
+      "totales": [
+       "= Perdiste USD 144",
+       "= Rendimiento −1,7%"
+      ],
+      "palabras": 67
+     }
+    },
+    {
+     "texto": "+4,1%",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "Contra SPY y el núcleo ideal",
+      "totales": [
+       "= SPY +4,1%",
+       "= Quedaste abajo 5,9 puntos",
+       "= Núcleo 50/30/10/10 +4,4%",
+       "= Quedaste abajo 6,2 puntos"
+      ],
+      "palabras": 104
+     }
+    },
+    {
+     "texto": "5,9 puntos",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "Contra SPY y el núcleo ideal",
+      "totales": [
+       "= SPY +4,1%",
+       "= Quedaste abajo 5,9 puntos",
+       "= Núcleo 50/30/10/10 +4,4%",
+       "= Quedaste abajo 6,2 puntos"
+      ],
+      "palabras": 104
+     }
+    },
+    {
+     "texto": "USD 8.613",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "Tu patrimonio",
+      "totales": [
+       "= Patrimonio USD 8.613"
+      ],
+      "palabras": 42
+     }
+    },
+    {
+     "texto": "USD 0",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "Aportes del período",
+      "totales": [
+       "= Aportes USD 0"
+      ],
+      "palabras": 25
+     }
+    },
+    {
+     "texto": "−3,0%",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "De dónde vino el resultado",
+      "totales": [
+       "= Resultado −1,7%"
+      ],
+      "palabras": 81
+     }
+    },
+    {
+     "texto": "+1,2%",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "De dónde vino el resultado",
+      "totales": [
+       "= Resultado −1,7%"
+      ],
+      "palabras": 81
+     }
+    },
+    {
+     "texto": "Largo plazo Perdiste USD 35 −1,3% por año · no le ganó a SPY",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "Largo plazo",
+      "totales": [
+       "= Perdiste USD 35",
+       "= Tasa anual −1,3%"
+      ],
+      "palabras": 85
+     }
+    },
+    {
+     "texto": "Núcleo Perdiste USD 155 −7,5% por año · no le ganó a SPY",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "Núcleo",
+      "totales": [
+       "= Perdiste USD 155",
+       "= Tasa anual −7,5%"
+      ],
+      "palabras": 84
+     }
+    },
+    {
+     "texto": "Satélites Ganaste USD 106 +33,7% por año · le ganó a SPY",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "Satélites",
+      "totales": [
+       "= Ganaste USD 106",
+       "= Tasa anual +33,7%"
+      ],
+      "palabras": 84
+     }
+    },
+    {
+     "texto": "YPF Ganaste USD 15 +5,9% por año · no le ganó a SPY",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "YPF",
+      "totales": [
+       "= Ganaste USD 15",
+       "= Tasa anual +5,9%"
+      ],
+      "palabras": 84
+     }
+    },
+    {
+     "texto": "USD 33,59",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "Costos de 12 meses",
+      "totales": [
+       "= Costos sobre patrimonio 0,39%"
+      ],
+      "palabras": 52
+     }
+    },
+    {
+     "texto": "0,39%",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "Costos de 12 meses",
+      "totales": [
+       "= Costos sobre patrimonio 0,39%"
+      ],
+      "palabras": 52
+     }
+    }
+   ]
+  },
+  {
+   "periodo": "Año",
+   "metas": {
+    "pantallas": true,
+    "palabras": true,
+    "numeros": true
+   },
+   "alto_px": 1669,
+   "pantallas": 1.98,
+   "palabras": 182,
+   "numeros": 27,
+   "subrayados": 14,
+   "menos_delante_de_ganancia": false,
+   "revision": [
+    {
+     "texto": "USD 228",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "Tu resultado",
+      "totales": [
+       "= Ganaste USD 228",
+       "= Rendimiento +2,7%"
+      ],
+      "palabras": 77
+     }
+    },
+    {
+     "texto": "+2,7%",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "Tu resultado",
+      "totales": [
+       "= Ganaste USD 228",
+       "= Rendimiento +2,7%"
+      ],
+      "palabras": 77
+     }
+    },
+    {
+     "texto": "+12,3%",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "Contra SPY y el núcleo ideal",
+      "totales": [
+       "= SPY +12,3%",
+       "= Quedaste abajo 9,6 puntos",
+       "= Núcleo 50/30/10/10 +11,5%",
+       "= Quedaste abajo 8,8 puntos"
+      ],
+      "palabras": 104
+     }
+    },
+    {
+     "texto": "9,6 puntos",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "Contra SPY y el núcleo ideal",
+      "totales": [
+       "= SPY +12,3%",
+       "= Quedaste abajo 9,6 puntos",
+       "= Núcleo 50/30/10/10 +11,5%",
+       "= Quedaste abajo 8,8 puntos"
+      ],
+      "palabras": 104
+     }
+    },
+    {
+     "texto": "USD 8.613",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "Tu patrimonio",
+      "totales": [
+       "= Patrimonio USD 8.613"
+      ],
+      "palabras": 42
+     }
+    },
+    {
+     "texto": "USD 1.900",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "Aportes del período",
+      "totales": [
+       "= Aportes USD 1.900"
+      ],
+      "palabras": 33
+     }
+    },
+    {
+     "texto": "+1,9%",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "De dónde vino el resultado",
+      "totales": [
+       "= Resultado +2,7%"
+      ],
+      "palabras": 81
+     }
+    },
+    {
+     "texto": "+0,8%",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "De dónde vino el resultado",
+      "totales": [
+       "= Resultado +2,7%"
+      ],
+      "palabras": 81
+     }
+    },
+    {
+     "texto": "Largo plazo Perdiste USD 35 −1,3% por año · no le ganó a SPY",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "Largo plazo",
+      "totales": [
+       "= Perdiste USD 35",
+       "= Tasa anual −1,3%"
+      ],
+      "palabras": 85
+     }
+    },
+    {
+     "texto": "Núcleo Perdiste USD 155 −7,5% por año · no le ganó a SPY",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "Núcleo",
+      "totales": [
+       "= Perdiste USD 155",
+       "= Tasa anual −7,5%"
+      ],
+      "palabras": 84
+     }
+    },
+    {
+     "texto": "Satélites Ganaste USD 106 +33,7% por año · le ganó a SPY",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "Satélites",
+      "totales": [
+       "= Ganaste USD 106",
+       "= Tasa anual +33,7%"
+      ],
+      "palabras": 84
+     }
+    },
+    {
+     "texto": "YPF Ganaste USD 15 +5,9% por año · no le ganó a SPY",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "YPF",
+      "totales": [
+       "= Ganaste USD 15",
+       "= Tasa anual +5,9%"
+      ],
+      "palabras": 84
+     }
+    },
+    {
+     "texto": "USD 33,59",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "Costos de 12 meses",
+      "totales": [
+       "= Costos sobre patrimonio 0,39%"
+      ],
+      "palabras": 52
+     }
+    },
+    {
+     "texto": "0,39%",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "Costos de 12 meses",
+      "totales": [
+       "= Costos sobre patrimonio 0,39%"
+      ],
+      "palabras": 52
+     }
+    }
+   ]
+  },
+  {
+   "periodo": "Desde el inicio",
+   "metas": {
+    "pantallas": true,
+    "palabras": true,
+    "numeros": true
+   },
+   "alto_px": 1669,
+   "pantallas": 1.98,
+   "palabras": 182,
+   "numeros": 27,
+   "subrayados": 14,
+   "menos_delante_de_ganancia": false,
+   "revision": [
+    {
+     "texto": "USD 228",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "Tu resultado",
+      "totales": [
+       "= Ganaste USD 228",
+       "= Rendimiento +2,7%"
+      ],
+      "palabras": 77
+     }
+    },
+    {
+     "texto": "+2,7%",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "Tu resultado",
+      "totales": [
+       "= Ganaste USD 228",
+       "= Rendimiento +2,7%"
+      ],
+      "palabras": 77
+     }
+    },
+    {
+     "texto": "+12,3%",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "Contra SPY y el núcleo ideal",
+      "totales": [
+       "= SPY +12,3%",
+       "= Quedaste abajo 9,6 puntos",
+       "= Núcleo 50/30/10/10 +11,5%",
+       "= Quedaste abajo 8,8 puntos"
+      ],
+      "palabras": 104
+     }
+    },
+    {
+     "texto": "9,6 puntos",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "Contra SPY y el núcleo ideal",
+      "totales": [
+       "= SPY +12,3%",
+       "= Quedaste abajo 9,6 puntos",
+       "= Núcleo 50/30/10/10 +11,5%",
+       "= Quedaste abajo 8,8 puntos"
+      ],
+      "palabras": 104
+     }
+    },
+    {
+     "texto": "USD 8.613",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "Tu patrimonio",
+      "totales": [
+       "= Patrimonio USD 8.613"
+      ],
+      "palabras": 42
+     }
+    },
+    {
+     "texto": "USD 8.900",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "Aportes del período",
+      "totales": [
+       "= Aportes USD 8.900"
+      ],
+      "palabras": 36
+     }
+    },
+    {
+     "texto": "+1,9%",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "De dónde vino el resultado",
+      "totales": [
+       "= Resultado +2,7%"
+      ],
+      "palabras": 81
+     }
+    },
+    {
+     "texto": "+0,8%",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "De dónde vino el resultado",
+      "totales": [
+       "= Resultado +2,7%"
+      ],
+      "palabras": 81
+     }
+    },
+    {
+     "texto": "Largo plazo Perdiste USD 35 −1,3% por año · no le ganó a SPY",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "Largo plazo",
+      "totales": [
+       "= Perdiste USD 35",
+       "= Tasa anual −1,3%"
+      ],
+      "palabras": 85
+     }
+    },
+    {
+     "texto": "Núcleo Perdiste USD 155 −7,5% por año · no le ganó a SPY",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "Núcleo",
+      "totales": [
+       "= Perdiste USD 155",
+       "= Tasa anual −7,5%"
+      ],
+      "palabras": 84
+     }
+    },
+    {
+     "texto": "Satélites Ganaste USD 106 +33,7% por año · le ganó a SPY",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "Satélites",
+      "totales": [
+       "= Ganaste USD 106",
+       "= Tasa anual +33,7%"
+      ],
+      "palabras": 84
+     }
+    },
+    {
+     "texto": "YPF Ganaste USD 15 +5,9% por año · no le ganó a SPY",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "YPF",
+      "totales": [
+       "= Ganaste USD 15",
+       "= Tasa anual +5,9%"
+      ],
+      "palabras": 84
+     }
+    },
+    {
+     "texto": "USD 33,59",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "Costos de 12 meses",
+      "totales": [
+       "= Costos sobre patrimonio 0,39%"
+      ],
+      "palabras": 52
+     }
+    },
+    {
+     "texto": "0,39%",
+     "aria": true,
+     "coincide": true,
+     "hoja": {
+      "titulo": "Costos de 12 meses",
+      "totales": [
+       "= Costos sobre patrimonio 0,39%"
+      ],
+      "palabras": 52
+     }
+    }
+   ]
+  }
+ ],
+ "comprobaciones": {
+  "patrimonio": {
+   "mes": "8613",
+   "hoy": "8613",
+   "igual": true
+  },
+  "impresion": {
+   "anexo_visible": true,
+   "hojas_en_el_anexo": 10,
+   "cuentas_en_el_anexo": 18,
+   "palabras_del_anexo": 701,
+   "selector_oculto": true,
+   "ayuda_oculta": true
+  },
+  "ayuda": {
+   "vuelve_despues_de_cerrarla": false,
+   "guardada": "1"
+  },
+  "sin_almacenamiento": {
+   "la_muestra": true,
+   "se_cierra": true,
+   "errores_nuevos": 0
+  },
+  "ajuste_de_la_historia": {
+   "cuenta_en_dolares": "EN DÓLARES | Vale hoy | USD 8.613 | − | Valía el 30/10 | USD 9.275 | − | Plata que entró | USD 0 | + | Ajuste de tu historia | USD 518 | = | Perdiste | USD 144",
+   "doble_negativo": false
+  },
+  "barra_con_parte_en_cero": {
+   "una_parte_en_cero": {
+    "segmentos": 1,
+    "texto": "0,0%",
+    "gris": true
+   },
+   "dos_partes": {
+    "segmentos": 2,
+    "textos": [
+     "−3,0%",
+     "+1,2%"
+    ]
+   },
+   "las_dos_en_cero": {
+    "barra": false,
+    "textos": [
+     "0,0%",
+     "0,0%"
+    ]
+   }
+  },
+  "trimestral_reglas": {
+   "renglones": 12,
+   "borde_derecho_px": 355,
+   "ancho_pantalla_px": 390,
+   "cortado": false
+  }
+ },
+ "errores": []
+}

@@ -47,6 +47,16 @@ export async function abrirApp() {
   const navegador = await chromium.launch();
   const contexto = await navegador.newContext({ viewport: { width: ANCHO, height: ALTO }, deviceScaleFactor: 1, locale: 'es-AR', timezoneId: 'America/Argentina/Buenos_Aires' });
   const pagina = await contexto.newPage();
+  // CHART_JS=<chart.umd.js de la versión 4.4.1>: el entorno de las capturas no baja Chart.js del CDN. Se lo sirve desde el disco y se le da
+  // a la comprobación de la huella la que la app espera para esa dirección: solo para poder dibujar los gráficos en las capturas.
+  if (process.env.CHART_JS) {
+    const cuerpo = readFileSync(process.env.CHART_JS), url = 'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js';
+    await contexto.route(url, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: cuerpo }));
+    await pagina.addInitScript(({ largo, huella }) => {
+      const real = crypto.subtle.digest.bind(crypto.subtle);
+      crypto.subtle.digest = async (alg, datos) => datos.byteLength === largo ? Uint8Array.from(atob(huella), c => c.charCodeAt(0)).buffer : real(alg, datos);
+    }, { largo: cuerpo.length, huella: 'bs/nf9FbdNouRbMiFcrcZfLXYPKiPaGVGplVbv7dLGECccEXDW+S3zjqSKR5ZEaD' });
+  }
   await pagina.clock.setFixedTime(new Date(`${HOY}T15:00:00-03:00`));
   const bytes = { total: 0, archivos: {} }, errores = [];
   pagina.on('response', async r => { try { const n = new URL(r.url()).pathname.replace(/^\//, ''); if (/^(data|tools)\//.test(n)) { const t = (await r.body()).length; bytes.total += t; bytes.archivos[n] = (bytes.archivos[n] || 0) + t; } } catch { /* sin cuerpo */ } });

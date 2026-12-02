@@ -1,0 +1,262 @@
+{
+ "etiqueta": "r6-e2",
+ "viewport": "390x844",
+ "medidas": [
+  {
+   "periodo": "Mes",
+   "alto_px": 3444,
+   "pantallas": 4.08,
+   "palabras": 392,
+   "numeros": 103,
+   "subrayados": 6,
+   "menos_delante_de_ganancia": false,
+   "revision": [
+    {
+     "texto": "USD 144",
+     "aria": true,
+     "hoja": {
+      "titulo": "Tu resultado",
+      "totales": [
+       "= Perdiste USD 144",
+       "= Rendimiento −1,7%"
+      ],
+      "palabras": 72
+     }
+    },
+    {
+     "texto": "−1,7%",
+     "aria": true,
+     "hoja": {
+      "titulo": "Tu resultado",
+      "totales": [
+       "= Perdiste USD 144",
+       "= Rendimiento −1,7%"
+      ],
+      "palabras": 72
+     }
+    },
+    {
+     "texto": "+4,1%",
+     "aria": true,
+     "hoja": {
+      "titulo": "Contra SPY y el núcleo ideal",
+      "totales": [
+       "= SPY +4,1%",
+       "= Quedaste abajo 5,9 puntos",
+       "= Núcleo 50/30/10/10 +4,4%",
+       "= Quedaste abajo 6,2 puntos"
+      ],
+      "palabras": 104
+     }
+    },
+    {
+     "texto": "5,9 puntos",
+     "aria": true,
+     "hoja": {
+      "titulo": "Contra SPY y el núcleo ideal",
+      "totales": [
+       "= SPY +4,1%",
+       "= Quedaste abajo 5,9 puntos",
+       "= Núcleo 50/30/10/10 +4,4%",
+       "= Quedaste abajo 6,2 puntos"
+      ],
+      "palabras": 104
+     }
+    },
+    {
+     "texto": "USD 8.613",
+     "aria": true,
+     "hoja": {
+      "titulo": "Tu patrimonio",
+      "totales": [
+       "= Patrimonio USD 8.613"
+      ],
+      "palabras": 42
+     }
+    },
+    {
+     "texto": "USD 0",
+     "aria": true,
+     "hoja": {
+      "titulo": "Aportes del período",
+      "totales": [
+       "= Aportes USD 0"
+      ],
+      "palabras": 25
+     }
+    }
+   ]
+  },
+  {
+   "periodo": "Año",
+   "alto_px": 3427,
+   "pantallas": 4.06,
+   "palabras": 393,
+   "numeros": 107,
+   "subrayados": 6,
+   "menos_delante_de_ganancia": false,
+   "revision": [
+    {
+     "texto": "USD 228",
+     "aria": true,
+     "hoja": {
+      "titulo": "Tu resultado",
+      "totales": [
+       "= Ganaste USD 228",
+       "= Rendimiento +2,7%"
+      ],
+      "palabras": 82
+     }
+    },
+    {
+     "texto": "+2,7%",
+     "aria": true,
+     "hoja": {
+      "titulo": "Tu resultado",
+      "totales": [
+       "= Ganaste USD 228",
+       "= Rendimiento +2,7%"
+      ],
+      "palabras": 82
+     }
+    },
+    {
+     "texto": "+12,3%",
+     "aria": true,
+     "hoja": {
+      "titulo": "Contra SPY y el núcleo ideal",
+      "totales": [
+       "= SPY +12,3%",
+       "= Quedaste abajo 9,6 puntos",
+       "= Núcleo 50/30/10/10 +11,5%",
+       "= Quedaste abajo 8,8 puntos"
+      ],
+      "palabras": 104
+     }
+    },
+    {
+     "texto": "9,6 puntos",
+     "aria": true,
+     "hoja": {
+      "titulo": "Contra SPY y el núcleo ideal",
+      "totales": [
+       "= SPY +12,3%",
+       "= Quedaste abajo 9,6 puntos",
+       "= Núcleo 50/30/10/10 +11,5%",
+       "= Quedaste abajo 8,8 puntos"
+      ],
+      "palabras": 104
+     }
+    },
+    {
+     "texto": "USD 8.613",
+     "aria": true,
+     "hoja": {
+      "titulo": "Tu patrimonio",
+      "totales": [
+       "= Patrimonio USD 8.613"
+      ],
+      "palabras": 42
+     }
+    },
+    {
+     "texto": "USD 1.900",
+     "aria": true,
+     "hoja": {
+      "titulo": "Aportes del período",
+      "totales": [
+       "= Aportes USD 1.900"
+      ],
+      "palabras": 33
+     }
+    }
+   ]
+  },
+  {
+   "periodo": "Desde el inicio",
+   "alto_px": 3427,
+   "pantallas": 4.06,
+   "palabras": 393,
+   "numeros": 107,
+   "subrayados": 6,
+   "menos_delante_de_ganancia": false,
+   "revision": [
+    {
+     "texto": "USD 228",
+     "aria": true,
+     "hoja": {
+      "titulo": "Tu resultado",
+      "totales": [
+       "= Ganaste USD 228",
+       "= Rendimiento +2,7%"
+      ],
+      "palabras": 82
+     }
+    },
+    {
+     "texto": "+2,7%",
+     "aria": true,
+     "hoja": {
+      "titulo": "Tu resultado",
+      "totales": [
+       "= Ganaste USD 228",
+       "= Rendimiento +2,7%"
+      ],
+      "palabras": 82
+     }
+    },
+    {
+     "texto": "+12,3%",
+     "aria": true,
+     "hoja": {
+      "titulo": "Contra SPY y el núcleo ideal",
+      "totales": [
+       "= SPY +12,3%",
+       "= Quedaste abajo 9,6 puntos",
+       "= Núcleo 50/30/10/10 +11,5%",
+       "= Quedaste abajo 8,8 puntos"
+      ],
+      "palabras": 104
+     }
+    },
+    {
+     "texto": "9,6 puntos",
+     "aria": true,
+     "hoja": {
+      "titulo": "Contra SPY y el núcleo ideal",
+      "totales": [
+       "= SPY +12,3%",
+       "= Quedaste abajo 9,6 puntos",
+       "= Núcleo 50/30/10/10 +11,5%",
+       "= Quedaste abajo 8,8 puntos"
+      ],
+      "palabras": 104
+     }
+    },
+    {
+     "texto": "USD 8.613",
+     "aria": true,
+     "hoja": {
+      "titulo": "Tu patrimonio",
+      "totales": [
+       "= Patrimonio USD 8.613"
+      ],
+      "palabras": 42
+     }
+    },
+    {
+     "texto": "USD 8.900",
+     "aria": true,
+     "hoja": {
+      "titulo": "Aportes del período",
+      "totales": [
+       "= Aportes USD 8.900"
+      ],
+      "palabras": 36
+     }
+    }
+   ]
+  }
+ ],
+ "errores": []
+}

@@ -1,0 +1,167 @@
+// Informes → Mes: un solo informe, con selector de período. Dibuja lo que arma js/informe_mes.js (puro).
+import { h, fmt, fechas, suma, poner } from '../util.js';
+import { costosAnuales, rendimientoPorBloque, historiaCartera, resumenPeriodo, benchmarks } from '../finanzas.js';
+import { chip, boton, NIVEL, cargarScript, CDN, coloresSeries, signoClase, explicable, ayudaExplicable, dialogo, cuerpoHoja } from './comun.js';
+import { PERIODOS, modeloMes, avisoHistoria, origenResultado, partesOrigen, seriesGrafico, modeloBloques, resumenReglas, costosMes, queSeHizo, hojasAnexo } from '../informe_mes.js';
+
+const color = (n, txt) => h('span.' + (signoClase(n) || 'plano'), txt);
+const sec = (titulo, ...c) => h('section', h('h2', titulo), c);
+const dato = (etq, valor, sub) => h('div', h('p.dato-etq', etq), h('p.dato-valor', valor), sub ? h('p.dato-sub', sub) : null);
+
+// Historia de la cartera y benchmarks con la misma plata: una sola vez por pantalla (el selector solo recorta).
+export function datosRendimiento(e) {
+  const historia = historiaCartera(e);
+  return { historia, bench: benchmarks(e, historia.flujos) };
+}
+
+// Las reglas, una por renglón (en el celular una tabla de cuatro columnas se cortaba a la derecha).
+export const tablaReglas = reglas => h('ul.reglas', reglas.map(r => h('li.regla',
+  h('div.regla-cab', h('strong.regla-clave', r.id), h('span.regla-pol', r.politica), chip(NIVEL[r.nivel][0], NIVEL[r.nivel][1])),
+  h('p.regla-valor', r.valor, r.explicar ? h('small.desglose', r.detalle) : null))));
+
+// ---------- De dónde vino el resultado ----------
+// Una barra partida en dos, cada parte con su ancho según cuánto pesó (el color dice si sumó o restó) y su número debajo.
+// La explicación del canje vive una sola vez: en la hoja de esta barra.
+export function barraOrigen(o) {
+  const partes = partesOrigen(o), dibujadas = partes.filter(p => p.dibuja); // lo que redondea a 0,0% no dibuja segmento
+  const total = dibujadas.reduce((a, p) => a + Math.abs(p.valor), 0) || 1;
+  const ancho = p => Math.max(Math.abs(p.valor) / total * 100, 8); // en fr sobre 100: así llenan el ancho
+  return h('div.origen',
+    dibujadas.length ? h('div.origen-barra', { role: 'img', 'aria-label': partes.map(p => `${p.etq} ${p.texto}`).join(', '), style: `grid-template-columns:${dibujadas.map(p => ancho(p) + 'fr').join(' ')}` },
+      dibujadas.map(p => h('span.' + p.signo, { dataset: { parte: p.id } }))) : null,
+    h('div.origen-partes', partes.map(p => h('div.origen-parte', h('span.origen-etq', p.etq), explicable(p.texto, o.hoja, { clase: 'origen-num ' + p.signo })))));
+}
+export function seccionOrigen(R, titulo = 'De dónde vino el resultado') {
+  const o = origenResultado(R);
+  return sec(titulo, o ? barraOrigen(o) : h('p.nota', 'Todavía no hay datos del dólar de los CEDEAR: aparecen cuando se actualicen los precios.'));
+}
+
+// ---------- Gráfico ----------
+// Un solo gráfico, en USD o en %. Tu cartera contra SPY; el núcleo ideal arranca apagado y se prende desde la leyenda.
+function graficoMes(R) {
+  const S = seriesGrafico(R);
+  if (R.puntos.length < 3) return h('p.nota', 'El gráfico aparece a partir del tercer día con datos del período.');
+  let unidad = 'usd', chart = null;
+  const visibles = [...S.visibles];
+  const lienzo = h('canvas', { role: 'img', 'aria-label': 'Evolución de tu cartera contra SPY' });
+  const dibujar = () => cargarScript(CDN.chart).then(() => {
+    if (!lienzo.isConnected) return;
+    chart?.destroy();
+    const c = coloresSeries(), pct = unidad === 'pct', series = pct ? S.pct : S.usd, p = S.puntos;
+    chart = new Chart(lienzo, {
+      type: 'line',
+      data: { labels: p.map(x => `${x.f.slice(8, 10)}/${x.f.slice(5, 7)}/${x.f.slice(2, 4)}`), datasets: series.map((data, i) => ({ label: S.nombres[i], data, hidden: !visibles[i], borderColor: c.series[i], backgroundColor: c.series[i], borderWidth: 2, pointRadius: p.length > 40 ? 0 : 2.5, pointHoverRadius: 5, tension: 0, ...(i === 0 && S.ultimoRec >= 0 ? { segment: { borderDash: g => g.p1DataIndex <= S.ultimoRec ? [5, 4] : undefined } } : {}) })) },
+      options: {
+        animation: false, responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: x => ` ${x.dataset.label}: ${pct ? fmt.pctSigno(x.parsed.y / 100, 1) : fmt.usd(x.parsed.y)}` }, bodyFont: { family: c.num } } },
+        scales: {
+          x: { grid: { display: false }, ticks: { color: c.tinta2, maxTicksLimit: 5, font: { family: c.num, size: 11 } }, border: { color: c.linea } },
+          y: { grid: { color: pct ? (g => g.tick.value === 0 ? c.tinta2 : c.linea) : c.linea }, ticks: { color: c.tinta2, font: { family: c.num, size: 11 }, callback: v => pct ? fmt.num(v, 0) + '%' : fmt.num(v) }, border: { display: false } },
+        },
+      },
+    });
+  }).catch(() => {});
+  const unidades = [['usd', 'USD'], ['pct', '%']].map(([k, t]) => h('button', { type: 'button', 'aria-pressed': String(k === unidad), onclick: () => { unidad = k; unidades.forEach((b, i) => b.setAttribute('aria-pressed', String(['usd', 'pct'][i] === unidad))); dibujar(); } }, t));
+  const leyenda = S.nombres.map((n, i) => {
+    const b = h('button.leyenda-btn', { type: 'button', 'aria-pressed': String(visibles[i]), onclick: () => {
+      visibles[i] = !visibles[i]; b.setAttribute('aria-pressed', String(visibles[i]));
+      if (chart) { chart.setDatasetVisibility(i, visibles[i]); chart.update(); }
+    } }, h('i', { style: `background:var(--serie-${i + 1})` }), n);
+    return b;
+  });
+  dibujar();
+  return [
+    h('div.grafico-cab', h('div.leyenda-linea', leyenda, S.ultimoRec >= 0 ? h('span', h('i.punteada'), 'estimado') : null), h('div.conmutador.chico.no-imprimir', { role: 'group', 'aria-label': 'Unidad del gráfico' }, unidades)),
+    h('div.grafico.grafico-mes', lienzo)];
+}
+
+// ---------- Por bloque ----------
+function seccionBloques(filas) {
+  if (!filas.length) return null;
+  return sec('Por bloque', h('p.nota', 'Desde cada compra y solo lo que tenés hoy: no cuenta lo vendido ni la reserva.'),
+    h('ul.bloques', filas.map(b => h('li', explicable(h('span.bloque',
+      h('span.bloque-nombre', b.nombre),
+      h('span.bloque-res.' + (b.ganancia < 0 ? 'baja' : 'sube'), `${b.ganancia < 0 ? 'Perdiste' : 'Ganaste'} USD ${fmt.num(Math.abs(b.ganancia))}`),
+      h('span.bloque-tasa', b.tasa == null ? 'menos de 3 meses' : `${fmt.pctSigno(b.tasa, 1)} por año`,
+        b.leGano == null ? null : h('span.' + (b.leGano ? 'sube' : 'baja'), b.leGano ? ' · le ganó a SPY' : ' · no le ganó a SPY'))), b.hoja, { clase: 'fila', etiqueta: b.etiqueta })))));
+}
+
+// ---------- Aviso de la historia ----------
+// El detalle de "falta o sobra plata en tu historia", con qué hacer.
+function detalleHistoria(ctx, a, cerrar) {
+  const { cierre, desfase, brecha } = a;
+  const f = cierre && fmt.fecha(cierre.fecha), dif = fmt.usd(Math.abs(desfase)), falta = desfase > 0;
+  return h('div.aviso-cierre',
+    cierre ? [
+      h('p', falta
+        ? `El ${f} tu cuenta valía ${fmt.usd(cierre.registrado)}. Con los aportes y compras que cargaste, debería haber valido ${fmt.usd(cierre.estimado)}. Esos ${dif} entraron a tu cuenta antes del ${f} y el tablero no sabe cuándo.`
+        : `El ${f} tu cuenta valía ${fmt.usd(cierre.registrado)}, pero con lo que cargaste debería haber valido ${fmt.usd(cierre.estimado)}.`),
+      h('p', h('strong', 'Qué hacer: '), falta
+        ? 'en Balanz, buscá los depósitos (pesos o dólares) anteriores a esa fecha que no estén en tu lista de aportes, y cargá cada uno con su fecha y monto. Si sumando todo falta poco, puede ser la ganancia de alguna venta vieja.'
+        : 'revisá en tu lista de aportes si alguno está repetido o con un monto mayor al real.'),
+    ] : null,
+    brecha ? h('p', `Lo que hoy tenés costó ${fmt.usd(brecha.costo)} y los aportes cargados suman ${fmt.usd(brecha.aportado)}: si falta cargar algún aporte, lo anterior a tus registros diarios es menos preciso.`) : null,
+    h('div.acciones.izq',
+      falta || brecha ? boton('Cargar un aporte viejo', () => { cerrar(); ctx.menu('movimiento', 'aporte_historico'); }, 'chico.primario') : null,
+      boton('Ver mis aportes cargados', () => { cerrar(); location.hash = 'informes/contador'; }, 'chico.fantasma')),
+    h('p.nota', 'Mientras tanto, tu patrimonio de hoy y "Mes" están bien. "Año" y "Desde el inicio" son aproximados.'));
+}
+function lineaHistoria(ctx, a) {
+  const abrir = () => { const d = dialogo('Tu historia', detalleHistoria(ctx, a, () => d.close()), { clase: 'hoja-abajo' }); };
+  return h('p.aviso-linea.alerta', h('span', a.linea), ' ', h('button.enlace', { type: 'button', onclick: abrir }, 'Ver'));
+}
+
+// ---------- Lo que sigue al período ----------
+function celda(etq, valor) { return h('div', h('p.dato-etq', etq), h('p.dato-valor', valor)); }
+
+function contenidoMes(ctx, datos, per) {
+  const e = ctx.estado, d = e.datos;
+  const R = resumenPeriodo(e, datos.historia, datos.bench, per);
+  if (R.puntos.length < 2) return h('p.nota', 'Todavía no hay datos de este período.');
+  const M = modeloMes(e, R, per, datos.historia), hx = M.hojas, F = M.frase;
+  const sube = F.ganancia < 0 ? 'baja' : 'sube';
+  const spy = M.contraSpy;
+  const frase = h('p.mes-frase.' + sube, `${F.texto} ${F.verbo} `, explicable(`USD ${fmt.num(F.usd)}`, hx.resultado), ' (', explicable(fmt.esCero(F.rend) ? h('span.plano', fmt.pctSigno(F.rend, 1)) : fmt.pctSigno(F.rend, 1), hx.resultado), ')');
+  const vs = spy ? h('p.mes-vs', `Con la misma plata en ${spy.nombre}: `, explicable(fmt.pctSigno(spy.rend, 1), hx.comparacion), ' · ',
+    Math.abs(spy.dif) < 0.0005 ? 'quedaste igual' : [spy.abajo ? 'quedaste ' : 'le ganaste ', explicable(`${fmt.num(Math.abs(spy.dif) * 100, 1)} puntos`, hx.comparacion), spy.abajo ? ' abajo' : '']) : h('p.mes-vs', 'Sin datos de SPY para comparar.');
+  const datosFila = h('div.mes-datos',
+    celda('Patrimonio', explicable(fmt.usd(M.patrimonio), hx.patrimonio)),
+    celda('Aportes', explicable(fmt.usd(M.aportado), hx.aportes)),
+    per === 'mes' ? celda('Ahorro del mes', M.tasaAhorro != null ? explicable(fmt.pct(M.tasaAhorro, 0), hx.ahorro) : h('span.plano', 'sin cargar')) : null);
+  const aviso = avisoHistoria(e, datos.historia);
+
+  // ----- lo que no sigue al período: reglas, costos -----
+  const reglas = resumenReglas(ctx.plan.reglas), C = costosMes(costosAnuales(e), d.reglas.find(x => x.id === 'C3'));
+  const hechos = queSeHizo(e, R);
+  const bloques = modeloBloques(rendimientoPorBloque(e));
+  const lineaReglas = h('p.mes-linea' + (reglas.n ? '.alerta' : '.ok'), h('span', reglas.linea), reglas.n ? [' ', h('a.enlace', { href: '#informes/trimestral' }, 'Ver')] : null);
+  const lineaCostos = h('p.mes-linea', 'Costos de 12 meses: ', explicable(fmt.usd(C.usd, 2), C.hoja), ' (', explicable(fmt.pct(C.pct, 2), C.hoja), C.alerta ? `; alerta en ${C.alerta})` : ')');
+  return [
+    frase, vs, datosFila, aviso ? lineaHistoria(ctx, aviso) : null,
+    M.origen ? sec('De dónde vino el resultado', barraOrigen(M.origen)) : null,
+    sec('Evolución', graficoMes(R)),
+    seccionBloques(bloques),
+    hechos.total ? sec('Qué se hizo', h('ul.lista-simple', hechos.lista.map(x => h('li', `${fmt.fecha(x.fecha)} · ${x.texto}`)))) : null,
+    h('div.mes-lineas', lineaReglas, lineaCostos),
+    // el PDF imprime esta vista corta y, al final, todas las cuentas de las hojas
+    h('section.solo-imprimir.anexo', h('h2', 'Anexo: las cuentas'), hojasAnexo([...Object.values(hx), ...bloques.map(b => b.hoja), C.hoja]).map(hoja => h('div.anexo-hoja', h('h3', hoja.titulo), cuerpoHoja(hoja)))),
+  ];
+}
+
+export function informeMes(ctx) {
+  const e = ctx.estado, datos = datosRendimiento(e);
+  let per = 'mes';
+  const cuerpo = h('div.mes-cuerpo');
+  const botones = PERIODOS.map(([k, t]) => h('button', { type: 'button', 'aria-pressed': String(k === per), onclick: () => {
+    per = k;
+    botones.forEach((b, i) => b.setAttribute('aria-pressed', String(PERIODOS[i][0] === per)));
+    dibujar();
+  } }, t));
+  const dibujar = () => poner(cuerpo, contenidoMes(ctx, datos, per));
+  dibujar();
+  return h('article.informe.informe-mes',
+    h('header.informe-cab.solo-imprimir', h('h1', 'Informe del mes'), h('p', `al ${fmt.fecha(e.hoy)}`)),
+    ayudaExplicable(),
+    h('div.conmutador.chico.no-imprimir', { role: 'group', 'aria-label': 'Período' }, botones),
+    cuerpo);
+}

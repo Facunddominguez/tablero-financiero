@@ -53,6 +53,14 @@ const pruebasArchivos = [
     for (const a of c.anios) if (Object.keys(c.feriados).filter(f => f.startsWith(String(a))).length !== 10) throw new Error('feriados de ' + a);
     if (ventanaDelDia(c, '2026-12-24').cierra !== '15:00' || !ventanaDelDia(c, '2027-07-05').cerrado) throw new Error('ventana con el archivo real');
   }],
+  ['Los dos nombres del resultado (precio de tus papeles, dólar de los CEDEAR) son los mismos en toda la pantalla', async () => {
+    const { readdirSync, readFileSync } = await import('node:fs');
+    const carpeta = new URL('../js/ui/', import.meta.url);
+    for (const f of [...readdirSync(carpeta).map(n => new URL(n, carpeta)), new URL('../js/informe_mes.js', import.meta.url)]) {
+      const t = readFileSync(f, 'utf8');
+      if (/Efecto canje|efecto canje|«Activos»|Activos y efecto/.test(t)) throw new Error('nombre viejo en ' + f.pathname.split('/').pop());
+    }
+  }],
 ];
 
 const res = [];

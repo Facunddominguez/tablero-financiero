@@ -65,7 +65,7 @@ await prueba('Radar: "Ver más señales", watchlist y predicciones se arman al a
   await pagina.waitForSelector('text=Qué tan bien predecís', { timeout: 10000 });
 });
 await prueba('Nombres viejos de pestañas: mensual, rendimiento, anual y diario', async () => {
-  await ir('informes/mensual'); requiere(/informes\/mes$/.test(await pagina.evaluate(() => location.hash)) && /Informe mensual/.test(await texto()) && /Rendimiento/.test(await texto()), 'mensual');
+  await ir('informes/mensual'); requiere(/informes\/mes$/.test(await pagina.evaluate(() => location.hash)) && /(perdiste|ganaste) USD/.test(await texto()) && /Por bloque/i.test(await texto()), 'mensual');
   await ir('informes/rendimiento'); requiere(/informes\/mes$/.test(await pagina.evaluate(() => location.hash)), 'rendimiento');
   await ir('informes/anual'); requiere(/informes\/contador$/.test(await pagina.evaluate(() => location.hash)) && /para el contador/.test(await texto()), 'anual');
   await ir('informes/diario'); await pagina.waitForSelector('text=Qué tan bien predecís', { timeout: 10000 }); requiere(/radar\/diario$/.test(await pagina.evaluate(() => location.hash)) && /Qué tan bien predecís/i.test(await texto()), 'diario');

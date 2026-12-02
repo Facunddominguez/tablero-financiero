@@ -49,3 +49,21 @@ Cartera de ejemplo ajustada (`NUCLEO_EN_OBJETIVO=1`): el núcleo pesa 75% de LP 
 | `ronda5-aportar.png` | Aportar: el mismo reparto con las compras y la explicación |
 | `ronda5-satelites.png` | Informes → Trimestral: tabla de satélites con objetivo y "Recibe aportes" editables |
 | `ronda5-satelites-error.png` | Lo mismo con un objetivo que pasa el de R5: avisa y no guarda |
+
+# Capturas de la ronda 6 (Informes → Mes)
+
+Mismo celular y misma cartera de ejemplo. Se sacan con `NODE_PATH=$(npm root -g) node tools/capturas_ronda6.mjs docs/capturas <etiqueta>`
+(con `CHART_JS=<chart.umd.js 4.4.1>` se dibujan los gráficos aunque el entorno no llegue al CDN; `PDF=1` también guarda el PDF, que no se versiona).
+El script mide cada período, abre cada número subrayado y comprueba que la hoja traiga sus cifras, y revisa la impresión, la línea de ayuda
+y las reglas de Trimestral. Sale con error si Mes pasa de 3 pantallas, 300 palabras o 30 números.
+
+| Archivo | Qué muestra |
+|---|---|
+| `ronda6-antes-mes.png` | Mes antes de la ronda (mensual + rendimiento: 6,44 pantallas, 816 palabras, 139 números) |
+| `ronda6-despues-mes.png` | Mes después (2,00 pantallas, 186 palabras, 26 números) |
+| `ronda6-despues-hoja.png` | La hoja que abre tocar el resultado |
+| `ronda6-despues-trimestral-reglas.png` | Las reglas de Trimestral, un renglón cada una, sin cortes |
+| `ronda6-despues-barra-parte-en-cero.png` | La barra de "De dónde vino" cuando una parte redondea a 0,0% (sin segmento y en gris), con las dos partes y con ninguna |
+| `ronda6-despues-impresion.png` | La vista de impresión: la vista corta y, al final, el anexo con las cuentas |
+| `ronda6-etapa0…5-medidas.json` | Medidas de Mes antes de la ronda y después de cada etapa |
+| `ronda6-despues-medidas.json` | Medidas finales por período, las hojas y las comprobaciones en el navegador |

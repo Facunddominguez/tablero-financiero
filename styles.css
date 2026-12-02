@@ -480,3 +480,81 @@ input[type="range"] { width: 100%; accent-color: var(--acento); }
 /* Satélites: objetivo y "Recibe aportes" editables */
 .tabla-satelites input[type="text"] { min-width: 3.4rem; max-width: 4.6rem; }
 .casilla.chica { grid-template-columns: auto auto; justify-content: start; gap: .35rem; }
+
+/* ---------- Número que se explica y su hoja ---------- */
+.explicable { all: unset; display: inline; cursor: pointer; text-decoration: underline dotted; text-decoration-color: var(--tinta-3); text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
+.explicable:hover { text-decoration-color: var(--tinta); }
+.explicable:focus-visible { outline: 2px solid var(--acento); outline-offset: 3px; border-radius: 3px; }
+.ayuda-explicable { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin: 0 0 1rem; padding: .2rem .2rem .2rem .8rem; border: 1px solid var(--linea-fuerte); border-radius: 999px; font-size: .84rem; color: var(--tinta-2); }
+.ayuda-explicable .icono { flex: none; width: 2.2rem; height: 2.2rem; font-size: 1.2rem; }
+dialog.dialogo.hoja-abajo { margin: auto auto 0; width: 100%; max-width: 34rem; max-height: 88dvh; border-radius: 16px 16px 0 0; border-bottom: 0; animation: subir .22s ease both; }
+@keyframes subir { from { transform: translateY(2.5rem); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { dialog.dialogo.hoja-abajo { animation: none; } }
+.hoja { display: grid; gap: 1.1rem; }
+.cuenta { display: grid; gap: .1rem; }
+.cuenta-titulo { font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--tinta-3); margin-bottom: .2rem; }
+.cuenta-fila { display: grid; grid-template-columns: 1.1rem 1fr auto; gap: .4rem; align-items: baseline; padding: .3rem 0; border-bottom: 1px solid var(--linea); }
+.cuenta-op { font: 500 .95rem var(--f-num); color: var(--tinta-3); }
+.cuenta-val { font: 500 .98rem var(--f-num); letter-spacing: -.02em; text-align: right; }
+.cuenta-total { border-bottom: 0; border-top: 2px solid var(--tinta); margin-top: .15rem; padding-top: .45rem; }
+.cuenta-total .cuenta-etq { font-weight: 600; } .cuenta-total .cuenta-val { font-size: 1.1rem; font-weight: 600; }
+.hoja-lineas { display: grid; grid-template-columns: 1fr auto; gap: .2rem 1rem; font-size: .9rem; }
+.hoja-lineas dt { color: var(--tinta-2); } .hoja-lineas dd { font-family: var(--f-num); text-align: right; }
+.hoja .nota { margin: 0; }
+.solo-imprimir { display: none; }
+@media print { .solo-imprimir { display: block; } .explicable { text-decoration: none; } }
+
+/* ---------- Informes → Mes ---------- */
+.informe-mes .conmutador.chico { margin: 0 0 1.1rem; }
+.mes-frase { font: 600 1.6rem/1.25 var(--f-titulo); letter-spacing: -.01em; text-wrap: balance; }
+.mes-vs { margin-top: .5rem; font-size: .95rem; color: var(--tinta-2); }
+.mes-datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(5.8rem, 1fr)); gap: .8rem; margin: 1rem 0; padding: .8rem 0; border-block: 1px solid var(--linea); }
+.mes-datos .dato-valor { font-size: 1.02rem; letter-spacing: -.04em; }
+.aviso-linea { display: flex; gap: .5rem; align-items: baseline; justify-content: space-between; font-size: .88rem; color: var(--alerta); margin: 0 0 1rem; }
+.aviso-linea .enlace { color: var(--tinta); }
+.informe-mes section { margin-bottom: 1.4rem; }
+
+/* De dónde vino el resultado: una barra partida en dos */
+.origen-barra { display: grid; gap: 3px; height: .8rem; margin: .2rem 0 .6rem; }
+.origen-barra span { display: block; border-radius: 4px; min-width: .5rem; }
+.origen-barra .sube { background: var(--sube); } .origen-barra .baja { background: var(--baja); }
+.origen-partes { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+.origen-parte { display: grid; gap: .1rem; font-size: .84rem; color: var(--tinta-2); }
+.origen-parte:last-child { text-align: right; justify-items: end; }
+.origen-num { font: 500 1.05rem var(--f-num); letter-spacing: -.03em; }
+.origen-num.sube { color: var(--sube); } .origen-num.baja { color: var(--baja); }
+
+/* Gráfico y bloques */
+.grafico-cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem .8rem; }
+.grafico-cab .conmutador.chico { margin: 0; height: 2.1rem; }
+.grafico-cab .leyenda-linea { margin: 0; gap: .1rem .6rem; }
+.leyenda-btn { all: unset; cursor: pointer; display: inline-flex; align-items: center; padding: .35rem 0; }
+.leyenda-btn[aria-pressed="false"] { opacity: .45; text-decoration: line-through; }
+.leyenda-btn:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; border-radius: 3px; }
+.grafico.grafico-mes { height: 11rem; margin: .3rem 0 0; }
+.bloques { border-top: 1px solid var(--linea); }
+.bloques li { border-bottom: 1px solid var(--linea); }
+.explicable.fila { display: block; text-decoration: none; padding: .55rem 0; width: 100%; }
+.explicable.fila:hover { background: color-mix(in srgb, var(--linea) 40%, transparent); }
+.bloque { display: grid; grid-template-columns: 1fr auto; gap: .05rem .8rem; align-items: baseline; }
+.bloque-nombre { font-weight: 600; }
+.bloque-res { font: 500 .95rem var(--f-num); letter-spacing: -.03em; text-align: right; }
+.bloque-tasa { grid-column: 1 / -1; font-size: .8rem; color: var(--tinta-2); }
+.bloque-res.sube, .bloque-tasa .sube { color: var(--sube); } .bloque-res.baja, .bloque-tasa .baja { color: var(--baja); }
+
+/* Reglas, costos y anexo */
+.mes-lineas { display: grid; gap: .5rem; margin-top: .4rem; padding-top: .9rem; border-top: 1px solid var(--linea); }
+.mes-linea { font-size: .92rem; color: var(--tinta-2); }
+.mes-linea.alerta { color: var(--alerta); } .mes-linea.ok { color: var(--ok); }
+.mes-linea .enlace { color: var(--tinta); }
+.reglas { border-top: 1px solid var(--linea); }
+.regla { padding: .6rem 0; border-bottom: 1px solid var(--linea); }
+.regla-cab { display: flex; align-items: baseline; gap: .6rem; }
+.regla-clave { flex: none; min-width: 3.6rem; font: 600 .88rem var(--f-num); }
+.regla-cab .regla-pol { flex: 1; min-width: 0; }
+.regla-valor { margin: .15rem 0 0 4.2rem; font: .85rem var(--f-num); color: var(--tinta-2); overflow-wrap: anywhere; }
+.regla-valor .desglose { font-family: var(--f-texto); }
+.anexo h3 { font: 600 1rem var(--f-titulo); margin: 1rem 0 .4rem; }
+@media print { .anexo { break-before: page; } .anexo-hoja { break-inside: avoid; } }
+
+.origen-num.plano { color: var(--tinta-2); }
