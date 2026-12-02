@@ -307,6 +307,45 @@ export function tramosHistoria(historia, k = 0, porMes = false) {
   });
 }
 
+// ---------- Saltos que los precios no explican ----------
+// Entre dos registros diarios seguidos, el valor cambió: parte lo explican los precios (lo que tenías en el registro anterior, valuado a los
+// precios de los dos días, con el histórico y las cotizaciones guardadas), parte la plata que entró o salió (aportes y retiros ya cargados) y parte
+// lo cobrado (dividendos y cupones). Lo que queda sin explicar es un salto: probablemente un retiro (o un aporte) sin cargar.
+// Es un salto si la diferencia pasa de `minimoUsd` y del `minimoPct` del valor anterior. Devuelve, de mayor a menor, [{ desde, f, usd (con signo), cambio, precio,
+// cobrado, flujo, valorAntes }]. Límites: lo que se vendió entre los dos registros ya no figura en los lotes (su variación de precio no se explica), y la
+// caja en pesos no se valúa: con mucho de eso, un salto puede ser falso y alcanza con tocar "Fue otra cosa".
+export function saltosDeHistoria(estado, { minimoUsd = 100, minimoPct = 0.02 } = {}) {
+  const d = estado.datos;
+  const regs = Object.entries(d.snapshots || {}).filter(([, s]) => s.t > 0).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([f, s]) => ({ f, v: s.t }));
+  const explicado = explicadoPorPrecios(estado);
+  if (regs.length < 2 || !explicado) return [];
+  const flujos = flujosVisibles(estado), cobros = (d.cobros || []).filter(c => c.clase !== 'amortizacion');
+  const saltos = [];
+  for (let k = 1; k < regs.length; k++) {
+    const A = regs[k - 1], B = regs[k];
+    const flujo = suma(flujos.filter(a => a.fecha > A.f && a.fecha <= B.f), a => a.usd);
+    const cobrado = suma(cobros.filter(c => c.fecha > A.f && c.fecha <= B.f), c => c.usd || 0);
+    const precio = explicado(A.f, B.f), cambio = B.v - A.v, sin = cambio - flujo - precio - cobrado;
+    if (Math.abs(sin) > minimoUsd && Math.abs(sin) > minimoPct * A.v) saltos.push({ desde: A.f, f: B.f, usd: sin, cambio, precio, cobrado, flujo, valorAntes: A.v });
+  }
+  return saltos.sort((a, b) => Math.abs(b.usd) - Math.abs(a.usd));
+}
+
+// Cuánto cambió, por los precios, el valor de lo que tenías en la fecha `desde` entre `desde` y `hasta` (en dólares): los lotes de esa fecha, valuados con el
+// histórico de precios escalado a lo que valen hoy (el mismo que usa la historia estimada). null si no hay histórico de precios.
+export function explicadoPorPrecios(estado) {
+  const d = estado.datos, hist = estado.historico;
+  if (!hist?.fechas?.length) return null;
+  const canje = canjeDe(estado), iHoy = indice(hist, estado.hoy, 'valuacion');
+  const lotes = (d.lotes_costo || []).filter(l => l.fecha_compra && l.cantidad > 0);
+  const precios = lotes.map(l => precioLote(estado, l, iHoy, undefined, canje));
+  return (desde, hasta) => {
+    let precio = 0;
+    lotes.forEach((l, j) => { if (l.fecha_compra <= desde && precios[j]) precio += l.cantidad * (precios[j](hasta) - precios[j](desde)); });
+    return precio;
+  };
+}
+
 // Parte de la cartera en CEDEARs y acciones locales en la fecha de cada registro diario: la guardada en el registro (x);
 // si es viejo y no la tiene, la que surge de los lotes de ese día; y si no hay lotes ni precios, la de hoy.
 function parteExpuesta(estado, snaps, canje) {

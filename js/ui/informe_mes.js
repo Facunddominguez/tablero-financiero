@@ -1,6 +1,6 @@
 // Informes → Mes: un solo informe, con selector de período. Dibuja lo que arma js/informe_mes.js (puro).
 import { h, fmt, fechas, suma, poner } from '../util.js';
-import { costosAnuales, rendimientoPorBloque, historiaCartera, resumenPeriodo, benchmarks } from '../finanzas.js';
+import { costosAnuales, rendimientoPorBloque, historiaCartera, resumenPeriodo, benchmarks, saltosDeHistoria } from '../finanzas.js';
 import { chip, boton, NIVEL, cargarScript, CDN, coloresSeries, signoClase, explicable, ayudaExplicable, dialogo, cuerpoHoja } from './comun.js';
 import { PERIODOS, modeloMes, avisoHistoria, origenResultado, partesOrigen, seriesGrafico, modeloBloques, resumenReglas, costosMes, queSeHizo, hojasAnexo } from '../informe_mes.js';
 
@@ -11,7 +11,7 @@ const dato = (etq, valor, sub) => h('div', h('p.dato-etq', etq), h('p.dato-valor
 // Historia de la cartera y benchmarks con la misma plata: una sola vez por pantalla (el selector solo recorta).
 export function datosRendimiento(e) {
   const historia = historiaCartera(e);
-  return { historia, bench: benchmarks(e, historia.flujos) };
+  return { historia, bench: benchmarks(e, historia.flujos), saltos: saltosDeHistoria(e) };
 }
 
 // Las reglas, una por renglón (en el celular una tabla de cuatro columnas se cortaba a la derecha).
@@ -106,6 +106,12 @@ function detalleHistoria(ctx, a, cerrar) {
       boton('Ver mis aportes cargados', () => { cerrar(); location.hash = 'informes/contador'; }, 'chico.fantasma')),
     h('p.nota', 'Mientras tanto, tu patrimonio de hoy y "Mes" están bien. "Año" y "Desde el inicio" son aproximados.'));
 }
+// Un salto que los precios no explican: una línea por salto (como mucho dos), con qué hacer y "Fue otra cosa".
+function lineaSalto(ctx, s) {
+  return h('p.aviso-linea.alerta.aviso-salto', { dataset: { salto: s.fecha } }, h('span', `${s.texto} ${s.pregunta}`), ' ',
+    h('button.enlace', { type: 'button', onclick: () => ctx.menu('movimiento', s.cargar === 'retiro' ? { tipo: 'retiro', fecha: s.fecha, usd: s.usd, descontar: false } : { tipo: 'aporte_historico', fecha: s.fecha, usd: s.usd }) }, s.accion),
+    ' · ', h('button.enlace', { type: 'button', onclick: () => ctx.registrar({ tipo: 'salto_descartado', fecha: ctx.estado.hoy, hasta: s.fecha }) }, 'Fue otra cosa'));
+}
 function lineaHistoria(ctx, a) {
   const abrir = () => { const d = dialogo('Tu historia', detalleHistoria(ctx, a, () => d.close()), { clase: 'hoja-abajo' }); };
   return h('p.aviso-linea.alerta', h('span', a.linea), ' ', h('button.enlace', { type: 'button', onclick: abrir }, 'Ver'));
@@ -118,7 +124,7 @@ function contenidoMes(ctx, datos, per) {
   const e = ctx.estado, d = e.datos;
   const R = resumenPeriodo(e, datos.historia, datos.bench, per);
   if (R.puntos.length < 2) return h('p.nota', 'Todavía no hay datos de este período.');
-  const M = modeloMes(e, R, per, datos.historia), hx = M.hojas, F = M.frase;
+  const M = modeloMes(e, R, per, datos.historia, datos.saltos), hx = M.hojas, F = M.frase;
   const sube = F.ganancia < 0 ? 'baja' : 'sube';
   const spy = M.contraSpy;
   // "En noviembre perdiste USD 438 (−4,8% de tu plata)": los dólares y el porcentaje tienen siempre el mismo signo.
@@ -138,9 +144,10 @@ function contenidoMes(ctx, datos, per) {
   const hechos = queSeHizo(e, R);
   const bloques = modeloBloques(rendimientoPorBloque(e));
   const lineaReglas = h('p.mes-linea' + (reglas.n ? '.alerta' : '.ok'), h('span', reglas.linea), reglas.n ? [' ', h('a.enlace', { href: '#informes/trimestral' }, 'Ver')] : null);
-  const lineaCostos = h('p.mes-linea', 'Costos de 12 meses: ', explicable(fmt.usd(C.usd, 2), C.hoja), ' (', explicable(fmt.pct(C.pct, 2), C.hoja), C.alerta ? `; alerta en ${C.alerta})` : ')');
+  // (la alerta de la regla C3 y los 12 meses están en la hoja: así la línea suma menos números a la pantalla)
+  const lineaCostos = h('p.mes-linea', 'Costos del último año: ', explicable(fmt.usd(C.usd, 2), C.hoja), ' (', explicable(fmt.pct(C.pct, 2), C.hoja), ')');
   return [
-    frase, vs, datosFila, aviso ? lineaHistoria(ctx, aviso) : null,
+    frase, vs, datosFila, aviso ? lineaHistoria(ctx, aviso) : null, M.saltos.map(s => lineaSalto(ctx, s)),
     M.origen ? sec('De dónde vino el resultado', barraOrigen(M.origen)) : null,
     sec('Evolución', graficoMes(R)),
     seccionBloques(bloques),

@@ -1,16 +1,18 @@
 // Pruebas públicas de la ronda 7 (sin datos privados): que los números de Informes → Mes cierren. Corren junto con js/pruebas_publicas.js.
 import { igual, si, cerca, mundo } from './pruebas_ronda2.js';
 import { mundoConRegistros, periodosDe, revisarExplicables, textos } from './pruebas_ronda6.js';
-import { aplicarEventos, valuar } from './estado.js';
-import { historiaCartera, benchmarks, resumenPeriodo } from './finanzas.js';
+import { aplicarEventos, valuar, snapshotDe } from './estado.js';
+import { historiaCartera, benchmarks, resumenPeriodo, saltosDeHistoria, explicadoPorPrecios, simularBenchmark, rendimiento, brechaAportes, rendimientoPorBloque } from './finanzas.js';
 import { resolverCuenta, cuentaCierra } from './cuenta.js';
 import { fmt } from './util.js';
-import { modeloMes as modeloMesCon, hojaResultado, origenResultado, hojaComposicion, tramosDelPeriodo, explicacionSignos } from './informe_mes.js';
+import { modeloMes as modeloMesCon, hojaResultado, origenResultado, hojaComposicion, tramosDelPeriodo, explicacionSignos, avisosDeSalto } from './informe_mes.js';
 
 const HOY = '2026-11-30';
 export const modeloMes = (e, R, per) => modeloMesCon(e, R, per, historiaCartera(e));
 
 // ---------- El caso real: ganancia en porcentaje con poca plata, pérdida con más plata después de un aporte ----------
+// El MEP y el contado con liqui de cada día, como los guarda el registro diario (los del histórico; hoy, los de la cotización).
+const dolarDe = (x, hoy) => f => { const h = x.ext.historico, i = h.fechas.findLastIndex(d => d <= f); return f >= hoy || i < 0 ? [x.ext.mercado.fx.mep, x.ext.mercado.fx.ccl] : [h.series.MEP[i], h.series.CCL[i]]; };
 // Mide en dólares y en porcentaje lo mismo de dos maneras que no coinciden en signo: el mes empieza con poca plata (sube 6%), entra un aporte
 // grande y después baja 3% con mucha más plata. El rendimiento por tiempo da positivo (1,06 × 0,97 > 1) y los dólares dan negativo.
 // Cambia en el mundo `x` los aportes y los registros diarios (el último vale lo que valen hoy las tenencias de ejemplo, así sirve también en el navegador).
@@ -18,15 +20,32 @@ export function casoReal(x, { hoy = HOY, aporte = 7000, sube = 0.06, baja = 0.03
   const hoyUsd = valuar(aplicarEventos(x.datos), x.ext, hoy).total_usd;
   const r = v => Math.round(v * 100) / 100;
   const tras = hoyUsd / (1 - baja), poca = tras - aporte, inicio = poca / (1 + sube);
-  // el MEP y el contado con liqui de cada día, como los guarda el registro diario (los del histórico; hoy, los de la cotización)
-  const h = x.ext.historico, dolar = f => { let i = h.fechas.findLastIndex(d => d <= f); if (f >= hoy || i < 0) return [x.ext.mercado.fx.mep, x.ext.mercado.fx.ccl]; return [h.series.MEP[i], h.series.CCL[i]]; };
+  const dolar = dolarDe(x, hoy);
   const registro = (t, f) => { const [mep, ccl] = dolar(f); return { t: r(t), lp: r(t * 0.92), n: r(t * 0.55), x: r(t * 0.65), mep, ccl }; };
   // la app guarda un registro el día del resumen base si falta: que sea el primero, para que no agregue otro en el medio
   x.datos.meta = { ...x.datos.meta, fecha_snapshot: '2026-03-02' };
   x.datos.cashflows_externos_usd = [{ fecha: '2026-03-02', usd: r(inicio) }, { fecha: '2026-11-10', usd: aporte }];
   x.datos.snapshots = Object.fromEntries([['2026-03-02', inicio], ['2026-10-30', inicio], ['2026-11-09', poca], ['2026-11-10', tras], [hoy, hoyUsd]].map(([f, t]) => [f, registro(t, f)]));
+  // Los registros del caso real son inventados y no siguen los precios del ejemplo: el detector de saltos los marcaría. No es un retiro: se dan por revisados ("Fue otra cosa").
+  x.datos.saltos_descartados = saltosDeHistoria(valuar(aplicarEventos(x.datos), x.ext, hoy)).map(s => s.f);
   return x;
 }
+
+// ---------- Un salto que los precios no explican, sobre los datos de ejemplo ----------
+// Registros diarios que siguen los precios del ejemplo (cada uno vale lo que valía el anterior más lo que explican los precios) salvo dos tramos: uno
+// baja USD 480 (el 12/11) y otro sube USD 350 (el 24/11) sin que haya ningún retiro ni aporte cargado (`saltos`: lo no explicado en cada tramo, uno por fecha). Los usa tools/capturas_ronda7.mjs (CASO_SALTO=1) y las pruebas.
+export function casoSalto(x, { hoy = HOY, fechas = ['2026-11-02', '2026-11-09', '2026-11-12', '2026-11-19', '2026-11-24', hoy], saltos = [0, 0, -480, 0, 350, 0] } = {}) {
+  const r = v => Math.round(v * 100) / 100, dolar = dolarDe(x, hoy);
+  // primero los dólares de cada día (el canje cuenta en lo que explican los precios), después los valores
+  x.datos.snapshots = Object.fromEntries(fechas.map(f => { const [mep, ccl] = dolar(f); return [f, { t: 0, lp: 0, n: 0, x: 0, mep, ccl }]; }));
+  const e = valuar(aplicarEventos(x.datos), x.ext, hoy), explicado = explicadoPorPrecios(e), s = snapshotDe(e);
+  // de hoy hacia atrás: lo que valía el registro anterior es lo de después menos lo que explican los precios menos el salto de ese tramo
+  const valores = { [fechas.at(-1)]: e.total_usd };
+  for (let i = fechas.length - 1; i > 0; i--) valores[fechas[i - 1]] = valores[fechas[i]] - explicado(fechas[i - 1], fechas[i]) - saltos[i];
+  x.datos.snapshots = Object.fromEntries(fechas.map(f => [f, { ...s, t: r(valores[f]), lp: r(valores[f] * 0.9), n: r(valores[f] * 0.55), mep: x.datos.snapshots[f].mep, ccl: x.datos.snapshots[f].ccl }]));
+  return x;
+}
+export const mundoCasoSalto = (opciones = {}, eventos = []) => mundo({ hoy: HOY, eventos, ajustar: x => casoSalto(x, { hoy: HOY, ...opciones }) });
 export const mundoCasoReal = (opciones = {}, eventos = []) => mundo({ hoy: HOY, eventos, ajustar: x => { casoReal(x, { hoy: HOY, ...opciones }); opciones.ajustar?.(x); } });
 
 // Todos los mundos con los que se prueba cada período: con y sin registros diarios, con pérdida y el caso real.
@@ -218,6 +237,178 @@ function etapa2() {
   ];
 }
 
+// ---------- Retiros y saltos que los precios no explican ----------
+const retiro = (usd, fecha, resto = {}) => ({ id: 900 + Math.round(usd), ts: `${fecha}T15:00:00.000Z`, tipo: 'retiro', fecha, usd, de: 'caja', descontar: false, ...resto });
+// Un mundo con los precios quietos (nada se mueve: ni los ETF, ni el MEP ni el contado con liqui) y registros diarios que se eligen: { fecha: patrimonio }.
+export function mundoQuieto(valores, { eventos = [], ajustar } = {}) {
+  const base = mundo({ hoy: HOY }), s = snapshotDe(base.e);
+  return mundo({ hoy: HOY, eventos, ajustar: x => {
+    const h = x.ext.historico;
+    for (const [t, serie] of Object.entries(h.series)) h.series[t] = serie.map(() => serie.at(-1));
+    h.series.MEP = h.series.MEP.map(() => 1000); h.series.CCL = h.series.CCL.map(() => 1050);
+    // el primer registro es el de la primera compra (así no hay historia estimada) y la plata puesta, la de ese día: lo único que se mueve es lo de `valores`
+    // y sin lo que no tiene serie de precios (las ON y los fondos suman interés de a poco, y acá todo está quieto)
+    x.datos.posiciones = x.datos.posiciones.filter(p => p.tipo === 'cedear' || p.tipo === 'accion_ar');
+    x.datos.lotes_costo = x.datos.lotes_costo.filter(l => x.datos.posiciones.some(p => p.ticker === l.ticker));
+    const primero = Object.values(valores)[0];
+    x.datos.cashflows_externos_usd = [{ fecha: '2026-03-02', usd: primero }];
+    x.datos.snapshots = Object.fromEntries(Object.entries({ '2026-03-02': primero, ...valores }).map(([f, t]) => [f, { ...s, t, lp: t * 0.9, n: t * 0.55 }]));
+    ajustar?.(x);
+  } });
+}
+// Un mundo de un solo papel (SPY) para saber a mano cuánto explican los precios: los precios de la serie bajan `baja` entre el 10/11 y el 11/11.
+export function mundoDeSPY({ baja = 0.03, cantidad = 1500, valores, eventos = [] } = {}) {
+  return mundo({ hoy: HOY, eventos, ajustar: x => {
+    const spy = x.datos.posiciones.find(p => p.ticker === 'SPY');
+    x.datos.posiciones = [{ ...spy, cantidad }];
+    x.datos.lotes_costo = [{ ticker: 'SPY', cantidad, fecha_compra: '2026-03-02', precio_compra: 10000, moneda: 'ARS', gastos: 0, mep_dia: 900 }];
+    x.datos.caja = { ARS: 0, USD_MEP: 0, USD_cable: 0 };
+    x.datos.cashflows_externos_usd = [{ fecha: '2026-03-02', usd: 15000 }];
+    const h = x.ext.historico, i = h.fechas.findIndex(f => f > '2026-11-10');
+    h.series.SPY = h.fechas.map((_, j) => j < i ? 600 : 600 * (1 - baja));
+    h.series.MEP = h.series.MEP.map(() => 1000); h.series.CCL = h.series.CCL.map(() => 1050);
+    const v = valuar(aplicarEventos(x.datos), x.ext, HOY).total_usd, s = snapshotDe(valuar(aplicarEventos(x.datos), x.ext, HOY));
+    x.datos.snapshots = Object.fromEntries(Object.entries(valores ? valores(v) : { '2026-11-10': v / (1 - baja), '2026-11-20': v, [HOY]: v }).map(([f, t]) => [f, { ...s, t }]));
+  } });
+}
+
+function etapa3() {
+  return [
+    ['Retiro: es un flujo negativo; con precios quietos, un retiro de USD 500 cargado da ganancia 0, y sin cargar el detector lo marca', async () => {
+      const valores = { '2026-11-10': 9000, '2026-11-20': 8500, [HOY]: 8500 };
+      // sin cargar: se ve como una pérdida de 500 y el detector la marca
+      const { e: sin } = mundoQuieto(valores), Rs = periodosDe(sin).mes;
+      cerca(Rs.filas[0].ganancia, -500, 1e-6, 'sin cargar, la baja cuenta como pérdida');
+      const marcados = saltosDeHistoria(sin);
+      si(marcados.length === 1 && marcados[0].f === '2026-11-20' && marcados[0].desde === '2026-11-10' && Math.abs(marcados[0].usd + 500) < 40, JSON.stringify(marcados));
+      // cargado: ganancia cero, sin aviso
+      const { e } = mundoQuieto(valores, { eventos: [retiro(500, '2026-11-20')] }), R = periodosDe(e).mes;
+      cerca(R.filas[0].ganancia, 0, 1e-6, 'con el retiro cargado no hay ganancia ni pérdida');
+      cerca(R.filas[0].rend_plata, 0, 1e-9, 'ni porcentaje');
+      igual(saltosDeHistoria(e), [], 'cargado el retiro, el detector no marca nada');
+      igual(e.datos.cashflows_externos_usd.filter(a => a.retiro).map(a => [a.fecha, a.usd, a.de]), [['2026-11-20', -500, 'caja']], 'es un flujo negativo con su fecha y de dónde salió');
+      const m = modeloMes(e, R, 'mes');
+      si(m.frase.verbo === 'ganaste' && m.frase.usd === 0 && fmt.esCero(m.frase.rend), JSON.stringify(m.frase));
+    }],
+    ['Retiro: cuenta igual que un aporte en todo (historia, ganancia, porcentaje, XIRR y aportes) y ninguna cuenta supone flujos positivos', async () => {
+      const valores = { '2026-11-10': 9000, '2026-11-20': 8500, [HOY]: 8500 };
+      const { e: sin } = mundoQuieto(valores), { e } = mundoQuieto(valores, { eventos: [retiro(500, '2026-11-20')] });
+      const H = historiaCartera(e), Hs = historiaCartera(sin);
+      igual(H.flujos.filter(f => f.usd < 0), [{ fecha: '2026-11-20', usd: -500 }], 'la historia (y SPY) ve el flujo negativo');
+      cerca(H.ganancia.at(-1) - Hs.ganancia.at(-1), 500, 1e-6, 'la ganancia de la historia sube lo que salió');
+      igual(H.entradas.filter(x => x.usd < 0).map(x => [x.f, x.usd]), [['2026-11-20', -500]], 'la plata que el encadenado descuenta incluye la salida');
+      // XIRR: la salida entra con el signo de un cobro, no de un aporte
+      cerca(rendimiento(sin).aportado - rendimiento(e).aportado, -(-500), 1e-9, 'lo aportado neto baja lo que salió');
+      si(rendimiento(e).cartera.xirr !== rendimiento(sin).cartera.xirr, 'el XIRR cambia con el retiro');
+      cerca(brechaAportes(sin).aportado - brechaAportes(e).aportado, 500, 1e-9, 'la brecha de aportes también resta lo retirado');
+      // plata promedio: la salida resta por los días que ya no estuvo
+      const R = periodosDe(e).mes.filas[0];
+      si(R.plata < 9000 && R.plata > 8500, `plata promedio entre lo que había antes y después: ${R.plata}`);
+      // y no cambia el rendimiento de nadie más: los bloques salen de los lotes, no de los aportes
+      igual(rendimientoPorBloqueNombres(e), rendimientoPorBloqueNombres(sin), 'los bloques no cambian');
+      // un retiro no es el aporte del mes
+      si(e.datos.cashflows_externos_usd.filter(a => a.usd > 0).every(a => !a.retiro), 'los aportes siguen siendo positivos');
+    }],
+    ['Detector: una baja del 3% que los precios sí explican no se marca; sin que los precios la expliquen, sí', async () => {
+      const { e } = mundoDeSPY({ baja: 0.03 }), regs = e.datos.snapshots;
+      const A = regs['2026-11-10'].t, B = regs['2026-11-20'].t;
+      cerca(B / A, 0.97, 1e-9, 'el mundo baja 3%');
+      si(A - B > 100 && (A - B) > 0.02 * A, 'es una baja que pasaría el umbral si no estuviera explicada');
+      igual(saltosDeHistoria(e), [], 'los precios explican la baja');
+      // la misma baja con precios quietos no se explica: se marca
+      const { e: quieto } = mundoDeSPY({ baja: 0, valores: v => ({ '2026-11-10': v * 1.03, '2026-11-20': v, [HOY]: v }) });
+      const s = saltosDeHistoria(quieto);
+      si(s.length === 1 && s[0].usd < 0 && Math.abs(s[0].usd / s[0].valorAntes + 0.0291) < 0.002, JSON.stringify(s));
+      // por debajo de los umbrales no se marca: menos de USD 100, o menos del 2% del valor
+      const { e: chico } = mundoDeSPY({ baja: 0, valores: v => ({ '2026-11-10': v + 60, '2026-11-20': v, [HOY]: v }) });
+      igual(saltosDeHistoria(chico), [], 'USD 60 no es un salto');
+      const { e: poco } = mundoDeSPY({ baja: 0, valores: v => ({ '2026-11-10': v * 1.01, '2026-11-20': v, [HOY]: v }) });
+      igual(saltosDeHistoria(poco), [], 'el 1% no es un salto, aunque pase de USD 100');
+      // sin registros diarios o sin histórico no hay nada que comparar
+      igual(saltosDeHistoria(mundo({ hoy: HOY }).e), [], 'sin registros diarios');
+    }],
+    ['Detector: un aporte ya cargado explica una suba; una suba sin aporte pregunta si falta cargarlo; los dividendos cobrados cuentan', async () => {
+      const valores = { '2026-11-10': 9000, '2026-11-20': 9700, [HOY]: 9700 };
+      const { e } = mundoQuieto(valores), [salto] = saltosDeHistoria(e);
+      si(salto && salto.usd > 600 && salto.usd < 740, JSON.stringify(salto));
+      const [aviso] = avisosDeSalto(e, periodosDe(e).mes, saltosDeHistoria(e));
+      si(/^El 20\/11 subió USD\s[\d.]+ y los precios no lo explican\.$/.test(aviso.texto) && aviso.pregunta === '¿Falta cargar un aporte?' && aviso.cargar === 'aporte_historico', JSON.stringify(aviso));
+      // con el aporte cargado (en esa fecha) ya no hay salto
+      const { e: con } = mundoQuieto(valores, { eventos: [{ id: 901, ts: '2026-11-20T15:00:00.000Z', tipo: 'aporte_historico', fecha: '2026-11-20', usd: 700 }] });
+      igual(saltosDeHistoria(con), [], 'el aporte cargado lo explica');
+      // un dividendo cobrado entre los dos registros también lo explica
+      const { e: cobro } = mundoQuieto(valores, { eventos: [{ id: 902, ts: '2026-11-20T15:00:00.000Z', tipo: 'cobro', fecha: '2026-11-20', ticker: 'SPY', clase: 'dividendo', usd: 700 }] });
+      igual(saltosDeHistoria(cobro), [], 'el dividendo cobrado lo explica');
+    }],
+    ['Mes: una línea por salto, como mucho dos y los de más plata primero; "Fue otra cosa" lo guarda como evento y no vuelve a avisar', async () => {
+      const valores = { '2026-11-05': 9000, '2026-11-10': 8700, '2026-11-15': 8000, '2026-11-20': 8350, '2026-11-25': 7000, [HOY]: 7000 };
+      const { e } = mundoQuieto(valores), saltos = saltosDeHistoria(e), R = periodosDe(e).mes;
+      si(saltos.length >= 3, `hay más de dos saltos: ${saltos.length}`);
+      const avisos = avisosDeSalto(e, R, saltos);
+      igual(avisos.length, 2, 'como mucho dos');
+      si(Math.abs(avisos[0].usd) >= Math.abs(avisos[1].usd) && avisos[0].baja && /^El \d\d\/11 bajó USD\s[\d.]+ y los precios no lo explican\.$/.test(avisos[0].texto), JSON.stringify(avisos[0]));
+      igual(avisos.map(a => [a.pregunta, a.accion]), [['¿Sacaste plata?', 'Cargar retiro'], ['¿Sacaste plata?', 'Cargar retiro']], 'una baja pregunta por un retiro');
+      // "Fue otra cosa": se guarda como evento y ese salto no vuelve a avisarse
+      const { e: visto } = mundoQuieto(valores, { eventos: [{ id: 903, ts: '2026-11-30T15:00:00.000Z', tipo: 'salto_descartado', fecha: HOY, hasta: avisos[0].fecha }] });
+      igual(visto.datos.saltos_descartados, [avisos[0].fecha], 'queda guardado en los datos');
+      const otros = avisosDeSalto(visto, periodosDe(visto).mes, saltosDeHistoria(visto));
+      si(!otros.some(a => a.fecha === avisos[0].fecha) && otros.length === 2, 'no vuelve: aparece el siguiente');
+      // fuera del período no se avisa: en el mes de hoy solo los de este mes
+      igual(avisosDeSalto(e, { ...R, f0: '2026-11-26' }, saltos), [], 'solo los saltos del período');
+      // el modelo de Mes los trae
+      igual(modeloMesCon(e, R, 'mes', historiaCartera(e), saltos).saltos.length, 2, 'el modelo trae los avisos');
+    }],
+    ['Ejemplo: el caso real no deja avisos (no es un retiro) y el caso con saltos marca una baja y una suba, que cargar el retiro hace desaparecer', async () => {
+      const { e: real } = mundoCasoReal();
+      si(saltosDeHistoria(real).length === 0 || real.datos.saltos_descartados.length > 0, 'el caso real da por revisado lo que sus registros inventados no explican');
+      igual(avisosDeSalto(real, periodosDe(real).mes, saltosDeHistoria(real)), [], 'sin avisos en el caso real');
+      const { e } = mundoCasoSalto(), saltos = saltosDeHistoria(e), avisos = avisosDeSalto(e, periodosDe(e).mes, saltos);
+      igual(saltos.map(s => [s.f, Math.round(s.usd)]), [['2026-11-12', -480], ['2026-11-24', 350]], 'solo los dos saltos que se pusieron a propósito: lo demás lo explican los precios');
+      igual(avisos.map(a => [a.fecha, a.baja, a.pregunta, a.accion]), [['2026-11-12', true, '¿Sacaste plata?', 'Cargar retiro'], ['2026-11-24', false, '¿Falta cargar un aporte?', 'Cargar aporte']], 'una baja pregunta por un retiro y una suba, por un aporte');
+      // cargado el retiro de la baja (ya reflejado en los saldos), ese aviso desaparece y queda el otro
+      const { e: con } = mundoCasoSalto({}, [retiro(480, '2026-11-12')]);
+      igual(saltosDeHistoria(con).map(s => s.f), ['2026-11-24'], 'cargar el retiro lo explica');
+      igual(periodosDe(con).mes.filas[0].ganancia - periodosDe(e).mes.filas[0].ganancia, 480, 'y esos 480 dejan de ser una pérdida');
+    }],
+    ['Saqué plata: de la caja resta de la caja; de la reserva resta de los fondos de la reserva; si ya bajó en tus saldos solo explica la baja', async () => {
+      const { e: base } = mundo({ hoy: HOY });
+      // de la caja
+      const { e: deCaja } = mundo({ hoy: HOY, eventos: [retiro(200, '2026-11-25', { descontar: true, de: 'caja', mep: 1000 })] });
+      cerca(base.total_usd - deCaja.total_usd, 200, 0.01, 'la caja baja lo retirado');
+      si(deCaja.datos.caja.USD_MEP === 0 && deCaja.datos.caja.ARS < base.datos.caja.ARS, 'primero los dólares de la caja y el resto, en pesos');
+      // de la reserva
+      const { e: deReserva } = mundo({ hoy: HOY, eventos: [retiro(300, '2026-11-25', { descontar: true, de: 'reserva', mep: 1000 })] });
+      cerca(base.total_usd - deReserva.total_usd, 300, 8, 'la reserva baja lo retirado (los fondos, al precio del último resumen)');
+      cerca(deReserva.emergencia_usd, base.emergencia_usd - 300, 8, 'y es de la reserva');
+      igual(deReserva.datos.caja, base.datos.caja, 'sin tocar la caja');
+      // ya reflejado: no toca nada
+      const { e: reflejado } = mundo({ hoy: HOY, eventos: [retiro(300, '2026-11-25', { descontar: false })] });
+      cerca(reflejado.total_usd, base.total_usd, 1e-9, 'si ya bajó, el retiro solo explica la baja');
+      cerca(reflejado.datos.cashflows_externos_usd.at(-1).usd, -300, 0, 'pero igual es un flujo negativo');
+    }],
+    ['SPY con tus mismos aportes: un retiro lo vende ese día, y SPY y el núcleo usan los mismos flujos que tu cartera', async () => {
+      // SPY al doble de precio entre marzo y noviembre: el retiro del 20/11 vende 500 dólares de SPY a su precio de ese día
+      const hist = { fechas: ['2026-03-02', '2026-11-19', '2026-11-20', '2026-11-23'], series: { SPY: [100, 200, 200, 220] } };
+      const aportes = [{ fecha: '2026-03-02', usd: 7000 }, { fecha: '2026-11-20', usd: -500 }];
+      const spy = simularBenchmark(aportes, hist, { SPY: 1 });
+      cerca(spy('2026-11-19'), 7000 * 2, 1e-6, 'antes del retiro: 70 unidades a 200');
+      cerca(spy('2026-11-20'), 7000 * 2 - 500, 1e-6, 'el 20/11 vende USD 500: el valor baja lo que se retiró');
+      cerca(spy('2026-11-23'), (70 - 500 / 200) * 220, 1e-6, 'después, 2,5 unidades menos');
+      igual(spy.flujos.map(f => [f.fecha, f.usd]), [['2026-03-02', 7000], ['2026-11-20', -500]], 'los flujos de SPY son los tuyos, con el signo');
+      // con el mundo de ejemplo: lo que ganó SPY en el período descuenta la salida
+      const { e } = mundoQuieto({ '2026-11-10': 9000, '2026-11-20': 8500, [HOY]: 8500 }, { eventos: [retiro(500, '2026-11-20')] });
+      const H = historiaCartera(e), B = benchmarks(e, H.flujos), R = resumenPeriodo(e, H, B, 'mes');
+      const f0 = R.puntos[0].f, fin = R.puntos.at(-1).f, entro = H.flujos.filter(a => a.fecha > f0 && a.fecha <= fin).reduce((a, x) => a + x.usd, 0);
+      cerca(entro, -500, 1e-9, 'lo que entró en el período incluye la salida');
+      cerca(R.filas[1].ganancia, B[0].valorEn(fin) - B[0].valorEn(f0) + 500, 1e-6, 'SPY: lo que valdría menos lo que valía menos la plata que entró (negativa)');
+      igual(B.map(b => b.valorEn.flujos.filter(f => f.usd < 0).length), [1, 1], 'SPY y el núcleo venden ese día');
+      // con precios quietos, SPY con tus mismos aportes y retiro también da ganancia 0
+      cerca(R.filas[1].ganancia, 0, 1e-6, 'con precios quietos SPY tampoco gana ni pierde');
+    }],
+  ];
+}
+const rendimientoPorBloqueNombres = e => JSON.stringify(rendimientoPorBloque(e).map(f => [f.nombre, f.costo, f.valor]));
+
 export function pruebasRonda7() {
-  return [...etapa1(), ...etapa2()];
+  return [...etapa1(), ...etapa2(), ...etapa3()];
 }

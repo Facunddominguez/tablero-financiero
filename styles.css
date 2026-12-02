@@ -518,6 +518,9 @@ dialog.dialogo.hoja-abajo { margin: auto auto 0; width: 100%; max-width: 34rem; 
 .mes-datos .dato-valor { font-size: 1.02rem; letter-spacing: -.04em; }
 .aviso-linea { display: flex; gap: .5rem; align-items: baseline; justify-content: space-between; font-size: .88rem; color: var(--alerta); margin: 0 0 1rem; }
 .aviso-linea .enlace { color: var(--tinta); }
+/* un aviso de salto: el texto y, seguidos, "Cargar retiro · Fue otra cosa" (en una pantalla angosta no se parten en columnas) */
+.aviso-salto { display: block; line-height: 1.45; }
+.aviso-salto .enlace { white-space: nowrap; }
 .informe-mes section { margin-bottom: 1.4rem; }
 
 /* De dónde vino el resultado: una barra partida en dos */

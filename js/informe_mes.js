@@ -73,7 +73,7 @@ const nombreNucleo = nombre => nombre.replace(/^Núcleo /, 'núcleo ideal ');
 
 // Todo lo de arriba de Mes, para un período. R: resumenPeriodo(...) con al menos dos puntos.
 // `explicables`: cada número subrayado con su hoja y su valor, para comprobar que la cuenta da el número tocado.
-export function modeloMes(e, R, per, historia) {
+export function modeloMes(e, R, per, historia, saltos = []) {
   const d = e.datos, mes = fechas.mes(e.hoy);
   const [yo, spy, nuc] = R.filas, dif = spy ? yo.rend - spy.rend : null, difN = nuc ? yo.rend - nuc.rend : null;
   const periodo = nombrePeriodo(e, R, per);
@@ -146,6 +146,7 @@ export function modeloMes(e, R, per, historia) {
     nucleo: nuc ? { nombre: nombreNucleo(nuc.nombre), rend: nuc.rend, dif: difN } : null,
     patrimonio: e.total_usd, aportado: R.aportado, tasaAhorro: tasa,
     hojas: { resultado, comparacion, patrimonio, aportes, ahorro, origen: origen?.hoja ?? null },
+    saltos: avisosDeSalto(e, R, saltos),
     explicables: [
       { id: 'ganancia', valor: yo.ganancia, unidad: 'usd', hoja: 'resultado' },
       ...(yo.rend_plata != null ? [{ id: 'rendimiento', valor: yo.rend_plata, unidad: 'pct', hoja: 'resultado' }] : []),
@@ -322,4 +323,21 @@ export function explicacionSignos(yo, filas) {
   const [a, b] = gana.f < pierde.f ? [gana, pierde] : [pierde, gana];
   const maySigno = frase(a)[0].toUpperCase() + frase(a).slice(1);
   return `${maySigno} y ${frase(b)}: en porcentaje ${yo.rend < 0 ? 'perdiste' : 'ganaste'}, en dólares ${yo.ganancia < 0 ? 'perdiste' : 'ganaste'}.`;
+}
+
+// ---------- Etapa 3: saltos que los precios no explican ----------
+// Hasta dos avisos del período, los de más plata primero: "El 15/11 bajó USD 480 y los precios no lo explican. ¿Sacaste plata?".
+// Una baja pregunta por un retiro; una suba, por un aporte que falta cargar. "Fue otra cosa" los descarta para siempre (evento `salto_descartado`).
+// `saltos`: saltosDeHistoria(e). Solo los del período que se mira (los que cierran después de su inicio y hasta hoy).
+export function avisosDeSalto(e, R, saltos, tope = 2) {
+  const descartados = new Set(e.datos.saltos_descartados || []), fin = R.puntos[R.puntos.length - 1].f;
+  return saltos.filter(s => s.f > R.f0 && s.f <= fin && !descartados.has(s.f)).slice(0, tope).map(s => {
+    const baja = s.usd < 0, usd = Math.abs(s.usd);
+    return {
+      id: s.f, fecha: s.f, usd, baja,
+      texto: `El ${fechaCorta(s.f, e.hoy)} ${baja ? 'bajó' : 'subió'} ${fmt.usd(usd)} y los precios no lo explican.`,
+      pregunta: baja ? '¿Sacaste plata?' : '¿Falta cargar un aporte?',
+      accion: baja ? 'Cargar retiro' : 'Cargar aporte', cargar: baja ? 'retiro' : 'aporte_historico',
+    };
+  });
 }
