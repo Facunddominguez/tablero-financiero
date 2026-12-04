@@ -1,7 +1,7 @@
 // "Desde la última vez": el resumen del sábado en Hoy, hasta que lo marcás leído. Informativo.
 import { h, fmt, fechas } from '../util.js';
-import { boton } from './comun.js';
-import { contarResumen } from '../hoy.js';
+import { boton, dialogo } from './comun.js';
+import { sinRepetir } from '../semana.js';
 
 export const DIAS_VIGENTE = 14;
 
@@ -14,17 +14,23 @@ export function resumenSinLeer(e) {
 
 const lista = l => h('ul.lista-simple', (l || []).map(x => h('li', x)));
 
-// Arriba de Radar: plegado con el título del resumen; abierto si se llega desde la línea de Hoy (#radar/resumen).
-export function seccionResumen(ctx, { abierto = false } = {}) {
+// Debajo de "Esta semana": una línea, "Resumen del sábado 28/11 · Ver"; la hoja trae el resumen sin repetir lo que ya está arriba.
+// Abierta de entrada si se llega desde la línea de Hoy (#radar/resumen).
+export function seccionResumen(ctx, { abierto = false, semana = null } = {}) {
   const r = resumenSinLeer(ctx.estado);
   if (!r) return null;
-  const s = r.secciones, n = contarResumen(r);
-  return h('details.resumen-semana', { 'aria-label': 'Desde la última vez', open: abierto },
-    h('summary', h('strong', `Resumen del sábado ${fmt.fecha(r.id).slice(0, 5)}`), h('span.nota', ` · ${n.cartera} de tu cartera, ${n.senales} ${n.senales === 1 ? 'señal' : 'señales'}`)),
-    h('h3', 'Tu cartera'), lista(s.cartera),
-    h('h3', 'Señales explícitas'), lista(s.senales),
-    h('p.resumen-contexto', s.contexto),
-    (r.avisos || []).map(a => h('p.nota', a)),
-    h('p.nota', r.por === 'plantilla' ? 'Armado con plantillas, sin IA, a partir de los datos públicos del tablero.' : `Redactado por ${r.por} con los datos públicos del tablero; los números se controlan contra esos datos.`),
-    h('div.acciones.izq', boton('Marcar como leído', () => ctx.registrar({ tipo: 'resumen_leido', resumen: r.id, fecha: ctx.estado.hoy }), 'chico')));
+  const s = r.secciones, cartera = sinRepetir(s.cartera, semana), senales = sinRepetir(s.senales, semana);
+  const abrir = () => {
+    const d = dialogo(`Resumen del sábado ${fmt.fecha(r.id).slice(0, 5)}`, h('div.resumen-semana',
+      cartera.length ? [h('h3', 'Tu cartera'), lista(cartera)] : null,
+      senales.length ? [h('h3', 'Recomendaciones y compras de directivos'), lista(senales)] : null,
+      !cartera.length && !senales.length ? h('p.nota', 'Todo lo que trae este resumen ya está en «Esta semana».') : null,
+      h('p.resumen-contexto', s.contexto),
+      (r.avisos || []).map(a => h('p.nota', a)),
+      h('p.nota', r.por === 'plantilla' ? 'Armado con plantillas, sin IA, a partir de los datos públicos del tablero.' : `Redactado por ${r.por} con los datos públicos del tablero; los números se controlan contra esos datos.`),
+      h('div.acciones.izq', boton('Marcar como leído', () => { d.close(); ctx.registrar({ tipo: 'resumen_leido', resumen: r.id, fecha: ctx.estado.hoy }); }, 'chico'))), { clase: 'hoja-abajo' });
+  };
+  const linea = h('p.resumen-linea', { 'aria-label': 'Resumen del sábado' }, h('strong', `Resumen del sábado ${fmt.fecha(r.id).slice(0, 5)}`), ' · ', h('button.enlace', { type: 'button', onclick: abrir }, 'Ver'));
+  if (abierto) setTimeout(() => { if (linea.isConnected) abrir(); }, 0);
+  return linea;
 }

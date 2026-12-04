@@ -10,6 +10,7 @@ import { nuevaPrediccion } from './diario.js';
 import { supuestos, EDITABLES } from '../supuestos.js';
 import { proponerUmbrales, PERCENTILES } from '../calibrar.js';
 import { ajustesAporteExtra } from '../clima.js';
+import { ajustesRadar } from '../ideas.js';
 import { APORTE_MINIMO_SATELITE_USD } from '../motor.js';
 
 const descargar = (nombre, texto, tipo = 'application/json') => {
@@ -232,7 +233,7 @@ function formularioAporteExtra(ctx, cerrar) {
     },
   },
     h('h3', 'Aporte extra en una caída'),
-    h('label.casilla', fActivo, h('span', 'Avisarme en "Para saber"'), h('small', 'Si la reserva tiene excedente (regla R1) y el núcleo cae desde su máximo. Nunca sugiere vender ni frenar aportes.')),
+    h('label.casilla', fActivo, h('span', 'Avisarme en "Para saber"'), h('small', 'Si la reserva de emergencia tiene excedente y el núcleo cae desde su máximo. Nunca sugiere vender ni frenar aportes.')),
     h('div.fila-campos', campo('Caída desde el máximo (%)', fCaida), campo('Parte del excedente (%)', fParte)),
     error, h('div.acciones.izq', h('button.boton', { type: 'submit' }, 'Guardar')));
 }
@@ -263,6 +264,26 @@ function formularioSatelites(ctx, cerrar) {
     error, h('div.acciones.izq', h('button.boton', { type: 'submit' }, 'Guardar')));
 }
 
+// Radar → Ideas (apagado de fábrica): lo que no tiene CEDEAR y las ventas de directivos en empresas que no tenés.
+function formularioRadar(ctx, cerrar) {
+  const e = ctx.estado, c = ajustesRadar(e);
+  const fCedear = h('input', { type: 'checkbox', checked: c.sinCedear }), fVentas = h('input', { type: 'checkbox', checked: c.ventasAjenas });
+  return h('form.bloque', {
+    onsubmit: async ev => {
+      ev.preventDefault();
+      const cambios = {};
+      if (fCedear.checked !== c.sinCedear) cambios.radar_sin_cedear = fCedear.checked;
+      if (fVentas.checked !== c.ventasAjenas) cambios.radar_ventas_ajenas = fVentas.checked;
+      if (Object.keys(cambios).length) await ctx.registrar({ tipo: 'config', fecha: e.hoy, cambios }, { tipo: 'decision', fecha: e.hoy, texto: `Ideas del Radar: ${fCedear.checked ? 'con' : 'sin'} empresas sin CEDEAR, ${fVentas.checked ? 'con' : 'sin'} ventas de directivos en empresas que no tenés` });
+      cerrar();
+    },
+  },
+    h('h3', 'Ideas del Radar'),
+    h('label.casilla', fCedear, h('span', 'Mostrar empresas sin CEDEAR'), h('small', 'No se pueden comprar desde acá con CEDEARs. Apagado de fábrica.')),
+    h('label.casilla', fVentas, h('span', 'Mostrar ventas de directivos en empresas que no tenés'), h('small', 'Es información de mercado, no algo que puedas usar sobre tu cartera. Apagado de fábrica.')),
+    h('div.acciones.izq', h('button.boton', { type: 'submit' }, 'Guardar')));
+}
+
 function configuracion(ctx) {
   const e = ctx.estado, p = e.datos.perfil;
   const fDia = entrada({ value: String(e.datos.config.dia_cobro), inputmode: 'numeric' });
@@ -288,6 +309,7 @@ function configuracion(ctx) {
       h('div.acciones.izq', h('button.boton', { type: 'submit' }, 'Guardar'))),
     formularioSatelites(ctx, () => d.close()),
     formularioAporteExtra(ctx, () => d.close()),
+    formularioRadar(ctx, () => d.close()),
     h('div.bloque', h('h3', 'Apariencia'), fTema)), { ancho: '32rem' });
   return d;
 }

@@ -40,9 +40,12 @@ export function tablaHoja(t) {
 export function cuerpoHoja(hoja, { completa = false } = {}) {
   return h('div.hoja', (hoja.cuentas || []).map(c => cuentaNodo(c, { plano: completa })),
     hoja.oracion ? h('p.hoja-oracion', hoja.oracion) : null,
+    (hoja.parrafos || []).map(t => h('p', t)),
     hoja.tabla ? tablaHoja(hoja.tabla) : null,
     hoja.lineas?.length ? h('dl.hoja-lineas', hoja.lineas.map(([e, t]) => [h('dt', e), h('dd', t)])) : null,
     hoja.nota ? h('p.nota', hoja.nota) : null,
+    // botones que hacen algo (cargar un aporte, ver una lista): `ejecutar` lo pone la pantalla; sin él no se dibuja el botón (el PDF no los trae)
+    (hoja.acciones || []).some(a => a.ejecutar) && !completa ? h('div.acciones.izq.no-imprimir', hoja.acciones.filter(a => a.ejecutar).map(a => boton(a.etq, ev => { ev.target.closest('dialog')?.close(); a.ejecutar(); }, a.clase || 'chico'))) : null,
     // al pie de la hoja, un tercer nivel de detalle: se abre desde un botón (y en el PDF se imprime entero)
     hoja.detalle ? [
       h('div.hoja-pie.no-imprimir', h('button.boton.chico.fantasma', { type: 'button', onclick: () => abrirHoja(hoja.detalle.hoja) }, hoja.detalle.etq)),

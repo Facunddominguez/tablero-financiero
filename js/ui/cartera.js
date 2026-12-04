@@ -3,7 +3,9 @@ import { h, poner, fmt } from '../util.js';
 import { porGrupo, NOMBRE_GRUPO } from '../estado.js';
 import { accionesPorActivo, objetivoDe, proximosFlujos } from '../motor.js';
 import { riesgo } from '../riesgo.js';
-import { cargarScript, CDN, coloresSeries, signoClase, tabla, chip, parteRiesgo } from './comun.js';
+import { cargarScript, CDN, coloresSeries, signoClase, tabla, chip, parteRiesgo, explicable, plegable } from './comun.js';
+import { rendimientoPorBloque, rendimientoPorActivo } from '../finanzas.js';
+import { modeloBloques } from '../informe_mes.js';
 
 let orden = { col: 'valor_usd', asc: false };
 let grafico;
@@ -79,6 +81,7 @@ export function vistaCartera(ctx) {
       pnl_usd: h('span.' + (signoClase(pnl) || 'plano'), fmt.signo(pnl)),
       pnl_pct: h('span.' + (signoClase(pnl) || 'plano'), fmt.pctSigno(costo ? pnl / costo : 0)),
     }),
+    desdeCadaCompra(e),
     vencimientos(e),
     h('p.nota', h('button.enlace', { type: 'button', onclick: () => ctx.menu('fuentes') }, `Precios ${e.precios.origen === 'mercado' ? 'actualizados ' + fmt.hace(e.precios.generado) : 'del resumen del ' + fmt.fecha(e.precios.fecha_archivo)} · ver fuentes`)),
     h('p.nota', 'Resultado = valor de hoy menos el costo de cada lote, en dólares al MEP del día de compra y con gastos incluidos. % LP y objetivo son sobre la cartera de largo plazo; la emergencia queda afuera.'),
@@ -95,6 +98,22 @@ function tablaCartera(cab, cuerpo, cols, sel, pie) {
     alternar.textContent = todas ? 'Ver menos columnas' : 'Ver todas las columnas';
   } }, 'Ver todas las columnas');
   return [h('div.tabla-caja', tbl), h('p.nota.solo-movil', alternar)];
+}
+
+// Lo que ganaste o perdiste con lo que hoy tenés, medido desde cada compra: por bloque y, plegado, por activo. No es del período de Informes → Mes.
+// Con menos de un año desde la compra más vieja dice "desde la compra" y no "por año". No cuenta lo ya vendido ni la reserva.
+function desdeCadaCompra(e) {
+  const filas = f => f.map(b => h('li', explicable(h('span.bloque',
+    h('span.bloque-nombre', b.nombre),
+    h('span.bloque-res.' + (b.ganancia < 0 ? 'baja' : 'sube'), b.texto),
+    h('span.bloque-tasa', b.detalle, b.leGano == null ? null : h('span.' + (b.leGano ? 'sube' : 'baja'), b.leGano ? ' · le ganó a SPY' : ' · no le ganó a SPY'))), b.hoja, { clase: 'fila', etiqueta: b.etiqueta })));
+  const bloques = modeloBloques(rendimientoPorBloque(e)), activos = modeloBloques(rendimientoPorActivo(e));
+  if (!bloques.length) return null;
+  return h('section.desde-compra',
+    h('h2.sub', 'Desde cada compra'),
+    h('p.nota', 'Lo que ganaste o perdiste con lo que hoy tenés, desde el día que compraste cada cosa. No cuenta lo que ya vendiste ni la reserva, y no es lo mismo que el resultado del mes en Informes.'),
+    h('ul.bloques', filas(bloques)),
+    activos.length ? plegable(`Por activo · ${activos.length}`, () => h('ul.bloques', filas(activos))) : null);
 }
 
 // Próximos cupones y vencimientos de lo que tenés (sale de data/calendario.json).

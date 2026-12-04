@@ -1,0 +1,481 @@
+// Pruebas públicas de la ronda 8 (sin datos privados): Mes mide el período elegido y suma exacto; Radar de "Esta semana" a "Ideas".
+// Corren junto con js/pruebas_publicas.js. Cada etapa agrega las suyas.
+import { igual, si, cerca, mundo } from './pruebas_ronda2.js';
+import { periodosDe, textos } from './pruebas_ronda6.js';
+import { MUNDOS, mundoCasoSalto } from './pruebas_ronda7.js';
+import { casoSalto } from './pruebas_ronda7.js';
+import { valuar, aplicarEventos } from './estado.js';
+import { mundoSatelites } from './pruebas_ronda5.js';
+import { planificador } from './motor.js';
+import { historiaCartera, rendimientoPorBloque, rendimientoPorActivo, saltosDeHistoria } from './finanzas.js';
+import { resolverCuenta, cuentaCierra } from './cuenta.js';
+import { fmt } from './util.js';
+import { estaSemana, fechaRelativa, sinRepetir, MAX_LINEAS } from './semana.js';
+import { estadoPublico } from './resumen.js';
+import { ideas, nombreRegla, puedeAbrirHoy } from './ideas.js';
+import { fuerzaDirectivo, hojaFuerza } from './directivos.js';
+import { noticiasMateriales, filtrarNoticias, deQuien, esNueva, cuantasNuevas, categoriaVisible, partirGrupo, A_LA_VISTA } from './noticias.js';
+import { problemaDeRegla, resumenReglas } from './informe_mes.js';
+import { evaluarReglas } from './motor.js';
+import { puenteDelPeriodo, periodoDeshabilitado, arrancaEnCero, modeloMes as modeloMesCon, flujosDelPeriodo, modeloBloques, cosasPorRevisar } from './informe_mes.js';
+
+export const HOY = '2026-11-30';
+const modeloMes = (e, R, per) => modeloMesCon(e, R, per, historiaCartera(e));
+
+// ---------- Etapa 1 · Mes: el puente y los períodos ----------
+function etapa1() {
+  return [
+    ['Puente: tenías + pusiste + sin cargar + resultado = tenés, en los tres períodos y con cada historia', async () => {
+      for (const [nombre, hacer] of Object.entries(MUNDOS)) {
+        const { e } = hacer(), H = historiaCartera(e);
+        for (const [per, R] of Object.entries(periodosDe(e))) {
+          const P = puenteDelPeriodo(e, R, H, per), quien = `${nombre} · ${per}`;
+          cerca(P.inicio + P.puso + P.ajuste + P.resultado, P.fin, 1e-9, `${quien}: suma exacto`);
+          si(cuentaCierra(P.cuenta, 1e-9), `${quien}: la cuenta del puente cierra`);
+          cerca(P.resultado, R.filas[0].ganancia, 1e-9, `${quien}: el resultado es el de la frase`);
+          cerca(P.fin, R.puntos.at(-1).v, 1e-9, `${quien}: tenés es el último punto`);
+          // "pusiste" es lo que descontó el encadenado: contra los aportes de la lista, con la diferencia de lo estimado en su renglón
+          const hojaPuso = P.pasos.find(p => p.id === 'puso').hoja.cuentas[0];
+          si(cuentaCierra(hojaPuso, 1e-6), `${quien}: la hoja de lo que pusiste suma lo que muestra`);
+          igual(P.pasos.map(p => p.id), P.ajuste ? ['inicio', 'puso', 'ajuste', 'resultado', 'fin'] : ['inicio', 'puso', 'resultado', 'fin'], `${quien}: los pasos`);
+          si(P.pasos.every(p => p.hoja), `${quien}: cada paso trae su hoja`);
+          const M = modeloMes(e, R, per);
+          si(M.puente.texto.startsWith('Tenías'), 'el puente se lee de corrido: ' + M.puente.texto);
+        }
+      }
+    }],
+    ['Puente: Desde el inicio arranca en USD 0 y cuenta toda la plata como "pusiste"; Año arranca en lo del 1/1 o en 0 si los datos empiezan después', async () => {
+      const { e } = MUNDOS['con registros diarios'](), H = historiaCartera(e), P = periodosDe(e);
+      const todo = puenteDelPeriodo(e, P.todo, H, 'todo');
+      igual(todo.inicio, 0, 'Desde el inicio: tenías USD 0');
+      const entradas = H.entradas.filter(x => x.f > P.todo.f0 && x.f <= P.todo.puntos.at(-1).f).reduce((a, x) => a + x.usd, 0);
+      cerca(todo.puso, P.todo.puntos[0].v + entradas, 0.51, 'Desde el inicio: pusiste el primer punto más lo que entró después');
+      // los datos del ejemplo empiezan el 2/3/2026: Año arranca en cero y mide lo mismo que Desde el inicio
+      const anio = puenteDelPeriodo(e, P.anio, H, 'anio');
+      si(arrancaEnCero(e, P.anio, 'anio'), 'Año arranca en cero si los datos empiezan después del 1/1');
+      igual([anio.inicio, anio.puso, anio.resultado, anio.fin], [todo.inicio, todo.puso, todo.resultado, todo.fin], 'Año y Desde el inicio dan lo mismo cuando cubren lo mismo');
+      // el mes arranca con lo que valía el último punto anterior
+      const mes = puenteDelPeriodo(e, P.mes, H, 'mes');
+      cerca(mes.inicio, P.mes.puntos[0].v, 1e-9, 'el mes arranca en lo que valía');
+      si(!arrancaEnCero(e, P.mes, 'mes'), 'el mes del ejemplo tiene un punto anterior');
+    }],
+    ['Puente: con datos de más de un año, Año arranca en lo que había el 1/1 y sigue habilitado; si no, Año queda deshabilitado con su motivo', async () => {
+      const { e } = MUNDOS['con registros diarios'](), H = historiaCartera(e);
+      const motivo = periodoDeshabilitado(e, H);
+      si(motivo?.anio && /02\/03\/2026/.test(motivo.anio) && /miden lo mismo/.test(motivo.anio), 'con datos que empiezan en marzo, Año se deshabilita y dice por qué: ' + JSON.stringify(motivo));
+      // los mismos datos, pero mirados desde 2027: el año empieza adentro de los datos
+      const e2 = { ...e, hoy: '2027-03-15' };
+      const pts = historiaCartera(e).puntos;
+      const fake = { ...H, puntos: [{ f: '2026-12-31', v: 9000 }, ...pts.filter(p => p.f > '2026-12-31'), { f: '2027-03-15', v: 9100 }] };
+      si(periodoDeshabilitado(e2, fake) === null, 'con un punto anterior al 1/1, Año sigue habilitado');
+    }],
+    ['Puente: con ajuste de la historia aparece como un paso más, con su hoja que dice qué hacer, y la cuenta cierra', async () => {
+      const { e } = MUNDOS['con pérdida'](), H = historiaCartera(e), P = periodosDe(e);
+      for (const per of ['mes', 'anio', 'todo']) {
+        const puente = puenteDelPeriodo(e, P[per], H, per);
+        si(Math.abs(puente.ajuste) > 1, `${per}: el mundo de prueba cruza el primer registro diario`);
+        const paso = puente.pasos.find(p => p.id === 'ajuste');
+        si(paso, `${per}: el ajuste es un paso`);
+        si(/^(sin cargar|desapareció)$/.test(paso.etq) && /^[+−]USD\s\d/.test(paso.texto), `${per}: "${paso.etq} ${paso.texto}"`);
+        const hoja = paso.hoja;
+        si(/cargá|revisá/.test(hoja.parrafos.join(' ')), `${per}: la hoja dice qué hacer`);
+        si(hoja.acciones.some(a => a.id === 'aporte_viejo'), `${per}: ofrece cargar el aporte viejo`);
+        si(/Plata que (apareció sin cargar|desapareció)/.test(hoja.titulo), `${per}: ${hoja.titulo}`);
+        for (const c of hoja.cuentas) si(cuentaCierra(c, 1e-6), `${per}: la cuenta de la hoja cierra`);
+        cerca(paso.valor, puente.ajuste, 1e-9, `${per}: el paso es el ajuste`);
+      }
+    }],
+  ];
+}
+
+// ---------- Etapa 2 · Mes: por bloque en el mismo período; "desde cada compra" se va a Cartera ----------
+function etapa2() {
+  return [
+    ['Por bloque: núcleo + satélites + YPF + "reserva, caja y otros" suman exacto el resultado, en los tres períodos y con cada historia', async () => {
+      for (const [nombre, hacer] of Object.entries(MUNDOS)) {
+        const { e } = hacer();
+        for (const [per, R] of Object.entries(periodosDe(e))) {
+          const m = modeloMes(e, R, per), B = m.porBloque, quien = `${nombre} · ${per}`;
+          si(B, `${quien}: hay bloques`);
+          igual(B.filas.map(b => b.nombre), ['Núcleo', 'Satélites', 'YPF', 'Reserva, caja y otros'], `${quien}: los renglones`);
+          cerca(B.filas.reduce((a, b) => a + b.ganancia, 0), R.filas[0].ganancia, 1e-9, `${quien}: suman el resultado`);
+          cerca(resolverCuenta(m.hojas.bloques.cuentas[0]), R.filas[0].ganancia, 1e-9, `${quien}: la cuenta del total`);
+          for (const b of B.filas) {
+            for (const c of b.hoja.cuentas) si(cuentaCierra(c, 1e-6), `${quien} · ${b.nombre}: la cuenta cierra (${c.titulo})`);
+            if (b.precio != null) cerca(b.precio + b.dolar, b.ganancia, 1e-9, `${quien} · ${b.nombre}: precio + dólar`);
+          }
+          const resto = B.filas.at(-1);
+          cerca(resto.hoja.cuentas[0].filas.reduce((a, f) => a + f.valor, 0), resto.ganancia, 1e-9, `${quien}: las partes del resto suman el resto`);
+          si(/Caja, lo vendido y diferencias/.test(textos(resto.hoja)), `${quien}: lo que no se puede atribuir tiene nombre`);
+          si(!/Largo plazo/.test(textos(m.porBloque)), `${quien}: no hay fila de largo plazo`);
+        }
+      }
+    }],
+    ['Por bloque: en Mes no aparece "por año" ni "desde cada compra" (con menos de un año de datos); el período lo mide todo', async () => {
+      for (const [nombre, hacer] of Object.entries(MUNDOS)) {
+        const { e } = hacer();
+        for (const [per, R] of Object.entries(periodosDe(e))) {
+          const m = modeloMes(e, R, per);
+          si(!/por año|desde cada compra|Desde cada compra/.test(textos({ ...m, porBloque: m.porBloque, hojas: { bloques: m.hojas.bloques } })), `${nombre} · ${per}: no hay medidas de otro período`);
+          // el núcleo del período vale lo que valía al arrancar más lo comprado más lo que ganó: se ve en su hoja
+          const nuc = m.porBloque.filas[0].hoja.cuentas[0];
+          cerca(resolverCuenta(nuc), m.porBloque.filas[0].ganancia, 1e-9, `${nombre} · ${per}: la cuenta del núcleo`);
+        }
+      }
+    }],
+    ['Cartera: "desde cada compra" por bloque y por activo; con menos de un año dice "desde la compra" y no "por año"', async () => {
+      const { e } = mundo({ hoy: HOY });
+      const bloques = modeloBloques(rendimientoPorBloque(e)), activos = modeloBloques(rendimientoPorActivo(e));
+      si(bloques.length >= 3 && !bloques.some(b => /Largo plazo/.test(b.nombre)), 'bloques sin la fila de largo plazo');
+      const crudos = rendimientoPorActivo(e);
+      igual(activos.map(a => a.nombre), crudos.map(c => c.nombre), 'una fila por activo');
+      si(!crudos.some(c => c.nombre === 'FCIP' && e.posiciones.find(p => p.ticker === 'FCIP')?.grupo === 'emergencia'), 'la reserva no entra');
+      for (const f of [...bloques, ...activos]) {
+        if (!f.anual) si(/desde la compra/.test(f.detalle) && !/por año/.test(textos(f)), `${f.nombre}: ${f.detalle}`);
+        else si(/por año/.test(f.detalle), `${f.nombre}: ${f.detalle}`);
+      }
+      const anual = modeloBloques([{ nombre: 'Núcleo', costo: 1000, valor: 1200, ganancia: 200, meses: 14, reciente: false, dias: 500, anual_valido: true, desde_compra: 0.2, xirr: 0.15, xirr_spy: 0.1, xirr_nucleo: 0.12 }])[0];
+      si(anual.anual && anual.tasa === 0.15 && anual.leGano === true && /por año/.test(anual.detalle), 'con más de un año sí dice "por año"');
+      const joven = modeloBloques([{ nombre: 'Núcleo', costo: 1000, valor: 1200, ganancia: 200, meses: 14, reciente: false, dias: 300, anual_valido: false, desde_compra: 0.2, xirr: 0.3, xirr_spy: 0.1 }])[0];
+      si(!joven.anual && joven.tasa === null && !/por año/.test(textos(joven)) && /20,0%.*desde la compra/.test(joven.detalle), 'con menos de 365 días, no: ' + joven.detalle);
+      for (const f of activos) cerca(f.desdeCompra, rendimientoPorActivo(e).find(c => c.nombre === f.nombre).valor / rendimientoPorActivo(e).find(c => c.nombre === f.nombre).costo - 1, 1e-12, `${f.nombre}: desde la compra`);
+    }],
+  ];
+}
+
+// ---------- Etapa 3 · Mes: SPY y el núcleo arrancan donde vos, una frase sin ambigüedad, una sola línea por revisar ----------
+function etapa3() {
+  return [
+    ['SPY y el núcleo ideal: en cada período arrancan con tu mismo valor inicial y reciben tus mismos flujos', async () => {
+      for (const [nombre, hacer] of Object.entries(MUNDOS)) {
+        const { e } = hacer(), H = historiaCartera(e);
+        for (const [per, R] of Object.entries(periodosDe(e))) {
+          const quien = `${nombre} · ${per}`, f0 = R.puntos[0].f, fin = R.puntos.at(-1).f, cero = arrancaEnCero(e, R, per);
+          si(R.bench.length === 2 && R.nombres.length === 3, `${quien}: SPY y el núcleo`);
+          R.bench.forEach((b, i) => {
+            const del = b.valorEn.flujos.filter(f => f.fecha > f0 && f.fecha <= fin), tuyos = H.flujos.filter(a => a.fecha > f0 && a.fecha <= fin);
+            // los flujos del período son los tuyos (entran el mismo día o el siguiente hábil: la suma es la misma)
+            cerca(del.reduce((a, f) => a + f.usd, 0), tuyos.reduce((a, f) => a + f.usd, 0), 1e-9, `${quien}: ${b.nombre} recibe tus mismos flujos`);
+            if (!cero) {
+              cerca(R.usd[i + 1][0], R.usd[0][0], 1e-6, `${quien}: ${b.nombre} arranca con tu valor inicial`);
+              si(b.valorEn.flujos.some(f => f.inicial && f.fecha === f0), `${quien}: el valor inicial es un flujo del primer día`);
+            }
+          });
+        }
+      }
+    }],
+    ['SPY con tu mismo punto de partida: un mes que arranca con USD 9.000 y precios que no se mueven deja a SPY en ganancia 0 (no arrastra lo anterior)', async () => {
+      const { e } = MUNDOS['con registros diarios']();
+      const R = periodosDe(e).mes, [yo, spy] = R.filas, f0 = R.puntos[0].f;
+      cerca(R.usd[1][0], R.usd[0][0], 1e-6, 'SPY arranca igual que vos');
+      cerca(spy.ganancia, R.usd[1].at(-1) - R.usd[1][0] - R.bench[0].valorEn.flujos.filter(f => f.fecha > f0).reduce((a, f) => a + f.usd, 0), 1e-6, 'su ganancia es contra ese punto de partida');
+      si(Math.abs(yo.ganancia) >= 0, 'tu cartera tiene su ganancia');
+    }],
+    ['SPY: la frase dice contra qué se compara (con lo mismo que tenías y tus mismos aportes) y si te habría ido mejor o peor', async () => {
+      for (const [nombre, hacer] of Object.entries(MUNDOS)) {
+        const { e } = hacer();
+        for (const [per, R] of Object.entries(periodosDe(e))) {
+          const c = modeloMes(e, R, per).contraSpy, quien = `${nombre} · ${per}`;
+          si(c.partida === (arrancaEnCero(e, R, per) ? 'con tus mismos aportes' : 'con lo mismo que tenías y tus mismos aportes'), `${quien}: ${c.partida}`);
+          si(c.verbo === (c.ganancia < 0 ? 'perdido' : 'ganado'), `${quien}: el verbo sigue el signo de SPY`);
+          si(c.abajo === (c.difUsd > 0) && Math.abs(c.difUsd - (c.ganancia - R.filas[0].ganancia)) < 1e-9, `${quien}: la diferencia es SPY menos vos`);
+        }
+      }
+    }],
+    ['Hoja de la comparación: dos cuentas en dólares como mucho, y el porcentaje queda detrás de "Ver en porcentaje"', async () => {
+      for (const [nombre, hacer] of Object.entries(MUNDOS)) {
+        const { e } = hacer();
+        for (const [per, R] of Object.entries(periodosDe(e))) {
+          const hoja = modeloMes(e, R, per).hojas.comparacion, quien = `${nombre} · ${per}`;
+          si(hoja.cuentas.length <= 2 && hoja.cuentas.every(c => cuentaCierra(c, 0.51) && c.total.unidad === 'usd'), `${quien}: ${hoja.cuentas.length} cuentas en dólares`);
+          igual(hoja.detalle.etq, 'Ver en porcentaje', `${quien}: el botón`);
+          si(hoja.detalle.hoja.cuentas.length >= 2 && hoja.detalle.hoja.cuentas.every(c => cuentaCierra(c, 0.0006)), `${quien}: el porcentaje trae sus cuentas`);
+          si(!hoja.cuentas.some(c => c.total.unidad === 'pct' || c.total.unidad === 'pp'), `${quien}: ningún porcentaje en la hoja principal`);
+        }
+      }
+    }],
+    ['Por revisar: una sola línea "N cosas por revisar" con "≈" para la historia que no cierra y los saltos, y ya no hay avisos sueltos', async () => {
+      const { e } = mundoCasoSalto();
+      const m = modeloMesCon(e, periodosDe(e).mes, 'mes', historiaCartera(e), saltosDeHistoria(e));
+      si(m.revisar && /^\d+ cosas? por revisar: .*≈/.test(m.revisar.linea), JSON.stringify(m.revisar));
+      igual(m.revisar.n, m.revisar.items.length, 'n es lo que hay');
+      si(m.revisar.items.filter(x => x.salto).length === m.saltos.length && m.saltos.length >= 1, 'cada salto es una cosa por revisar');
+      si(/baja de ≈\sUSD\s\d/.test(m.revisar.linea) || /suba de ≈\sUSD\s\d/.test(m.revisar.linea), m.revisar.linea);
+      // con la historia que no cierra, también entra a la misma línea (primero la historia, después los saltos)
+      const r = cosasPorRevisar({ desfase: -518, cierre: { fecha: '2026-11-10' } }, m.saltos), r2 = cosasPorRevisar({ desfase: 330, cierre: { fecha: '2026-11-10' } }, []);
+      si(r.items[0].id === 'historia' && r.n === 1 + m.saltos.length && /^\d cosas por revisar: ≈\sUSD\s518 que desaparecieron, /.test(r.linea), r.linea);
+      si(/^1 cosa por revisar: ≈\sUSD\s330 que aparecieron sin cargar$/.test(r2.linea), r2.linea);
+      si(cosasPorRevisar({ desfase: 0, cierre: null, brecha: {} }, []).linea === '1 cosa por revisar: puede faltar cargar aportes', 'la brecha de aportes también');
+      const { e: limpio } = mundo({ hoy: HOY });
+      si(modeloMes(limpio, periodosDe(limpio).mes, 'mes').revisar === null, 'sin nada por revisar no hay línea');
+    }],
+    ['Vocabulario: no queda "Plata de más" ni "Falta plata en tu historia" en el modelo de Mes', async () => {
+      for (const [nombre, hacer] of Object.entries(MUNDOS)) {
+        const { e } = hacer();
+        for (const [per, R] of Object.entries(periodosDe(e))) si(!/Plata de más|Falta plata en tu historia/i.test(textos(modeloMes(e, R, per))), `${nombre} · ${per}`);
+      }
+    }],
+  ];
+}
+
+// ---------- Etapa 4 · Radar: "Esta semana" ----------
+const HOY4 = '2026-11-30';
+const noticia = (t, x = {}) => ({ t, fecha: '2026-11-28T14:00:00Z', titulo: `Titular de ${t}`, linea: `${t} dio una noticia.`, categoria: 'otro', materialidad: 2, fuente: 'Reuters', url: 'https://x/' + t, por: { proveedor: 'claude' }, ...x });
+const seguir = (t, en, usa = t) => ({ t, usa, en });
+// un estado público mínimo: lo que sigue la app, las noticias y la agenda (con los balances por empresa)
+const mundo4 = ({ seguidos, items = [], agenda = null }) => estadoPublico({ seguimiento: { tickers: seguidos }, noticias: { items }, agenda }, HOY4);
+const PERMITIDOS = /^(Nada|Revisá tu tesis|Mirá el precio|Tenelo en cuenta el \d\d\/\d\d)$/;
+
+function etapa4() {
+  return [
+    ['Esta semana: como mucho tres líneas, una por papel, primero lo que tenés y después lo de más peso', async () => {
+      const e = mundo4({ seguidos: [seguir('KO', ['watchlist']), seguir('NVDA', ['cartera']), seguir('MSFT', ['cartera']), seguir('AAPL', ['cartera']), seguir('PEP', ['watchlist']), seguir('XOM', ['fantasma'])],
+        items: [noticia('KO', { materialidad: 3 }), noticia('NVDA'), noticia('NVDA', { materialidad: 3, linea: 'NVDA la más importante.' }), noticia('MSFT'), noticia('AAPL'), noticia('PEP'), noticia('XOM', { materialidad: 3 })] });
+      const S = estaSemana(e);
+      igual(S.lineas.length, MAX_LINEAS, 'tres líneas');
+      igual(new Set(S.lineas.map(l => l.ticker)).size, 3, 'una por papel');
+      si(S.lineas.every(l => l.propio), 'primero lo que tenés: ' + S.lineas.map(l => l.ticker));
+      igual(S.lineas[0].ticker, 'NVDA', 'dentro de lo que tenés, lo más importante primero');
+      si(S.lineas[0].pasa === 'NVDA la más importante.', 'una sola noticia por papel: la de más peso');
+      si(!S.lineas.some(l => l.ticker === 'XOM'), 'lo que solo seguís como fantasma no entra');
+      igual(S.mas, 2, 'los que no entran');
+    }],
+    ['Esta semana: cada línea dice qué pasó, qué significa para quien tiene el papel y qué hacer, con una de las cuatro respuestas', async () => {
+      const agenda = { fuente: 'Yahoo Finance', empresas: { MSFT: { balance: '2026-12-04' } } };
+      const e = mundo4({ seguidos: [seguir('NVDA', ['cartera']), seguir('KO', ['cartera']), seguir('MSFT', ['cartera'])], agenda,
+        items: [noticia('NVDA', { sentido: 'en_contra', sentido_motivo: 'Le pegan las restricciones a la exportación.' }), noticia('KO', { materialidad: 3, sentido: 'a_favor', sentido_motivo: 'Sube la guía del año.' }),
+          noticia('MSFT', { sentido: 'neutro', sentido_motivo: 'Es un aviso de rutina.' })] });
+      const por = Object.fromEntries(estaSemana(e).lineas.map(l => [l.ticker, l]));
+      for (const l of Object.values(por)) { si(l.pasa && (l.significa ? l.significa.texto : true) && PERMITIDOS.test(l.hacer.texto), `${l.ticker}: ${l.hacer.texto}`); si(/^(hoy|ayer|hace \d+ días)$/.test(l.cuando), `${l.ticker}: fecha relativa "${l.cuando}"`); }
+      igual(por.NVDA.hacer.texto, 'Revisá tu tesis', 'en contra de lo que tenés');
+      si(/^En contra de tu posición: Le pegan/.test(por.NVDA.significa.texto), por.NVDA.significa.texto);
+      igual(por.KO.hacer.texto, 'Mirá el precio', 'muy importante a favor');
+      igual(por.MSFT.hacer.texto, 'Tenelo en cuenta el 04/12', 'neutra pero hay balance esa semana');
+      const sinEvento = estaSemana(mundo4({ seguidos: [seguir('MSFT', ['cartera'])], items: [noticia('MSFT', { sentido: 'neutro' })] })).lineas[0];
+      igual(sinEvento.hacer.texto, 'Nada', 'neutra y sin nada que viene');
+    }],
+    ['Esta semana: sin la lectura de la IA no se muestra "qué significa" (solo qué pasó y qué hacer), y en watchlist no hay "Revisá tu tesis" (no hay tesis que revisar)', async () => {
+      const e = mundo4({ seguidos: [seguir('KO', ['watchlist']), seguir('NVDA', ['cartera'])], items: [noticia('KO', { sentido: 'en_contra' }), noticia('NVDA', { materialidad: 3 })] });
+      const por = Object.fromEntries(estaSemana(e).lineas.map(l => [l.ticker, l]));
+      igual(por.NVDA.significa, null, 'sin lectura de la IA no se muestra "qué significa"');
+      si(por.NVDA.hacer.texto === 'Mirá el precio' && por.NVDA.pasa, JSON.stringify(por.NVDA));
+      igual(por.KO.hacer.texto, 'Mirá el precio', 'en watchlist, mirar el precio');
+      si(/^En contra de quien lo tiene/.test(por.KO.significa.texto), por.KO.significa.texto);
+    }],
+    ['Esta semana: sin noticias ni eventos, "Nada que cambie tu plan esta semana" con la fecha; las noticias viejas o de ruido no cuentan', async () => {
+      const e = mundo4({ seguidos: [seguir('NVDA', ['cartera'])], items: [noticia('NVDA', { materialidad: 1 }), noticia('NVDA', { fecha: '2026-11-10T10:00:00Z', materialidad: 3 })] });
+      const S = estaSemana(e);
+      si(S.lineas.length === 0 && S.vacio.texto === 'Nada que cambie tu plan esta semana' && S.vacio.fecha === HOY4, JSON.stringify(S.vacio));
+    }],
+    ['Fechas relativas: hoy, ayer, hace N días, hace N semanas y, pasado un mes, la fecha', async () => {
+      const r = f => fechaRelativa(f, '2026-11-30');
+      igual([r('2026-11-30'), r('2026-11-29T20:00:00Z'), r('2026-11-27'), r('2026-11-22'), r('2026-11-12'), r('2026-10-01'), r('2025-12-05')],
+        ['hoy', 'ayer', 'hace 3 días', 'hace 1 semana', 'hace 2 semanas', '01/10', '05/12/2025'], 'las fechas');
+    }],
+    ['Resumen del sábado: lo que ya está en "Esta semana" no se repite, y lo demás (agenda, alertas, señales de otros) sí', async () => {
+      const e = mundo4({ seguidos: [seguir('NVDA', ['cartera'])], items: [noticia('NVDA', { linea: 'NVIDIA sufre nuevas restricciones de exportación a China.' })] });
+      const S = estaSemana(e);
+      const lineas = ['NVDA: NVIDIA sufre nuevas restricciones de exportación a China (Reuters, 28/11)', 'NVDA enfrenta restricciones a la exportación hacia China, según Reuters.', 'jue 04/12: Balance de MSFT.', 'Alerta: Dólar MEP +3,1% en el día (28/11).', 'KO: compra de un directivo (CEO) por USD 400 mil, puntaje 72.'];
+      const quedan = sinRepetir(lineas, S);
+      igual(quedan, lineas.slice(2), 'se van las dos de NVDA que cuentan lo mismo');
+      igual(sinRepetir(lineas, { lineas: [] }), lineas, 'sin "Esta semana" no se saca nada');
+    }],
+  ];
+}
+
+// ---------- Etapa 5 · Noticias: un hecho, una noticia ----------
+function etapa5() {
+  const e5 = () => mundo4({ seguidos: [seguir('NVDA', ['cartera']), seguir('KO', ['watchlist']), seguir('AAPL', ['fantasma'])],
+    items: [noticia('NVDA', { id: 1, materialidad: 3, fecha: '2026-11-29T10:00:00Z', categoria: 'otro' }), noticia('NVDA', { id: 2, fecha: '2026-11-25T10:00:00Z', categoria: 'resultados' }), noticia('NVDA', { id: 3, fecha: '2026-11-20T10:00:00Z' }),
+      noticia('KO', { id: 4, fecha: '2026-11-10T10:00:00Z' }), noticia('AAPL', { id: 5, materialidad: 3 })] });
+  return [
+    ['Noticias: la categoría "otro" no se muestra; las demás sí', async () => {
+      igual([categoriaVisible({ categoria: 'otro' }), categoriaVisible({}), categoriaVisible({ categoria: 'resultados' })], [null, null, 'resultados'], 'categorías visibles');
+    }],
+    ['Noticias: como mucho dos hechos a la vista por empresa y "Ver N más" con el resto', async () => {
+      const g = noticiasMateriales(e5()).find(x => x.ticker === 'NVDA'), { vistas, resto } = partirGrupo(g);
+      igual([A_LA_VISTA, vistas.length, resto.length, g.items.length], [2, 2, 1, 3], 'dos a la vista y uno detrás');
+      igual(vistas[0].materialidad, 3, 'primero lo más importante');
+    }],
+    ['Noticias: lo que tenés y lo que solo seguís van en partes distintas del Radar, y el filtro de muy importantes', async () => {
+      const g = noticiasMateriales(e5());
+      igual(deQuien(g, 'cartera').map(x => x.ticker), ['NVDA'], 'lo que tenés');
+      igual(deQuien(g, 'seguidas').map(x => x.ticker).sort(), ['AAPL', 'KO'], 'lo que solo seguís');
+      const imp = filtrarNoticias(g, 'importantes');
+      si(imp.every(x => x.items.every(i => i.materialidad >= 3)) && imp.length === 2, 'solo las muy importantes: ' + imp.map(x => x.ticker));
+      igual(filtrarNoticias(g, 'todas').length, g.length, 'todas');
+    }],
+    ['Noticias: "nueva" es lo posterior a la última vez que marcaste todo como leído (y, sin marca, lo de los últimos 7 días)', async () => {
+      const g = noticiasMateriales(e5());
+      igual(cuantasNuevas(g, null, HOY4), 3, 'sin marca: NVDA del 29/11 y del 25/11 y AAPL del 28/11; no la del 20/11 ni la de KO del 10/11');
+      igual(cuantasNuevas(g, '2026-11-30T00:00:00Z', HOY4), 0, 'marcado hoy: ninguna');
+      si(esNueva({ fecha: '2026-11-29T10:00:00Z' }, '2026-11-29T09:00:00Z', HOY4) && !esNueva({ fecha: '2026-11-29T10:00:00Z' }, '2026-11-29T10:00:00Z', HOY4), 'justo después sí, igual no');
+    }],
+  ];
+}
+
+function etapa6() {
+  const mundoIdeas = (ajustar) => { const m = mundo({ hoy: HOY4 }); if (ajustar) ajustar(m.e.datos); return m.e; };
+  return [
+    ['Ideas: una tarjeta por empresa y solo con CEDEAR de fábrica; las demás se cuentan y se prenden en Ajustes', async () => {
+      const e = mundoIdeas(), r = ideas(e, { solo_observacion: false });
+      igual(new Set(r.tarjetas.map(x => x.ticker)).size, r.tarjetas.length, 'una tarjeta por empresa');
+      si(r.tarjetas.length > 0 && r.tarjetas.every(x => x.hayCedear), 'todas con CEDEAR');
+      const e2 = mundoIdeas(d => { d.config = { ...d.config, radar_sin_cedear: true }; });
+      const r2 = ideas(e2, { solo_observacion: false });
+      si(r2.tarjetas.length >= r.tarjetas.length && r2.ocultas === 0, 'prendido: no queda nada oculto');
+      igual(r2.tarjetas.length, r.tarjetas.length + r.ocultas, 'lo oculto aparece al prender el ajuste');
+    }],
+    ['Ideas: las ventas de directivos en empresas que no tenés están apagadas de fábrica', async () => {
+      igual(ideas(mundoIdeas(), { solo_observacion: false }).ventas, [], 'sin ventas de fábrica');
+      const r = ideas(mundoIdeas(d => { d.config = { ...d.config, radar_ventas_ajenas: true }; }), { solo_observacion: false });
+      si(r.ajustes.ventasAjenas && Array.isArray(r.ventas), 'prendido muestra las ventas que haya');
+    }],
+    ['Directivos: Fuerte, Media o Débil, y el número solo en la hoja que explica la cuenta', async () => {
+      igual([fuerzaDirectivo(70).texto, fuerzaDirectivo(60).texto, fuerzaDirectivo(45).texto, fuerzaDirectivo(20).texto], ['Fuerte', 'Fuerte', 'Media', 'Débil'], 'umbral 60');
+      igual(fuerzaDirectivo(45, 45).texto, 'Fuerte', 'respeta el umbral del radar');
+      const h = hojaFuerza({ t: 'KO', puntaje: 71.4, partes: { oportunista: 0.8, cargo: null } });
+      si(h.lineas.some(l => /Puntaje/.test(l[0]) && l[1] === '71'), 'el número está en la hoja');
+      si(/Compra fuerte/.test(h.titulo) && h.lineas.some(l => l[1] === 'sin dato'), h.titulo);
+    }],
+    ['Ideas: "No hoy" nombra la regla y ningún código de regla va solo', async () => {
+      const e = mundoIdeas();
+      const a = puedeAbrirHoy(e, { solo_observacion: true }, null), b = puedeAbrirHoy(e, { solo_observacion: false }, null);
+      si(!a.puede && /R7 \(/.test(a.motivo), a.motivo);
+      for (const id of ['R1', 'R5', 'R7']) { const n = nombreRegla(e, id); si(n === id || /^R\d+ \([^)]+\)$/.test(n), n); }
+      si(b.puede || /R5 \(/.test(b.motivo), b.motivo);
+      si(!/\bR\d\b(?! \()/.test(a.motivo + b.motivo), 'sin código pelado');
+    }],
+    ['Radar: el vocabulario viejo no se ve ("fantasma", "criterio propio", "Máx. inicial", "Señal")', async () => {
+      let fs; try { fs = await import('node:fs'); } catch { return; }
+      const dir = new URL('./ui/', import.meta.url);
+      const textos = ['radar', 'ideas', 'directivos', 'noticias', 'semana', 'informes', 'diario'].map(n => fs.readFileSync(new URL(n + '.js', dir), 'utf8'));
+      // se mira solo lo que ve la persona: textos entre comillas y h('...') (no nombres de variables ni comentarios)
+      const visibles = textos.join('\n').split('\n').filter(l => !/^\s*\/\//.test(l)).map(l => l.replace(/\/\/.*$/, '')).join('\n');
+      for (const mala of [/[Cc]arteras? fantasmas?/, /criterio propio/i, /Máx\. inicial/, /'Señal'/, /Noticias, directivos y tu lista de seguimiento/]) {
+        si(!mala.test(visibles), 'sigue visible: ' + mala);
+      }
+    }],
+  ];
+}
+
+function etapa7() {
+  const r2 = v => Math.round(v * 100) / 100;
+  // Registros diarios que siguen los precios (casoSalto) y, en el del 19/11, un dólar 5% más barato: lo que valen los pesos (el fondo de la reserva y la caja)
+  // en dólares baja lo que dice la cuenta de dividir por el MEP, calculada acá aparte del detector. `saltos`: salto de plata real de cada tramo.
+  const conMepBajo = (m, { saltos, caja = 5000, baja = 0.05 } = {}) => {
+    for (const p of m.datos.posiciones) if (p.ticker === 'FCIP') p.cantidad *= 4;
+    for (const l of m.datos.lotes_costo) if (l.ticker === 'FCIP') l.cantidad *= 4;
+    m.datos.caja.ARS = caja;
+    casoSalto(m, { hoy: HOY, saltos: saltos || [0, 0, 0, 0, 0, 0] });
+    const e = valuar(aplicarEventos(m.datos), m.ext, HOY), pesos = e.posiciones.find(p => p.ticker === 'FCIP').valor_usd * e.mep + caja;
+    const f = '2026-11-19', s = m.datos.snapshots[f], mep = s.mep * (1 - baja);
+    const efecto = pesos * (1 / mep - 1 / s.mep);
+    m.datos.snapshots[f] = { ...s, t: r2(s.t + efecto), lp: r2(s.lp + efecto), n: s.n, mep, ccl: s.ccl * (1 - baja) };
+    return { efecto, pesos };
+  };
+  const armar = opciones => { let medida; const { e } = mundo({ hoy: HOY, ajustar: m => { medida = conMepBajo(m, opciones); } }); return { e, ...medida }; };
+  return [
+    ['Saltos: una baja del 5% del MEP con la reserva en pesos no es un retiro (los pesos se valúan con el MEP de cada registro)', async () => {
+      const { e, efecto, pesos } = armar();
+      si(Math.abs(efecto) > 100, `la baja del dólar tiene que pesar más que el mínimo del detector para que la prueba sirva: ${efecto}`);
+      const a = e.datos.snapshots['2026-11-12'], b = e.datos.snapshots['2026-11-19'];
+      cerca(b.mep / a.mep, 0.95, 0.01, 'el 19/11 el MEP está 5% más bajo (el 12/11 también tiene su MEP del histórico)');
+      si(pesos > 5000, 'hay pesos de verdad en la reserva');
+      igual(saltosDeHistoria(e), [], 'la baja del dólar no es un salto, ni la suba que sigue');
+      // y una salida de plata de verdad en ese mismo tramo sigue apareciendo con su monto
+      const con = armar({ saltos: [0, 0, 0, -480, 0, 0] }).e;
+      igual(saltosDeHistoria(con).map(s => [s.f, Math.round(s.usd)]), [['2026-11-19', -480]], 'el retiro real sí se ve, con su monto');
+    }],
+    ['Aporte: el bloque YPF no se lista como "no recibe" y un satélite caro se explica una sola vez, con sus números', async () => {
+      const { e } = mundoSatelites({ nucleo: 0.77, ajustar: x => { x.ext.mercado.cedears.precios.NVDA[0] = Math.round(150 * 1060 / 24 * 1.04); } });
+      const paso = planificador(e, e.hoy).pasos.find(p => p.id.startsWith('aporte-')), todo = [paso.porque, ...paso.como].join('\n');
+      si(!/ON1/.test(todo) && !/bloque YPF/.test(todo), 'YPF no aparece como satélite que no recibe');
+      si(/PAMP: no recibe/.test(todo), 'los satélites que de verdad no reciben siguen con su motivo');
+      igual((todo.match(/NVDA[^\n]*caro contra su precio justo/g) || []).length, 1, 'NVDA caro: su explicación con números sale una sola vez en todo el paso');
+      si(/Hoy salteá NVDA: está 4,0% caro contra su precio justo/.test(todo) && /Ningún satélite recibe: NVDA está caro hoy/.test(todo), 'es la de lo salteado por precio, con sus números; arriba solo se lo nombra');
+    }],
+    ['Saltos: lo que ya andaba bien sigue igual (los dos saltos a propósito) y una caja grande en pesos también se valúa con el MEP de cada día', async () => {
+      const { e } = mundoCasoSalto();
+      igual(saltosDeHistoria(e).map(s => [s.f, Math.round(s.usd)]), [['2026-11-12', -480], ['2026-11-24', 350]], 'los dos saltos a propósito');
+      igual(saltosDeHistoria(armar({ caja: 9000000 }).e), [], 'la caja en pesos no genera saltos');
+    }],
+  ];
+}
+
+function etapa8() {
+  return [
+    ['Mes: con menos de 365 días de historia no dice "por año" en ningún lado, en ningún período ni con ninguna historia', async () => {
+      for (const [nombre, hacer] of Object.entries(MUNDOS)) {
+        const { e } = hacer(), R = periodosDe(e);
+        for (const [per, r] of Object.entries(R)) {
+          if (!r || r.deshabilitado || (r.dias ?? 0) >= 365) continue;
+          const m = modeloMes(e, r, per);
+          si(!/por año|anualiz|al año/i.test(textos(m)), `${nombre} · ${per}: ${(textos(m).match(/.{30}(por año|anualiz|al año).{20}/i) || [''])[0]}`);
+        }
+      }
+      // y por activo, en Cartera: la tasa por año recién aparece con un año desde la compra más vieja
+      const { e } = mundo({ hoy: HOY }), rows = rendimientoPorActivo(e);
+      si(rows.length && rows.every(f => f.anual_valido === (f.dias >= 365)), 'anual_valido es "hay un año o más desde la compra"');
+    }],
+    ['Medidas de las pantallas (390×844, datos de ejemplo): Mes en 2,5 pantallas, 250 palabras y 30 números; cada parte del Radar en 2 pantallas; "Esta semana" en la primera', async () => {
+      let fs; try { fs = await import('node:fs'); } catch { return; }
+      const archivo = new URL('../docs/capturas/ronda8-ajustes-medidas.json', import.meta.url);
+      if (!fs.existsSync(archivo)) return; // lo escribe tools/capturas_ronda8.mjs al sacar las capturas (necesita un navegador)
+      const M = JSON.parse(fs.readFileSync(archivo, 'utf8'));
+      igual(M.errores, [], 'sin errores de consola');
+      const mes = M.medidas.filter(m => /^mes ·/.test(m.vista) && !m.deshabilitado);
+      si(mes.length >= 2, 'se midieron los períodos de Mes');
+      for (const m of mes) si(m.pantallas <= 2.5 && m.palabras <= 250 && m.numeros <= 30, `${m.vista}: ${m.pantallas} pantallas, ${m.palabras} palabras, ${m.numeros} números`);
+      const radar = M.medidas.filter(m => /^radar ·/.test(m.vista));
+      igual(radar.length, 2, 'Tu cartera e Ideas');
+      for (const m of radar) si(m.pantallas <= 2, `${m.vista}: ${m.pantallas} pantallas`);
+      const tuCartera = radar.find(m => /Tu cartera/.test(m.vista));
+      si(tuCartera.esta_semana_fin_px > 0 && tuCartera.esta_semana_fin_px <= 844, `"Esta semana" termina en ${tuCartera.esta_semana_fin_px} px de 844`);
+      // los ajustes de la pantalla: Año explica su motivo solo al tocarlo; Ideas con el motivo una vez y sin pie de "antes de abrir"; una etiqueta de fuerza por fila
+      const anio = M.medidas.find(m => m.vista === 'mes · Año');
+      si(anio?.deshabilitado && anio.nota_antes_de_tocar === false && /miden lo mismo/.test(anio.nota_al_tocar || ''), 'la nota de Año aparece solo al tocarlo');
+      const ideas = radar.find(m => /Ideas/.test(m.vista));
+      si(ideas.ideas_avisos_de_bloqueo <= 1 && ideas.ideas_motivo_en_tarjetas === 0, 'el motivo de que no se pueda abrir una tesis va una sola vez, arriba');
+      si(ideas.ideas_botones_abrir === ideas.ideas_tarjetas && ideas.ideas_pie_antes_de_abrir === false && !ideas.ideas_pie.some(t => /Antes de abrir|Compras en grupo/.test(t)), `el pie de Ideas: ${ideas.ideas_pie.join(' · ')}`);
+      si(tuCartera.directivos_etiquetas_por_fila.every(n => n === 1) && tuCartera.directivos_compra_fuerte === false, 'una sola etiqueta de fuerza por fila');
+    }],
+  ];
+}
+
+function etapa9() {
+  return [
+    ['Mes: la línea de reglas dice el problema ("núcleo debajo de su rango") y nunca el código ni el nombre de la regla', async () => {
+      const r = (id, nivel, valor = '') => ({ id, nivel, valor, politica: 'Política de ' + id, activa: nivel === 'alerta' || nivel === 'violada' });
+      const todas = ['R1', 'R2', 'R3', 'R3B-E', 'R4', 'R4B', 'R5', 'R6', 'R6B', 'R7', 'R8', 'R9', 'C1', 'C3'];
+      for (const id of todas) for (const nivel of ['alerta', 'violada']) {
+        const p = problemaDeRegla(r(id, nivel, id === 'R7' ? 'bloqueada' : 'NVDA 8,2%'));
+        si(p && !/\b(R\d|R3B-E|C\d)\b/.test(p) && !/Política de/.test(p), `${id} ${nivel}: ${p}`);
+      }
+      igual(resumenReglas([r('R3', 'alerta', '70%')]).linea, 'Núcleo debajo de su rango', 'el ejemplo del pedido');
+      const { e } = mundo({ hoy: HOY }), x = resumenReglas(evaluarReglas(e));
+      si(x.n > 0 && !/\b(R\d|R3B-E|C\d)\b/.test(x.linea), x.linea);
+      igual(resumenReglas([r('R1', 'ok')]).linea, 'Reglas en orden', 'sin problemas');
+    }],
+    ['Ideas: el motivo de que hoy no se pueda abrir una tesis es uno solo para todas las tarjetas, con el nombre de la regla', async () => {
+      const e = mundo({ hoy: HOY4 }).e, bloqueado = ideas(e, { solo_observacion: true }), r5 = ideas(e, { solo_observacion: false });
+      si(bloqueado.bloqueo && /^No hoy: la regla R7 \(/.test(bloqueado.bloqueo.motivo), JSON.stringify(bloqueado.bloqueo));
+      si(r5.bloqueo === null || /R5 \(/.test(r5.bloqueo.motivo), 'por la regla de los satélites, o nada');
+      e.datos.reglas.find(q => q.id === 'R5').objetivo = 0.99;
+      const libre = ideas(e, { solo_observacion: false });
+      igual(libre.bloqueo, null, 'sin bloqueo no hay aviso');
+      si(libre.tarjetas.every(t => t.abrir.puede), 'y cada tarjeta dice lo suyo: su primera compra');
+    }],
+    ['Directivos: una sola etiqueta de fuerza por fila (no hay chip "Compra fuerte" aparte) y Ajustes de Año en pantalla', async () => {
+      let fs; try { fs = await import('node:fs'); } catch { return; }
+      const dir = fs.readFileSync(new URL('./ui/directivos.js', import.meta.url), 'utf8').split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n');
+      si(!/chip\('Compra fuerte'/.test(dir), 'la etiqueta de fuerza es una sola: Fuerte, Media o Débil');
+      const mes = fs.readFileSync(new URL('./ui/informe_mes.js', import.meta.url), 'utf8');
+      si(/aria-disabled/.test(mes) && !/apagado \? h\('p\.nota/.test(mes), 'la nota de Año se arma al tocarlo, no al abrir Mes');
+    }],
+  ];
+}
+
+export function pruebasRonda8() {
+  return [...etapa1(), ...etapa2(), ...etapa3(), ...etapa4(), ...etapa5(), ...etapa6(), ...etapa7(), ...etapa8(), ...etapa9()];
+}

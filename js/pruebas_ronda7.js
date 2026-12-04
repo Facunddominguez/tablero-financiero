@@ -5,7 +5,7 @@ import { aplicarEventos, valuar, snapshotDe } from './estado.js';
 import { historiaCartera, benchmarks, resumenPeriodo, saltosDeHistoria, explicadoPorPrecios, simularBenchmark, rendimiento, brechaAportes, rendimientoPorBloque } from './finanzas.js';
 import { resolverCuenta, cuentaCierra } from './cuenta.js';
 import { fmt } from './util.js';
-import { modeloMes as modeloMesCon, hojaResultado, origenResultado, hojaComposicion, tramosDelPeriodo, explicacionSignos, avisosDeSalto } from './informe_mes.js';
+import { modeloMes as modeloMesCon, arrancaEnCero, hojaResultado, origenResultado, hojaComposicion, tramosDelPeriodo, explicacionSignos, avisosDeSalto } from './informe_mes.js';
 
 const HOY = '2026-11-30';
 export const modeloMes = (e, R, per) => modeloMesCon(e, R, per, historiaCartera(e));
@@ -120,9 +120,9 @@ function etapa1() {
     }],
     ['Mes: SPY con tus mismos aportes, en dólares: lo que valdría menos lo que valía menos la plata que entró, y la diferencia con vos', async () => {
       for (const [nombre, hacer] of Object.entries(MUNDOS)) {
-        const { e } = hacer(), H = historiaCartera(e), B = benchmarks(e, H.flujos);
+        const { e } = hacer(), H = historiaCartera(e);
         for (const per of ['mes', 'anio', 'todo']) {
-          const R = resumenPeriodo(e, H, B, per), m = modeloMes(e, R, per), [yo, spy] = R.filas, fin = R.puntos.at(-1).f, f0 = R.puntos[0].f;
+          const R = resumenPeriodo(e, H, per), B = R.bench, m = modeloMes(e, R, per), [yo, spy] = R.filas, fin = R.puntos.at(-1).f, f0 = R.puntos[0].f;
           const entro = H.flujos.filter(a => a.fecha > f0 && a.fecha <= fin).reduce((a, x) => a + x.usd, 0);
           cerca(m.contraSpy.ganancia, B[0].valorEn(fin) - B[0].valorEn(f0) - entro, 1e-6, `${nombre} · ${per}: la ganancia de SPY`);
           cerca(m.contraSpy.difUsd, spy.ganancia - yo.ganancia, 1e-9, `${nombre} · ${per}: la diferencia`);
@@ -134,7 +134,7 @@ function etapa1() {
       }
     }],
     ['Mes: el porcentaje encadenado pasa a la hoja de la comparación, con su nombre y su oración', async () => {
-      const { e } = mundoCasoReal(), R = periodosDe(e).mes, m = modeloMes(e, R, 'mes'), hoja = m.hojas.comparacion;
+      const { e } = mundoCasoReal(), R = periodosDe(e).mes, m = modeloMes(e, R, 'mes'), hoja = m.hojas.comparacion.detalle.hoja; // ronda 8: va en "Ver en porcentaje"
       igual(hoja.lineas.slice(0, 2), [['Rendimiento de tus papeles', fmt.pctSigno(R.filas[0].rend)], ['SPY', fmt.pctSigno(R.filas[1].rend)]], 'las dos líneas');
       si(/sin importar cuándo pusiste la plata\. Es la forma justa de compararte con SPY\./.test(hoja.nota), hoja.nota);
       // y ya no está en la frase
@@ -196,7 +196,7 @@ function etapa2() {
         si(cuentaCierra(c, 0.51), `${f.etq}: la cuenta cierra`);
       }
       // un valor estimado (antes del primer registro diario) lo dice en una oración
-      const { e: est } = mundo({ hoy: HOY }), Rest = periodosDe(est).anio, [uest] = textoDe(est, Rest, 'anio').cuentas;
+      const { e: est } = mundo({ hoy: HOY }), Rest = periodosDe(est).mes, [uest] = textoDe(est, Rest, 'mes').cuentas;
       const viejo = uest.filas.find(f => /^Valía el/.test(f.etq));
       si(viejo.hoja.cuentas.length === 0 && /Es un valor estimado/.test(viejo.hoja.nota) && /no hay detalle/.test(viejo.hoja.nota), JSON.stringify(viejo.hoja));
       si(hojaComposicion(est, { f: '2026-05-01', rec: true, v: 5000 }, 'x').nota.includes('estimado'), 'un punto estimado lo dice');
@@ -214,9 +214,9 @@ function etapa2() {
           // la última fila suma lo de la frase
           cerca(T.total.ganancia, yo.ganancia, 1e-6, `${quien}: la ganancia total`);
           cerca(T.filas.reduce((a, f) => a + f.ganancia, 0), yo.ganancia, 1e-6, `${quien}: las filas suman la ganancia de la frase`);
-          const [usd] = hoja.cuentas, entro = usd.filas.find(f => f.etq === 'Plata que entró').valor;
-          cerca(T.total.entro + T.salto, usd.filas[0].valor - usd.filas[1].valor - yo.ganancia, 0.51, `${quien}: lo que entró más el salto`);
-          cerca(T.total.entro, entro, Math.abs(T.salto) + 0.51, `${quien}: lo que entró es el de la hoja (menos el salto de la historia)`);
+          const [usd] = hoja.cuentas, entro = usd.filas.find(f => /^Plata que (entró|pusiste)$/.test(f.etq)).valor, cero = arrancaEnCero(e, R, per), v0 = cero ? R.puntos[0].v : usd.filas[1].valor;
+          cerca(T.total.entro + T.salto, usd.filas[0].valor - v0 - yo.ganancia, 0.51, `${quien}: lo que entró más el salto`);
+          cerca(T.total.entro + (cero ? v0 : 0), entro, Math.abs(T.salto) + 0.51, `${quien}: lo que entró es el de la hoja (menos el salto de la historia)`);
           cerca(T.total.rend, yo.rend_plata, 1e-12, `${quien}: el porcentaje de la última fila es el de la frase`);
           const frase = modeloMes(e, R, per).frase;
           si(t.pie[3].t === (Math.abs(frase.ganancia) < 0.5 ? '0' : fmt.signo(frase.ganancia)) && t.pie[4].t === fmt.pctSigno(frase.rend, 1), `${quien}: el pie de la tabla es la frase: ${JSON.stringify(t.pie)}`);
@@ -399,7 +399,7 @@ function etapa3() {
       igual(spy.flujos.map(f => [f.fecha, f.usd]), [['2026-03-02', 7000], ['2026-11-20', -500]], 'los flujos de SPY son los tuyos, con el signo');
       // con el mundo de ejemplo: lo que ganó SPY en el período descuenta la salida
       const { e } = mundoQuieto({ '2026-11-10': 9000, '2026-11-20': 8500, [HOY]: 8500 }, { eventos: [retiro(500, '2026-11-20')] });
-      const H = historiaCartera(e), B = benchmarks(e, H.flujos), R = resumenPeriodo(e, H, B, 'mes');
+      const H = historiaCartera(e), R = resumenPeriodo(e, H, 'mes'), B = R.bench;
       const f0 = R.puntos[0].f, fin = R.puntos.at(-1).f, entro = H.flujos.filter(a => a.fecha > f0 && a.fecha <= fin).reduce((a, x) => a + x.usd, 0);
       cerca(entro, -500, 1e-9, 'lo que entró en el período incluye la salida');
       cerca(R.filas[1].ganancia, B[0].valorEn(fin) - B[0].valorEn(f0) + 500, 1e-6, 'SPY: lo que valdría menos lo que valía menos la plata que entró (negativa)');

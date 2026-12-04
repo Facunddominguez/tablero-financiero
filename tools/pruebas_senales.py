@@ -651,6 +651,47 @@ def gemini_con_la_forma_anterior():
     assert r["sin_ia"] and r["modelos"]["gemini-3.5-flash-lite"]["errores"] == {"400": 1}, r["modelos"]
 
 
+def sentido_para_quien_tiene_el_papel():
+    """Ronda 8: la misma clasificación trae qué significa la noticia para quien tiene el papel (sin otra llamada a la IA)."""
+    item = clasificar.ESQUEMA["properties"]["noticias"]["items"]
+    assert {"sentido", "por_que"} <= set(item["required"]) and item["properties"]["sentido"]["enum"] == ["a_favor", "en_contra", "neutro"], item
+    assert "sentido" in clasificar.SISTEMA and "TIENE" in clasificar.SISTEMA and "por_que" in clasificar.SISTEMA
+    base = {"materialidad": 2, "categoria": "otro", "recomendacion": "ninguna", "sujeto": "", "linea": "Hecho."}
+    respuesta = json.dumps({"noticias": [
+        dict(base, id="n1", sentido="a_favor", por_que="Vende un activo no estratégico y eso ordena su negocio."),
+        dict(base, id="n2", sentido="en_contra", por_que="Perdería 45% de sus ventas."),  # el 45 no está en la noticia: se descarta la frase
+    ]})
+    llamadas = []
+
+    def falso(clave, modelo, sistema, usuario, esquema, timeout):
+        llamadas.append(usuario)
+        return respuesta, (10, 5)
+    items = dos_noticias()
+    with parches((clasificar, "LLAMAR", {"anthropic": falso})):
+        r = clasificar.clasificar(items, config_ia(), CLAVES, "x")
+    assert len(llamadas) == 1 and r["con_ia"] == 2, "una sola llamada para las dos: no se agrega ninguna"
+    ypf, nvda = items
+    assert ypf["sentido"] == "a_favor" and "sentido_motivo" in ypf, ypf
+    assert nvda["sentido"] == "en_contra" and "sentido_motivo" not in nvda, "el sentido se guarda; la frase con un número inventado no"
+    # un sentido que no es uno de los tres se ignora, y una respuesta vieja (sin sentido) se sigue leyendo
+    leidas = clasificar.leer_respuesta(json.dumps({"noticias": [dict(base, id="n1", sentido="quizás"), dict(base, id="n2")]}))
+    assert "sentido" not in leidas["n1"] and "sentido" not in leidas["n2"], leidas
+    # las reglas solo saben leer una recomendación explícita: compra es a favor, venta es en contra, el resto no dice nada
+    compra = clasificar.reglas({"t": "NVDA", "fuente": "Google News", "titulo": "Morgan Stanley upgrades Nvidia to buy rating"})
+    venta = clasificar.reglas({"t": "NVDA", "fuente": "Google News", "titulo": "Citi downgrades Nvidia to sell rating"})
+    otra = clasificar.reglas({"t": "NVDA", "fuente": "Google News", "titulo": "Nvidia reports record quarterly revenue"})
+    assert (compra["recomendacion"], compra.get("sentido")) == ("compra", "a_favor"), compra
+    assert (venta["recomendacion"], venta.get("sentido")) == ("venta", "en_contra"), venta
+    assert "sentido" not in otra, otra
+    # si la recomendación resulta ser de otra empresa, el "a favor" por reglas se va y el de la IA pasa a neutro
+    por_reglas = dict(compra, t="JPM", titulo="JPMorgan upgrades Nvidia to buy", por={"proveedor": "reglas"})
+    clasificar.corregir_recomendacion(por_reglas, "JPMorgan Chase", sujeto="Nvidia")
+    assert por_reglas["recomendacion"] == "ninguna" and "sentido" not in por_reglas, por_reglas
+    con_ia = dict(compra, t="JPM", por={"proveedor": "claude"}, sentido="a_favor", sentido_motivo="Sube.")
+    clasificar.corregir_recomendacion(con_ia, "JPMorgan Chase", sujeto="Nvidia")
+    assert con_ia["sentido"] == "neutro" and "sentido_motivo" not in con_ia, con_ia
+
+
 def corrida_guarda_el_uso():
     historial = {"corridas": [{"fecha": str(i)} for i in range(clasificar.CORRIDAS_GUARDADAS)]}
     con_haiku = dict(mercado.CFG, ia=dict(mercado.CFG.get("ia") or {}, proveedor="haiku"))
@@ -872,14 +913,14 @@ def mismo_hecho_una_sola_noticia():
     es2 = n("e2", "2026-11-27T11:00:00Z", "Erste Group reanuda su calificación de Johnson & Johnson con Compra", "es", "MarketScreener")
     en1 = n("n1", "2026-11-27T12:00:00Z", "Erste Group resumes Johnson & Johnson stock rating with Buy on growth outlook", "en", "Yahoo")
     otra = n("o1", "2026-11-27T13:00:00Z", "Johnson & Johnson pierde un juicio por talco en Missouri", "es", "Infobae")
-    ayer = n("y1", "2026-11-26T10:00:00Z", "Erste Group inicia la cobertura de Johnson & Johnson", "es", "Otro")
+    ayer = n("y1", "2026-11-26T10:00:00Z", "Johnson & Johnson anuncia una inversión en una planta de Texas", "es", "Otro")
     cuenta = {}
     r = noticias.agrupar([es1, es2, en1, otra, ayer], {"JNJ": "Johnson & Johnson"}, cuenta)
     assert len(r) == 3 and cuenta == {"agrupadas": 2}, [x["titulo"] for x in r]
     junta = next(x for x in r if x.get("fuentes"))
     assert {f["medio"] for f in junta["fuentes"]} == {"Investing", "MarketScreener", "Yahoo"} and len(junta["fuentes"]) == 3, junta
     assert set(junta["ids"]) | {junta["id"]} == {"e1", "e2", "n1"} and junta["idioma"] == "es", "queda la que está en castellano"
-    assert {x["id"] for x in r} >= {"o1", "y1"}, "otro hecho u otro día no se junta"
+    assert {x["id"] for x in r} >= {"o1", "y1"}, "otro hecho no se junta, ni el de otro día"
     # en cuanto una noticia entra en otra, no vuelve a entrar sola en la próxima corrida
     r2 = noticias.fusionar(r, [es2, en1], "2026-11-28", cuenta={})
     assert sum(1 for x in r2 if x["id"] in ("e1", "e2", "n1")) == 1 and not any(x["id"] in ("e2", "n1") for x in r2 if not x.get("ids"))
@@ -891,6 +932,105 @@ def mismo_hecho_una_sola_noticia():
     assert len(noticias.agrupar([a, b], {"JNJ": "Johnson & Johnson"})) == 1
     sec_a = dict(es1, id="s1", fuente="SEC"), dict(es1, id="s2", fuente="SEC")
     assert len(noticias.agrupar(list(sec_a))) == 2, "las de la SEC no se juntan"
+
+
+def el_mismo_hecho_en_siete_dias():
+    """Ronda 8: el mismo hecho de la misma empresa se junta aunque lo cuenten en días distintos (hasta 7), con IA o sin ella."""
+    def n(i, fecha, titulo, idioma="es", **mas):
+        return dict({"id": i, "t": "JNJ", "fecha": fecha, "titulo": titulo, "fuente": "Google News", "idioma": idioma, "medio": "M" + i, "url": f"https://news.google.com/{i}"}, **mas)
+    nombres = {"JNJ": "Johnson & Johnson"}
+    lunes = n("a", "2026-11-23T10:00:00Z", "Erste Group retoma calificación de Johnson & Johnson con Compra")
+    jueves = n("b", "2026-11-26T09:00:00Z", "Erste Group reanuda su calificación de Johnson & Johnson con Compra")
+    lejos = n("c", "2026-12-04T09:00:00Z", "Erste Group reanuda su calificación de Johnson & Johnson con Compra")
+    cuenta = {}
+    r = noticias.agrupar([lunes, jueves, lejos], nombres, cuenta)
+    assert len(r) == 2 and cuenta == {"agrupadas": 1}, [x["id"] for x in r]
+    assert next(x for x in r if x.get("ids"))["ids"] and {x["id"] for x in r} >= {"c"}, "a más de 7 días es otro hecho"
+    # con IA: lo que dice ella manda. "mismo_que" apunta al hecho abierto; "nuevo" no se junta aunque se parezca
+    ia = {"proveedor": "claude"}
+    a = n("a", "2026-11-23T10:00:00Z", "Johnson & Johnson gana un juicio", linea="J&J ganó un juicio por talco.", categoria="regulación o juicio", materialidad=2, por=ia, mismo_que="nuevo")
+    b = n("b", "2026-11-25T10:00:00Z", "Un tribunal falla a favor de J&J", linea="Un tribunal falló a favor de J&J en el caso del talco.", categoria="regulación o juicio", materialidad=2, por=ia, mismo_que="a")
+    c = n("c", "2026-11-26T10:00:00Z", "Johnson & Johnson gana otro juicio", linea="J&J ganó otro juicio por talco.", categoria="regulación o juicio", materialidad=2, por=ia, mismo_que="nuevo")
+    r = noticias.agrupar([a, b, c], nombres)
+    assert sorted(len(x.get("ids") or []) for x in r) == [0, 1] and len(r) == 2, "b se junta con a porque la IA lo dijo; c es nuevo aunque se parezca"
+    # las de la SEC siguen sin juntarse, y otra empresa tampoco
+    otra = dict(jueves, id="z", t="ABT")
+    assert len(noticias.agrupar([lunes, otra], nombres)) == 2
+
+
+def el_relleno_se_hace_una_sola_vez():
+    """Ronda 8: lo clasificado antes de `sentido` y `mismo_que`, de los últimos 7 días, se completa una sola vez y dentro del tope de 60 por corrida."""
+    base = {"materialidad": 1, "categoria": "otro", "recomendacion": "ninguna", "sujeto": "", "linea": "Otra línea.", "sentido": "en_contra", "por_que": "Le pega al precio."}
+    n = lambda i, dia, **mas: dict({"id": i, "t": "NVDA", "fuente": "Google News", "fecha": f"2026-11-{dia}T10:00:00Z", "titulo": f"Nvidia titular {i}", "medio": "M", "url": f"https://x/{i}",
+                                    "materialidad": 2, "categoria": "guía", "recomendacion": "ninguna", "linea": "La línea que ya se vio.", "por": {"proveedor": "claude"}}, **mas)  # noqa: E731
+    vieja = n("vieja", "26")                       # de la semana, sin sentido: se completa
+    anterior = n("anterior", "27")                 # otro hecho de la misma empresa: ofrece "abiertos"
+    lejana = n("lejana", "10")                     # de hace más de 7 días: no se toca
+    con_sentido = n("con", "28", sentido="neutro")
+    por_reglas = n("reglas", "28", por={"proveedor": "reglas"})
+    pedidos = []
+
+    def falso(clave, modelo, sistema, usuario, esquema, timeout):
+        pedidos.append(json.loads(usuario.split("\n", 1)[1])["noticias"])
+        return json.dumps({"noticias": [dict(base, id=f"n{k + 1}", mismo_que="h1") for k in range(len(pedidos[-1]))]}), (10, 5)
+    items = [vieja, anterior, lejana, con_sentido, por_reglas]
+    with parches((clasificar, "LLAMAR", {"anthropic": falso})):
+        r = clasificar.clasificar(items, config_ia(), CLAVES, "2026-11-30T12:00:00Z")
+    titulos = {f["titulo"] for lote in pedidos for f in lote}
+    assert titulos == {"Nvidia titular vieja", "Nvidia titular anterior", "Nvidia titular reglas"}, titulos  # lo de las reglas va primero y el relleno, de lo que sobra
+    assert len(pedidos) == 1, "en los mismos pedidos de siempre: ninguna llamada de más"
+    assert vieja["sentido"] == "en_contra" and vieja["sentido_motivo"] == "Le pega al precio." and vieja["relleno"] == "2026-11-30", vieja
+    assert (vieja["materialidad"], vieja["categoria"], vieja["linea"]) == (2, "guía", "La línea que ya se vio."), "lo que ya se vio no cambia"
+    assert "sentido" not in lejana and "relleno" not in lejana and con_sentido["sentido"] == "neutro", "ni lo viejo ni lo que ya tiene sentido"
+    assert r["rellenadas"] == 2, r
+    # una sola vez: la corrida siguiente no vuelve a pedir nada de eso
+    pedidos.clear()
+    with parches((clasificar, "LLAMAR", {"anthropic": falso})):
+        clasificar.clasificar(items, config_ia(), CLAVES, "2026-12-01T12:00:00Z")
+    assert not any(f["titulo"] in ("Nvidia titular vieja", "Nvidia titular anterior") for lote in pedidos for f in lote), pedidos
+    # dentro del tope: primero lo nuevo y, con lo que sobra, el relleno
+    tope = dict(config_ia(), max_noticias=2)
+    ya = [n(f"r{k}", "27") for k in range(3)]
+    nueva = dict(n("nueva", "29"), por={"proveedor": "reglas"})
+    pedidos.clear()
+    with parches((clasificar, "LLAMAR", {"anthropic": falso})):
+        clasificar.clasificar(ya + [nueva], tope, CLAVES, "2026-11-30T12:00:00Z")
+    assert sum(len(lote) for lote in pedidos) == 2 and any("nueva" in f["titulo"] for f in pedidos[0]), pedidos
+    assert sum(1 for x in ya if "relleno" in x) == 1, "el tope de la corrida es el de siempre"
+
+
+def la_ia_dice_si_es_el_mismo_hecho():
+    """Ronda 8: en el mismo pedido de siempre, la IA recibe los hechos abiertos de la empresa (7 días) y devuelve de cuál es, o "nuevo"."""
+    base = {"materialidad": 2, "categoria": "otro", "recomendacion": "ninguna", "sujeto": "", "linea": "Hecho.", "sentido": "neutro", "por_que": "No cambia nada."}
+    n = lambda i, dia, **mas: dict({"id": i, "t": "NVDA", "fuente": "Google News", "fecha": f"2026-11-{dia}T10:00:00Z", "titulo": f"Nvidia titular {i}", "medio": "M", "url": f"https://x/{i}"}, **mas)  # noqa: E731
+    abierta = n("viejo", "25", linea="Nvidia anunció un acuerdo.", por={"proveedor": "claude"}, materialidad=2, categoria="otro")
+    lejana = n("lejos", "10", linea="Nvidia anunció otra cosa.", por={"proveedor": "claude"}, materialidad=2, categoria="otro")
+    de_otra = dict(abierta, id="otra", t="AMD")
+    nueva, sin_abiertos = n("nueva", "27"), n("sola", "26", t="KO")
+    pedidos = []
+
+    def falso(clave, modelo, sistema, usuario, esquema, timeout):
+        pedidos.append(usuario)
+        return json.dumps({"noticias": [dict(base, id="n1", mismo_que="h1"), dict(base, id="n2", mismo_que="h9")]}), (10, 5)
+    items = [abierta, lejana, de_otra, nueva, sin_abiertos]
+    with parches((clasificar, "LLAMAR", {"anthropic": falso})):
+        r = clasificar.clasificar(items, config_ia(), CLAVES, "x")
+    assert len(pedidos) == 1, "ninguna llamada de más: los abiertos viajan en el pedido de siempre"
+    cuerpo = json.loads(pedidos[0].split("\n", 1)[1])["noticias"]
+    por_titulo = {f["titulo"]: f for f in cuerpo}
+    assert [a["id"] for a in por_titulo["Nvidia titular nueva"]["abiertos"]] == ["h1"], por_titulo["Nvidia titular nueva"]
+    assert "abiertos" not in por_titulo["Nvidia titular sola"], "sin hechos abiertos no se manda nada"
+    assert "Nvidia anunció otra cosa" not in pedidos[0] and "AMD" not in pedidos[0].split("abiertos")[-1], "ni los de más de 7 días ni los de otra empresa"
+    assert nueva["mismo_que"] == "viejo", nueva
+    assert "mismo_que" not in sin_abiertos, "sin abiertos no hay respuesta que guardar"
+    # una respuesta que no es ninguno de los abiertos es "nuevo"
+    nueva2 = n("nueva2", "28")
+    with parches((clasificar, "LLAMAR", {"anthropic": lambda *a: (json.dumps({"noticias": [dict(base, id="n1", mismo_que="h7")]}), (1, 1))})):
+        clasificar.clasificar([abierta, nueva2], config_ia(), CLAVES, "x")
+    assert nueva2["mismo_que"] == "nuevo", nueva2
+    # y agrupar le hace caso: "viejo" y "nueva" son el mismo hecho; la que dijo "nuevo" queda aparte
+    r = noticias.agrupar([abierta, nueva, nueva2], {"NVDA": "Nvidia"})
+    assert len(r) == 2 and any(set(x.get("ids") or []) == {"viejo"} or set(x.get("ids") or []) == {"nueva"} for x in r), [(x["id"], x.get("ids")) for x in r]
 
 
 def menos_noticias_y_conteo():
@@ -960,6 +1100,7 @@ PRUEBAS = [
     ("IA: caché por noticia y topes de cantidad, tokens y tiempo", cache_y_topes),
     ("IA: la corrida guarda las clasificaciones y el uso", corrida_guarda_el_uso),
     ("IA: si Gemini rechaza el formato nuevo, prueba el anterior", gemini_con_la_forma_anterior),
+    ("IA: la clasificación trae qué significa para quien tiene el papel (a favor, en contra o neutro) sin otra llamada", sentido_para_quien_tiene_el_papel),
     ("Noticias SEC: 8-K con sus ítems, formulario 4 agrupado y solo lo pedido", envios_de_la_sec),
     ("Noticias SEC: del 6-K se saca de qué trata, sin la carátula", extracto_del_6k),
     ("Noticias SEC: carátula partida en líneas; lo mal extraído se vuelve a leer", caratula_partida_en_lineas),
@@ -969,6 +1110,9 @@ PRUEBAS = [
     ("Noticias: sin SEC_CONTACTO sigue Google y avisa", noticias_sin_contacto),
     ("IA: una recomendación solo cuenta si la empresa seguida es la recomendada, no quien la emite", recomendacion_solo_si_es_la_recomendada),
     ("Noticias: el mismo hecho en español y en inglés es una sola, con todas sus fuentes", mismo_hecho_una_sola_noticia),
+    ("Noticias: el mismo hecho se junta aunque sea de días distintos (hasta 7) y con IA manda lo que ella dice", el_mismo_hecho_en_siete_dias),
+    ("IA: lo clasificado antes de la ronda 8, de los últimos 7 días, recibe sentido y mismo_que una sola vez y dentro del tope", el_relleno_se_hace_una_sola_vez),
+    ("IA: en el mismo pedido recibe los hechos abiertos de la empresa y dice si la noticia es el mismo hecho o uno nuevo", la_ia_dice_si_es_el_mismo_hecho),
     ("Noticias: tope por empresa y día, nombre para tickers cortos y descartes contados", menos_noticias_y_conteo),
     ("IA: la corrida anota cuántas noticias entraron y cuántas se descartaron", la_corrida_anota_entradas_y_descartes),
     ("Calendario: movimiento descontado por las opciones, solo con puntas válidas", straddle),

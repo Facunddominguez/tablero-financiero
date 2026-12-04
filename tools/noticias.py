@@ -25,6 +25,7 @@ MAXIMO_POR_TICKER = 40
 MAXIMO_TOTAL = 900
 MAXIMO_POR_BUSQUEDA = 8     # noticias nuevas por empresa e idioma en cada corrida
 MAXIMO_POR_TICKER_DIA = 3   # de Google News: lo que no es relevante por reglas se corta acá, antes de mandarlo a la IA
+VENTANA_HECHO_DIAS = 7      # ronda 8: el mismo hecho de la misma empresa se junta aunque lo cuenten en días distintos, hasta esta distancia
 PARECIDO_TITULOS = 0.6      # parte de las palabras que comparten dos titulares del mismo idioma para ser el mismo hecho
 EXTRACTOS_POR_CORRIDA = 10  # documentos de 6-K que se abren para tener de qué tratan
 PRESUPUESTO_SEGUNDOS = 180
@@ -230,15 +231,35 @@ def _propias(x, nombres):
     return frozenset(_palabras(f"{x['t']} {(nombres or {}).get(x['t'], '')}"))
 
 
+def _dias_entre(a, b):
+    return abs((dt.date.fromisoformat(a["fecha"][:10]) - dt.date.fromisoformat(b["fecha"][:10])).days)
+
+
+def _es_el_mismo(a, b, propias):
+    """¿Son el mismo hecho? Si la IA ya dijo de cuál es (`mismo_que`, el id del hecho abierto que le mostraron), vale lo que dijo; si no, las
+    reglas de `mismo_hecho`. Dos noticias de la misma empresa a más de 7 días de distancia nunca son el mismo hecho."""
+    if _dias_entre(a, b) > VENTANA_HECHO_DIAS:
+        return False
+    nueva, vieja = sorted((a, b), key=lambda x: (x["fecha"], x["id"]), reverse=True)
+    # (una noticia absorbida antes sigue siendo el mismo hecho: su id quedó en `ids` de la que la absorbió)
+    if nueva.get("mismo_que") in {vieja["id"], *(vieja.get("ids") or [])} or vieja.get("mismo_que") in {nueva["id"], *(nueva.get("ids") or [])}:
+        return True
+    ia = lambda x: (x.get("por") or {}).get("proveedor") not in (None, "reglas")
+    if nueva.get("mismo_que") and ia(vieja):
+        return False  # la IA vio el hecho viejo entre los abiertos y dijo que este es otro (o es de otro): no se juntan por parecido de palabras
+    return mismo_hecho(a, b, propias)
+
+
 def agrupar(items, nombres=None, cuenta=None):
-    """Junta en una sola las noticias de Google News de la misma empresa, el mismo día y el mismo hecho (en el mismo idioma
-    o en español e inglés). La que queda lleva todas las fuentes (`fuentes`) y los identificadores de las que absorbió (`ids`),
-    así una noticia absorbida no vuelve a entrar en la próxima corrida. Las de la SEC no se juntan."""
+    """Junta en una sola las noticias de Google News de la misma empresa que cuentan el mismo hecho, aunque sean de días distintos
+    (hasta 7 días entre una y otra), en el mismo idioma o en español e inglés. Con IA decide ella (`mismo_que`); sin IA, las reglas
+    de `mismo_hecho`. La que queda lleva todas las fuentes (`fuentes`) y los identificadores de las que absorbió (`ids`), así una
+    noticia absorbida no vuelve a entrar en la próxima corrida. Las de la SEC no se juntan."""
     grupos, resto = {}, []
     for x in items:
-        (resto if x.get("fuente") == "SEC" else grupos.setdefault((x["t"], x["fecha"][:10]), [])).append(x)
+        (resto if x.get("fuente") == "SEC" else grupos.setdefault(x["t"], [])).append(x)
     salida = list(resto)
-    for (_, _), lista in sorted(grupos.items()):
+    for _, lista in sorted(grupos.items()):
         lista.sort(key=lambda x: x["fecha"], reverse=True)
         padre = list(range(len(lista)))
 
@@ -250,7 +271,7 @@ def agrupar(items, nombres=None, cuenta=None):
         propias = _propias(lista[0], nombres)
         for i in range(len(lista)):
             for j in range(i):
-                if raiz(i) != raiz(j) and mismo_hecho(lista[i], lista[j], propias):
+                if raiz(i) != raiz(j) and _es_el_mismo(lista[i], lista[j], propias):
                     padre[raiz(i)] = raiz(j)
         por_raiz = {}
         for i, x in enumerate(lista):

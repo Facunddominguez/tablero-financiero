@@ -18,6 +18,7 @@ import { pruebasRonda4 } from './pruebas_ronda4.js';
 import { pruebasRonda5 } from './pruebas_ronda5.js';
 import { pruebasRonda6 } from './pruebas_ronda6.js';
 import { pruebasRonda7 } from './pruebas_ronda7.js';
+import { pruebasRonda8 } from './pruebas_ronda8.js';
 
 const cerca = (a, b, tol, que) => { if (!(Math.abs(a - b) <= tol)) throw new Error(`${que}: dio ${a}, esperado ≈ ${b}`); };
 
@@ -37,7 +38,7 @@ function carteraConCanje(canjes, { precios = [100, 100], registros = false } = {
     },
   };
 }
-const periodoTodo = e => { const h = historiaCartera(e); return resumenPeriodo(e, h, benchmarks(e, h.flujos), 'todo'); };
+const periodoTodo = e => resumenPeriodo(e, historiaCartera(e), 'todo');
 
 // Estado mínimo para el reparto: dos ETF del núcleo con el mismo peso objetivo y precios sintéticos.
 // primas = cuánto más caro que su precio justo está cada CEDEAR (null: sin datos de precio justo).
@@ -531,8 +532,8 @@ export function pruebasPublicas() {
           cashflows_externos_usd: [{ fecha: '2025-01-02', usd: 10 }], snapshots: { '2026-03-02': { t: 12.1 } },
           nucleo: { pesos_internos: { SPY: 1 } } },
       };
-      const hc = historiaCartera(e), b = benchmarks(e, hc.flujos);
-      const t = resumenPeriodo(e, hc, b, 'todo');
+      const hc = historiaCartera(e);
+      const t = resumenPeriodo(e, hc, 'todo');
       cerca(t.filas[0].rend, 0.21, 1e-9, 'cartera desde el inicio');
       cerca(t.filas[0].rend, t.pct[0][t.pct[0].length - 1], 1e-12, 'tabla = gráfico');
       cerca(t.filas[0].ganancia, 2.1, 1e-9, 'ganancia');
@@ -540,12 +541,12 @@ export function pruebasPublicas() {
       cerca(t.inflacion.valor, 0.03, 1e-9, 'inflación del período');
       cerca(t.filas[0].real, 1.21 / 1.03 - 1, 1e-9, 'sin inflación');
       // "Este año" arranca en el último dato de 2025 (acá, el 1/7/2025).
-      const y = resumenPeriodo(e, hc, b, 'anio');
+      const y = resumenPeriodo(e, hc, 'anio');
       if (y.f0 !== '2025-07-01') throw new Error('inicio del año: ' + y.f0);
       cerca(y.filas[0].rend, 121 / 105 - 1, 1e-9, 'cartera en el año');
       if (y.filas[0].anual !== null) throw new Error('menos de un año no se anualiza');
       // Este mes: el IPC de marzo todavía no salió → sin dato de inflación.
-      if (resumenPeriodo(e, hc, b, 'mes').inflacion !== null) throw new Error('mes sin IPC publicado');
+      if (resumenPeriodo(e, hc, 'mes').inflacion !== null) throw new Error('mes sin IPC publicado');
     }],
 
     ['Rendimiento: un aporte cargado días después cuenta el día en que aparece en los registros', async () => {
@@ -659,5 +660,6 @@ export function pruebasPublicas() {
     ...pruebasRonda5(),
     ...pruebasRonda6(),
     ...pruebasRonda7(),
+    ...pruebasRonda8(),
   ];
 }

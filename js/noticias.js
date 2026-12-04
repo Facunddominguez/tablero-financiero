@@ -31,6 +31,26 @@ export function noticiasMateriales(e, { minimo = MINIMO_MATERIAL, dias = 30, hoy
   return lista.sort((a, b) => rango(a) - rango(b) || (ultima(a) < ultima(b) ? 1 : ultima(a) > ultima(b) ? -1 : a.ticker.localeCompare(b.ticker)));
 }
 
+// Como mucho dos hechos a la vista por empresa; el resto, detrás de "Ver N más".
+export const A_LA_VISTA = 2;
+export const partirGrupo = g => ({ vistas: g.items.slice(0, A_LA_VISTA), resto: g.items.slice(A_LA_VISTA) });
+
+// ---------- Ronda 8: una noticia por hecho, fechas relativas, "nuevo" y filtros ----------
+// La categoría "otro" no se muestra (no dice nada): sin categoría visible, la línea queda sin ese dato.
+export const categoriaVisible = x => !x.categoria || x.categoria === 'otro' ? null : x.categoria;
+
+// Los filtros de arriba de la lista: qué noticias quedan. De quién son (lo que tenés o lo que solo seguís) lo decide cada parte del Radar: `deQuien`.
+export const deQuien = (grupos, de) => grupos.filter(g => de === 'cartera' ? g.en.includes('cartera') : !g.en.includes('cartera'));
+export const FILTROS = [['todas', 'Todas'], ['importantes', 'Muy importantes']];
+export function filtrarNoticias(grupos, filtro) {
+  if (filtro === 'importantes') return grupos.map(g => ({ ...g, items: g.items.filter(x => x.materialidad >= 3) })).filter(g => g.items.length);
+  return grupos;
+}
+
+// ¿Es nueva desde la última vez que marcaste todo como leído? Sin marca, nueva es lo de los últimos 7 días. `vistas`: ISO o null.
+export const esNueva = (x, vistas, hoy) => x.fecha > (vistas || fechas.sumar(hoy, -7) + 'T00:00:00Z');
+export const cuantasNuevas = (grupos, vistas, hoy) => grupos.reduce((a, g) => a + g.items.filter(x => esNueva(x, vistas, hoy)).length, 0);
+
 const MOTIVOS = {
   429: 'límite de uso', 500: 'error del servicio', 503: 'servicio sobrecargado', tiempo: 'tiempo agotado', json: 'respuesta que no se pudo leer',
   inexistente: 'el modelo no existe', red: 'sin conexión', rechazo: 'el modelo se negó', 401: 'clave rechazada', 403: 'clave sin permiso', sin_sdk: 'falta la biblioteca',

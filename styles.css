@@ -154,6 +154,7 @@ h2.sub { margin-top: 1.4rem; }
 .empresa-datos { font-size: .82rem; color: var(--tinta-2); grid-column: 1; }
 .empresa-puntaje { grid-column: 2; grid-row: 1 / span 2; font-size: 1.25rem; align-self: center; }
 .empresa-puntaje.alto { color: var(--acento); }
+.empresa-puntaje.fuerza { font-size: .95rem; }
 .empresa-fila .marcas { grid-column: 1 / -1; }
 .empresa-fila[open] > summary { padding-bottom: .3rem; }
 .puntaje summary { cursor: pointer; list-style: none; font-size: 1.25rem; }
@@ -304,6 +305,7 @@ input[type="file"] { width: 100%; font-size: .9rem; }
 .conmutador { display: inline-flex; border: 1px solid var(--linea-fuerte); border-radius: 999px; padding: 2px; background: var(--superficie); height: 3.4rem; align-items: stretch; }
 .conmutador button { all: unset; cursor: pointer; padding: 0 1rem; border-radius: 999px; font-size: .9rem; font-weight: 600; color: var(--tinta-2); display: grid; place-items: center; }
 .conmutador button[aria-pressed="true"] { background: var(--tinta); color: var(--papel); }
+.conmutador button:disabled, .conmutador button[aria-disabled="true"] { opacity: .4; cursor: default; }
 .conmutador.chico { height: 2.4rem; margin-top: .5rem; }
 .conmutador.chico button { padding: 0 .9rem; font-size: .85rem; }
 .periodo-igual { margin-top: .9rem; }
@@ -514,6 +516,10 @@ dialog.dialogo.hoja-abajo { margin: auto auto 0; width: 100%; max-width: 34rem; 
 .informe-mes .conmutador.chico { margin: 0 0 1.1rem; }
 .mes-frase { font: 600 1.6rem/1.25 var(--f-titulo); letter-spacing: -.01em; text-wrap: balance; }
 .mes-vs { margin-top: .5rem; font-size: .95rem; color: var(--tinta-2); }
+.mes-puente { margin-top: .6rem; padding: .7rem 0; border-block: 1px solid var(--linea); font-size: .95rem; line-height: 1.6; color: var(--tinta-2); }
+.mes-puente .explicable { font-weight: 600; color: var(--tinta); }
+.mes-puente .explicable .sube, .mes-puente .explicable .baja { font-weight: 600; }
+.periodo-apagado { margin: -.7rem 0 1rem; font-size: .82rem; }
 .mes-datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(5.8rem, 1fr)); gap: .8rem; margin: 1rem 0; padding: .8rem 0; border-block: 1px solid var(--linea); }
 .mes-datos .dato-valor { font-size: 1.02rem; letter-spacing: -.04em; }
 .aviso-linea { display: flex; gap: .5rem; align-items: baseline; justify-content: space-between; font-size: .88rem; color: var(--alerta); margin: 0 0 1rem; }
@@ -550,6 +556,11 @@ dialog.dialogo.hoja-abajo { margin: auto auto 0; width: 100%; max-width: 34rem; 
 .bloque-res { font: 500 .95rem var(--f-num); letter-spacing: -.03em; text-align: right; }
 .bloque-tasa { grid-column: 1 / -1; font-size: .8rem; color: var(--tinta-2); }
 .bloque-res.sube, .bloque-tasa .sube { color: var(--sube); } .bloque-res.baja, .bloque-tasa .baja { color: var(--baja); }
+.bloque-res.plano { color: var(--tinta-2); }
+/* Por bloque (ronda 8): nombre y monto en una línea, la barra partida debajo y el total al final */
+.bloque-fila { display: grid; grid-template-columns: 1fr auto; gap: .2rem .8rem; align-items: baseline; padding: .55rem 0; }
+.bloque-fila .bloque-barra { grid-column: 1 / -1; margin: 0; }
+.bloque-total { display: flex; justify-content: space-between; align-items: baseline; padding-top: .55rem; font-weight: 600; }
 
 /* Reglas, costos y anexo */
 .mes-lineas { display: grid; gap: .5rem; margin-top: .4rem; padding-top: .9rem; border-top: 1px solid var(--linea); }
@@ -567,3 +578,38 @@ dialog.dialogo.hoja-abajo { margin: auto auto 0; width: 100%; max-width: 34rem; 
 @media print { .anexo { break-before: page; } .anexo-hoja { break-inside: avoid; } }
 
 .origen-num.plano { color: var(--tinta-2); }
+
+/* Radar · Esta semana (ronda 8): hasta tres líneas, cada una con qué pasó, qué significa y qué hacer */
+.esta-semana { display: grid; gap: .5rem; margin-bottom: .6rem; }
+.esta-semana h2 { margin: 0; }
+.semana { display: grid; gap: .6rem; }
+.semana-linea { display: grid; gap: .1rem; padding-bottom: .4rem; border-bottom: 1px solid var(--linea); }
+.semana-linea:last-child { border-bottom: 0; padding-bottom: 0; }
+.semana-linea p { margin: 0; }
+.semana-cuando { color: var(--tinta-2); font-size: .84rem; }
+.semana-significa { font-size: .88rem; color: var(--tinta-2); }
+.semana-hacer { font-size: .92rem; }
+.semana-etq { color: var(--tinta-2); }
+.semana-vacio { margin: 0; color: var(--tinta-2); }
+.resumen-linea { margin: 0 0 .6rem; padding: .5rem 0; border-top: 1px solid var(--linea); border-bottom: 1px solid var(--linea); }
+
+/* Noticias (ronda 8): filtros, punto de "nueva" */
+.filtros { display: flex; flex-wrap: wrap; gap: .35rem; margin: .2rem 0 .5rem; }
+.filtro { all: unset; cursor: pointer; padding: .3rem .7rem; border: 1px solid var(--linea); border-radius: 999px; font-size: .84rem; color: var(--tinta-2); }
+.filtro[aria-pressed="true"] { background: var(--tinta); color: var(--superficie); border-color: var(--tinta); }
+.filtro:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+.punto-nuevo { display: inline-block; width: .5rem; height: .5rem; margin-right: .35rem; border-radius: 50%; background: var(--acento); vertical-align: middle; }
+.noticias-leidas { margin: 0 0 .5rem; font-size: .84rem; color: var(--tinta-2); }
+
+/* Radar · Ideas (ronda 8): una tarjeta por empresa */
+.vista-cab .conmutador { margin-top: .5rem; }
+.ideas { display: grid; gap: .6rem; }
+.ideas h2 { margin: 0; }
+.ideas-lista { display: grid; gap: .8rem; }
+.idea { display: grid; gap: .3rem; padding: .8rem; border: 1px solid var(--linea); border-radius: 10px; }
+.idea p { margin: 0; font-size: .92rem; }
+.idea-cab { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .6rem; }
+.idea-etq { color: var(--tinta-2); }
+.idea-hoy.no { color: var(--baja); }
+.idea-acciones { margin-top: .3rem; }
+.fuerza.fuerte { color: var(--sube); font-weight: 600; } .fuerza.debil { color: var(--tinta-2); }
