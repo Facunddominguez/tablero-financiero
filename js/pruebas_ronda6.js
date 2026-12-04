@@ -5,7 +5,7 @@ import { evaluarReglas } from './motor.js';
 import { historiaCartera, benchmarks, resumenPeriodo, rendimientoPorBloque, costosAnuales } from './finanzas.js';
 import { resolverCuenta, cuentaCierra, textoValor, textoFila } from './cuenta.js';
 import { fmt } from './util.js';
-import { hojaResultado, ajusteDelPeriodo, flujosDelPeriodo, PERIODOS, modeloMes as modeloMesCon, avisoHistoria, origenResultado, partesOrigen, seriesGrafico, modeloBloques, resumenReglas, costosMes, queSeHizo } from './informe_mes.js';
+import { tasaDeAhorro, hojaResultado, ajusteDelPeriodo, flujosDelPeriodo, PERIODOS, modeloMes as modeloMesCon, avisoHistoria, origenResultado, partesOrigen, seriesGrafico, modeloBloques, resumenReglas, costosMes, queSeHizo } from './informe_mes.js';
 
 const HOY = '2026-11-30';
 const modeloMes = (e, R, per) => modeloMesCon(e, R, per, historiaCartera(e));
@@ -43,13 +43,13 @@ function etapa1() {
       const ajuste = H.cierre.registrado - H.cierre.estimado;
       si(Math.abs(ajuste) > 1, 'el mundo de prueba cruza el primer registro diario');
       for (const per of ['mes', 'anio', 'todo']) {
-        const R = P[per], [usd] = hojaResultado(e, R, H).cuentas, entro = usd.filas.find(f => f.etq === 'Plata que entró').valor;
+        const R = P[per], [usd] = hojaResultado(e, R, H, per).cuentas, entro = usd.filas.find(f => /^Plata que (entró|pusiste)$/.test(f.etq)).valor;
         cerca(ajusteDelPeriodo(H, R), ajuste, 1e-9, per + ': el salto es el del aviso de la historia');
-        cerca(usd.filas.find(f => /^Ajuste de tu historia$/.test(f.etq)).valor, Math.abs(ajuste), 1e-9, per + ': el renglón de la historia');
+        cerca(usd.filas.find(f => /^Plata que (apareció sin cargar|desapareció)$/.test(f.etq)).valor, Math.abs(ajuste), 1e-9, per + ': el renglón de la historia');
         // contra la lista de aportes: igual en el mes; en el año la historia también cuenta compras sin aporte cargado; en "desde el inicio" el primer aporte es el valor de partida
-        if (per !== 'todo') cerca(entro, flujosDelPeriodo(H, R, per).reduce((a, f) => a + f.usd, 0), per === 'mes' ? 1e-6 : 100, per + ': lo que entró, contra los aportes de la lista');
+        if (per === 'mes') cerca(entro, flujosDelPeriodo(H, R, per).reduce((a, f) => a + f.usd, 0), per === 'mes' ? 1e-6 : 100, per + ': lo que entró, contra los aportes de la lista');
       }
-      cerca(hojaResultado(e, P.mes, H).cuentas[0].filas.find(f => f.etq === 'Plata que entró').valor, 0, 1e-6, 'en el mes no entró nada');
+      cerca(hojaResultado(e, P.mes, H, 'mes').cuentas[0].filas.find(f => f.etq === 'Plata que entró').valor, 0, 1e-6, 'en el mes no entró nada');
     }],
     ['Hoja del resultado: por año solo con 365 días o más; la inflación, solo si hay IPC del período', async () => {
       const { e } = mundo({ hoy: HOY });
@@ -104,7 +104,7 @@ function etapa2() {
         for (const per of ['mes', 'anio', 'todo']) {
           const R = resumenPeriodo(e, historia, bench, per), m = modeloMes(e, R, per), [yo, spy] = R.filas;
           // ronda 7: la frase lleva el porcentaje sobre tu plata; el encadenado sigue siendo el de siempre y va en la hoja de la comparación
-          igual([m.frase.rendEncadenado, m.frase.rend, m.frase.ganancia, m.contraSpy.rend, m.contraSpy.ganancia, m.aportado, m.patrimonio], [yo.rend, yo.rend_plata, yo.ganancia, spy.rend, spy.ganancia, R.aportado, e.total_usd], `${nombre} · ${per}`);
+          igual([m.frase.rendEncadenado, m.frase.rend, m.frase.ganancia, m.contraSpy.rend, m.contraSpy.ganancia, m.puente.fin], [yo.rend, yo.rend_plata, yo.ganancia, spy.rend, spy.ganancia, R.puntos.at(-1).v], `${nombre} · ${per}`);
           cerca(m.contraSpy.dif, yo.rend - spy.rend, 1e-12, 'la diferencia con SPY');
         }
       }
@@ -112,12 +112,13 @@ function etapa2() {
     ['Mes: la tasa de ahorro es solo del mes; el aviso de la historia sale solo si algo no cierra', async () => {
       const { e } = mundoConRegistros();
       const P = periodosDe(e);
-      si(modeloMes(e, P.anio, 'anio').hojas.ahorro === null && modeloMes(e, P.todo, 'todo').tasaAhorro === null, 'en Año y Desde el inicio no hay tasa de ahorro');
+      // ronda 8: la tasa de ahorro salió de Mes y está en Aportar, donde se carga
+      si(tasaDeAhorro(e) === null, 'sin el mes cargado no hay tasa de ahorro');
+      si(!('ahorro' in modeloMes(e, P.mes, 'mes').hojas) && !modeloMes(e, P.mes, 'mes').explicables.some(x => x.id === 'ahorro'), 'Mes ya no trae la tasa de ahorro');
       const { e: conMes } = mundo({ hoy: HOY, ajustar: x => { x.datos.meses = { '2026-11': { ingreso: 3000, gasto: 1800 } }; } });
-      const m = modeloMes(conMes, periodosDe(conMes).mes, 'mes');
-      cerca(m.tasaAhorro, 0.4, 1e-9, 'tasa de ahorro');
-      revisarExplicables(m, 'con el mes cargado');
-      si(m.explicables.some(x => x.id === 'ahorro'), 'la tasa de ahorro es explicable');
+      const a40 = tasaDeAhorro(conMes);
+      cerca(a40.tasa, 0.4, 1e-9, 'tasa de ahorro');
+      for (const c of a40.hoja.cuentas) si(cuentaCierra(c), 'la cuenta de la tasa de ahorro cierra');
       const a = avisoHistoria(e, historiaCartera(e));
       si(a === null || /plata|aportes/.test(a.linea), 'si hay aviso, es una línea que lo dice');
     }],
@@ -233,12 +234,12 @@ function correcciones() {
         for (const [per, R] of Object.entries(periodosDe(e))) {
           const ajuste = ajusteDelPeriodo(H, R);
           if (Math.abs(ajuste) <= 0.5) continue;
-          const [usd] = hojaResultado(e, R, H).cuentas, fila = usd.filas.find(f => f.etq === 'Ajuste de tu historia');
+          const [usd] = hojaResultado(e, R, H, per).cuentas, fila = usd.filas.find(f => /^Plata que (apareció sin cargar|desapareció)$/.test(f.etq));
           si(fila, `${caso} · ${per}: falta el renglón`);
           si(fila.valor > 0 && Math.abs(fila.valor - Math.abs(ajuste)) < 1e-9, `${caso} · ${per}: el monto va en positivo (${fila.valor})`);
           igual(fila.op, ajuste > 0 ? '−' : '+', `${caso} · ${per}: el signo`);
           const texto = textoFila(fila);
-          si(/^[−+] Ajuste de tu historia: USD\s\d/.test(texto) && !/USD\s[−+]/.test(texto), `${caso} · ${per}: "${texto}"`);
+          si(/^[−+] Plata que (apareció sin cargar|desapareció): USD\s\d/.test(texto) && !/USD\s[−+]/.test(texto), `${caso} · ${per}: "${texto}"`);
           si(cuentaCierra(usd), `${caso} · ${per}: la cuenta no cierra con el renglón`);
           ops.add(fila.op);
         }

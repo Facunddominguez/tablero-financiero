@@ -5,7 +5,7 @@ import { aplicarEventos, valuar, snapshotDe } from './estado.js';
 import { historiaCartera, benchmarks, resumenPeriodo, saltosDeHistoria, explicadoPorPrecios, simularBenchmark, rendimiento, brechaAportes, rendimientoPorBloque } from './finanzas.js';
 import { resolverCuenta, cuentaCierra } from './cuenta.js';
 import { fmt } from './util.js';
-import { modeloMes as modeloMesCon, hojaResultado, origenResultado, hojaComposicion, tramosDelPeriodo, explicacionSignos, avisosDeSalto } from './informe_mes.js';
+import { modeloMes as modeloMesCon, arrancaEnCero, hojaResultado, origenResultado, hojaComposicion, tramosDelPeriodo, explicacionSignos, avisosDeSalto } from './informe_mes.js';
 
 const HOY = '2026-11-30';
 export const modeloMes = (e, R, per) => modeloMesCon(e, R, per, historiaCartera(e));
@@ -196,7 +196,7 @@ function etapa2() {
         si(cuentaCierra(c, 0.51), `${f.etq}: la cuenta cierra`);
       }
       // un valor estimado (antes del primer registro diario) lo dice en una oración
-      const { e: est } = mundo({ hoy: HOY }), Rest = periodosDe(est).anio, [uest] = textoDe(est, Rest, 'anio').cuentas;
+      const { e: est } = mundo({ hoy: HOY }), Rest = periodosDe(est).mes, [uest] = textoDe(est, Rest, 'mes').cuentas;
       const viejo = uest.filas.find(f => /^Valía el/.test(f.etq));
       si(viejo.hoja.cuentas.length === 0 && /Es un valor estimado/.test(viejo.hoja.nota) && /no hay detalle/.test(viejo.hoja.nota), JSON.stringify(viejo.hoja));
       si(hojaComposicion(est, { f: '2026-05-01', rec: true, v: 5000 }, 'x').nota.includes('estimado'), 'un punto estimado lo dice');
@@ -214,9 +214,9 @@ function etapa2() {
           // la última fila suma lo de la frase
           cerca(T.total.ganancia, yo.ganancia, 1e-6, `${quien}: la ganancia total`);
           cerca(T.filas.reduce((a, f) => a + f.ganancia, 0), yo.ganancia, 1e-6, `${quien}: las filas suman la ganancia de la frase`);
-          const [usd] = hoja.cuentas, entro = usd.filas.find(f => f.etq === 'Plata que entró').valor;
-          cerca(T.total.entro + T.salto, usd.filas[0].valor - usd.filas[1].valor - yo.ganancia, 0.51, `${quien}: lo que entró más el salto`);
-          cerca(T.total.entro, entro, Math.abs(T.salto) + 0.51, `${quien}: lo que entró es el de la hoja (menos el salto de la historia)`);
+          const [usd] = hoja.cuentas, entro = usd.filas.find(f => /^Plata que (entró|pusiste)$/.test(f.etq)).valor, cero = arrancaEnCero(e, R, per), v0 = cero ? R.puntos[0].v : usd.filas[1].valor;
+          cerca(T.total.entro + T.salto, usd.filas[0].valor - v0 - yo.ganancia, 0.51, `${quien}: lo que entró más el salto`);
+          cerca(T.total.entro + (cero ? v0 : 0), entro, Math.abs(T.salto) + 0.51, `${quien}: lo que entró es el de la hoja (menos el salto de la historia)`);
           cerca(T.total.rend, yo.rend_plata, 1e-12, `${quien}: el porcentaje de la última fila es el de la frase`);
           const frase = modeloMes(e, R, per).frase;
           si(t.pie[3].t === (Math.abs(frase.ganancia) < 0.5 ? '0' : fmt.signo(frase.ganancia)) && t.pie[4].t === fmt.pctSigno(frase.rend, 1), `${quien}: el pie de la tabla es la frase: ${JSON.stringify(t.pie)}`);

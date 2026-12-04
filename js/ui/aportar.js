@@ -2,7 +2,8 @@
 import { h, poner, fmt, fechas, aNumero } from '../util.js';
 import { repartirAporte, repartirAporteTotal, aporteDelMes, situacionAporte } from '../motor.js';
 import { conDolares, dolaresEnCaja, textoVentana, avisoPrecioJusto } from '../precios.js';
-import { dialogoCompras, boton, aviso, tablaCompras, notaPrecios } from './comun.js';
+import { dialogoCompras, boton, aviso, tablaCompras, notaPrecios, explicable } from './comun.js';
+import { tasaDeAhorro } from '../informe_mes.js';
 import { vistaMes, entradaMes } from './mes.js';
 
 let moneda = 'USD', texto = null, deCaja = false, sugerido = null;
@@ -10,7 +11,7 @@ let moneda = 'USD', texto = null, deCaja = false, sugerido = null;
 export function vistaAportar(ctx, sub) {
   if (sub === 'mes') return vistaMes(ctx);
   const e = ctx.estado, d = e.datos;
-  const delMes = aporteDelMes(e, fechas.mes(e.hoy));
+  const delMes = aporteDelMes(e, fechas.mes(e.hoy)), ahorro = tasaDeAhorro(e);
   if (texto == null || delMes !== sugerido) { texto = fmt.num(delMes); sugerido = delMes; }
   const fMonto = h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', value: texto, 'aria-label': 'Monto a aportar' });
   const salida = h('div');
@@ -54,7 +55,9 @@ export function vistaAportar(ctx, sub) {
   pintar();
   return h('div.vista.aportar',
     h('header.vista-cab', h('h1', 'Aportar'),
-      h('p.nota', situacionAporte(e).texto)),
+      h('p.nota', situacionAporte(e).texto),
+      // la tasa de ahorro sale de Informes → Mes y se muestra acá, donde se carga el mes
+      ahorro ? h('p.nota.tasa-ahorro', `Tasa de ahorro de ${fmt.mes(e.hoy).split(' de ')[0]}: `, explicable(fmt.pct(ahorro.tasa, 0), ahorro.hoja), ahorro.meta != null ? ` (tu meta: ${fmt.pct(ahorro.meta, 0)})` : null) : null),
     entradaMes(ctx),
     h('div.calc-monto', h('label.campo', h('span.campo-etq', 'Cuánto vas a aportar'), fMonto), conm),
     salida,

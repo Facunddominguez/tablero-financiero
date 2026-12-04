@@ -2,7 +2,7 @@
 import { h, fmt, fechas, suma, poner } from '../util.js';
 import { costosAnuales, rendimientoPorBloque, historiaCartera, resumenPeriodo, benchmarks, saltosDeHistoria } from '../finanzas.js';
 import { chip, boton, NIVEL, cargarScript, CDN, coloresSeries, signoClase, explicable, ayudaExplicable, dialogo, cuerpoHoja } from './comun.js';
-import { PERIODOS, modeloMes, avisoHistoria, origenResultado, partesOrigen, seriesGrafico, modeloBloques, resumenReglas, costosMes, queSeHizo, hojasAnexo } from '../informe_mes.js';
+import { PERIODOS, modeloMes, periodoDeshabilitado, avisoHistoria, origenResultado, partesOrigen, seriesGrafico, modeloBloques, resumenReglas, costosMes, queSeHizo, hojasAnexo } from '../informe_mes.js';
 
 const color = (n, txt) => h('span.' + (signoClase(n) || 'plano'), txt);
 const sec = (titulo, ...c) => h('section', h('h2', titulo), c);
@@ -133,10 +133,10 @@ function contenidoMes(ctx, datos, per) {
   // "Con la misma plata en SPY: ganabas USD 310 · USD 748 más que vos"
   const vs = spy ? h('p.mes-vs', `Con la misma plata en ${spy.nombre}: ${spy.ganancia < 0 ? 'perdías' : 'ganabas'} `, explicable(fmt.usd(Math.abs(spy.ganancia)), hx.comparacion), ' · ',
     spy.igual ? 'quedaste igual' : [explicable(fmt.usd(Math.abs(spy.difUsd)), hx.comparacion), spy.abajo ? ' más que vos' : ' menos que vos']) : h('p.mes-vs', 'Sin datos de SPY para comparar.');
-  const datosFila = h('div.mes-datos',
-    celda('Patrimonio', explicable(fmt.usd(M.patrimonio), hx.patrimonio)),
-    celda('Aportes', explicable(fmt.usd(M.aportado), hx.aportes)),
-    per === 'mes' ? celda('Ahorro del mes', M.tasaAhorro != null ? explicable(fmt.pct(M.tasaAhorro, 0), hx.ahorro) : h('span.plano', 'sin cargar')) : null);
+  // el puente: tenías → pusiste → (sin cargar) → resultado → tenés. Cada número se toca.
+  const puente = h('p.mes-puente', M.puente.pasos.map((p, i) => [i ? ' → ' : null, `${p.etq} `, explicable(p.id === 'resultado' ? color(p.valor, p.texto) : p.texto, p.hoja)]));
+  const ajuste = M.puente.hojaAjuste;
+  if (ajuste) for (const a of ajuste.acciones) a.ejecutar = () => { if (a.id === 'aporte_viejo') ctx.menu('movimiento', 'aporte_historico'); else location.hash = 'informes/contador'; };
   const aviso = avisoHistoria(e, datos.historia);
 
   // ----- lo que no sigue al período: reglas, costos -----
@@ -147,7 +147,7 @@ function contenidoMes(ctx, datos, per) {
   // (la alerta de la regla C3 y los 12 meses están en la hoja: así la línea suma menos números a la pantalla)
   const lineaCostos = h('p.mes-linea', 'Costos del último año: ', explicable(fmt.usd(C.usd, 2), C.hoja), ' (', explicable(fmt.pct(C.pct, 2), C.hoja), ')');
   return [
-    frase, vs, datosFila, aviso ? lineaHistoria(ctx, aviso) : null, M.saltos.map(s => lineaSalto(ctx, s)),
+    frase, puente, vs, aviso ? lineaHistoria(ctx, aviso) : null, M.saltos.map(s => lineaSalto(ctx, s)),
     M.origen ? sec('De dónde vino el resultado', barraOrigen(M.origen)) : null,
     sec('Evolución', graficoMes(R)),
     seccionBloques(bloques),
@@ -159,10 +159,10 @@ function contenidoMes(ctx, datos, per) {
 }
 
 export function informeMes(ctx) {
-  const e = ctx.estado, datos = datosRendimiento(e);
+  const e = ctx.estado, datos = datosRendimiento(e), apagado = periodoDeshabilitado(e, datos.historia);
   let per = 'mes';
   const cuerpo = h('div.mes-cuerpo');
-  const botones = PERIODOS.map(([k, t]) => h('button', { type: 'button', 'aria-pressed': String(k === per), onclick: () => {
+  const botones = PERIODOS.map(([k, t]) => h('button', { type: 'button', 'aria-pressed': String(k === per), disabled: k === 'anio' && !!apagado, onclick: () => {
     per = k;
     botones.forEach((b, i) => b.setAttribute('aria-pressed', String(PERIODOS[i][0] === per)));
     dibujar();
@@ -173,5 +173,6 @@ export function informeMes(ctx) {
     h('header.informe-cab.solo-imprimir', h('h1', 'Informe del mes'), h('p', `al ${fmt.fecha(e.hoy)}`)),
     ayudaExplicable(),
     h('div.conmutador.chico.no-imprimir', { role: 'group', 'aria-label': 'Período' }, botones),
+    apagado ? h('p.nota.no-imprimir.periodo-apagado', apagado.anio) : null,
     cuerpo);
 }
