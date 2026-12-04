@@ -17,8 +17,8 @@ export function mundoConRegistros(valores = { '2026-11-27': 9103.56, [HOY]: null
   return mundo({ hoy: HOY, ajustar: x => { x.datos.snapshots = snapshots; } });
 }
 export const periodosDe = e => {
-  const historia = historiaCartera(e), bench = benchmarks(e, historia.flujos);
-  return Object.fromEntries(PERIODOS.map(([k]) => [k, resumenPeriodo(e, historia, bench, k)]));
+  const historia = historiaCartera(e);
+  return Object.fromEntries(PERIODOS.map(([k]) => [k, resumenPeriodo(e, historia, k)]));
 };
 const MUNDOS = { 'sin registros diarios (todo estimado)': () => mundo({ hoy: HOY }), 'con registros diarios': () => mundoConRegistros(), 'con pérdida': () => mundoConRegistros({ '2026-11-10': 9300, '2026-11-20': 9000, [HOY]: 8613.11 }) };
 
@@ -100,9 +100,9 @@ function etapa2() {
     }],
     ['Mes: los números son los de siempre (resumen del período) y el patrimonio es el de Hoy', async () => {
       for (const [nombre, hacer] of Object.entries(MUNDOS)) {
-        const { e } = hacer(), historia = historiaCartera(e), bench = benchmarks(e, historia.flujos);
+        const { e } = hacer(), historia = historiaCartera(e);
         for (const per of ['mes', 'anio', 'todo']) {
-          const R = resumenPeriodo(e, historia, bench, per), m = modeloMes(e, R, per), [yo, spy] = R.filas;
+          const R = resumenPeriodo(e, historia, per), m = modeloMes(e, R, per), [yo, spy] = R.filas;
           // ronda 7: la frase lleva el porcentaje sobre tu plata; el encadenado sigue siendo el de siempre y va en la hoja de la comparación
           igual([m.frase.rendEncadenado, m.frase.rend, m.frase.ganancia, m.contraSpy.rend, m.contraSpy.ganancia, m.puente.fin], [yo.rend, yo.rend_plata, yo.ganancia, spy.rend, spy.ganancia, R.puntos.at(-1).v], `${nombre} · ${per}`);
           cerca(m.contraSpy.dif, yo.rend - spy.rend, 1e-12, 'la diferencia con SPY');

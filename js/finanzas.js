@@ -101,10 +101,11 @@ export function simularBenchmark(aportes, hist, pesos, canje = null) {
   if (!hist?.fechas?.length) return null;
   const compras = [], flujos = [];
   for (const a of aportes) {
-    let i = indice(hist, a.fecha, 'compra');
-    if (i < 0) i = hist.fechas.length - 1;
-    const entra = hist.fechas[i] > a.fecha ? hist.fechas[i] : a.fecha;
-    flujos.push({ fecha: entra, usd: a.usd });
+    // `inicial`: el valor con el que arranca un período: entra ese mismo día, al último precio hasta esa fecha (no al del próximo día hábil)
+    let i = indice(hist, a.fecha, a.inicial ? 'valuacion' : 'compra');
+    if (i < 0) i = a.inicial ? 0 : hist.fechas.length - 1;
+    const entra = a.inicial || !(hist.fechas[i] > a.fecha) ? a.fecha : hist.fechas[i];
+    flujos.push({ fecha: entra, usd: a.usd, ...(a.inicial ? { inicial: true } : {}) });
     for (const [t, w] of Object.entries(pesos)) {
       const serie = serieDe(hist, t);
       if (!serie) return null;
@@ -132,6 +133,18 @@ export function benchmarks(estado, flujos) {
       return valorEn && { nombre, valorEn, activos: canje ? simularBenchmark(flujos, estado.historico, pesos) : null };
     })
     .filter(Boolean);
+}
+
+// Ronda 8: SPY y el núcleo ideal de un período arrancan con lo mismo que tu cartera (lo que valía al arrancar) y reciben los mismos flujos
+// del período. Si el período arranca en cero (Desde el inicio, o un Año que empieza con tus datos) reciben todos los flujos, el primero incluido.
+// Es la misma regla del puente de Mes ("tenías → pusiste"): así la comparación con SPY parte del mismo punto.
+export function benchmarksDelPeriodo(estado, historia, per) {
+  const todos = historia.puntos;
+  if (!todos.length) return [];
+  const k = inicioDelPeriodo(todos.map(p => p.f), estado.hoy, per), f0 = todos[k].f, inicio = per === 'mes' ? estado.hoy.slice(0, 7) + '-01' : estado.hoy.slice(0, 4) + '-01-01';
+  const cero = per === 'todo' || f0 >= inicio;
+  const flujos = cero ? historia.flujos : [{ fecha: f0, usd: todos[k].v, inicial: true }, ...historia.flujos.filter(a => a.fecha > f0)];
+  return benchmarks(estado, flujos);
 }
 
 // Resumen de rendimiento: XIRR de la cartera y de los benchmarks con los mismos aportes en las mismas fechas.
@@ -504,12 +517,12 @@ function precioLote(estado, l, iHoy, ancla, canje) {
 
 // Todo lo de un período (mes, año o desde el inicio) para tu cartera y los benchmarks, con una sola vara:
 // rendimiento por tiempo (los aportes no cuentan como ganancia), en USD sin ajustar por inflación.
-// bench: benchmarks(estado, historia.flujos), así SPY y el núcleo simulan exactamente la misma plata que entró.
+// SPY y el núcleo del período salen de benchmarksDelPeriodo: arrancan con tu mismo valor inicial y reciben tus mismos flujos.
 // Cada fila separa `activos` (con el canje quieto) y `efecto_canje` (lo que sumó o restó que cambiara): suman `rend`.
 // Devuelve { puntos, k, nombres, usd, pct, filas: [{ nombre, rend, activos, efecto_canje, anual, real, ganancia }],
 //            aportado, implicito, inflacion, canje: { desde, hasta }, dias, f0 }.
-export function resumenPeriodo(estado, historia, bench, per) {
-  const todos = historia.puntos;
+export function resumenPeriodo(estado, historia, per) {
+  const todos = historia.puntos, bench = benchmarksDelPeriodo(estado, historia, per);
   const k = inicioDelPeriodo(todos.map(p => p.f), estado.hoy, per);
   const puntos = todos.slice(k);
   if (puntos.length < 2) return { puntos, k };
@@ -555,7 +568,7 @@ export function resumenPeriodo(estado, historia, bench, per) {
   // Aportes: en "desde el inicio" van todos (también el primero); en el mes o el año, los que entraron en el período.
   const delPeriodo = historia.flujos.filter(a => (per === 'todo' || a.fecha > f0) && a.fecha <= fin);
   return {
-    puntos, k, nombres, usd, pct, filas, inflacion, dias, f0,
+    puntos, k, nombres, usd, pct, filas, inflacion, dias, f0, bench,
     canje: canje ? { desde: canje(f0) - 1, hasta: canje(fin) - 1 } : null,
     aportado: suma(delPeriodo, a => a.usd), implicito: suma(delPeriodo.filter(a => a.implicito), a => a.usd),
   };

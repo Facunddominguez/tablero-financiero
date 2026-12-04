@@ -120,9 +120,9 @@ function etapa1() {
     }],
     ['Mes: SPY con tus mismos aportes, en dólares: lo que valdría menos lo que valía menos la plata que entró, y la diferencia con vos', async () => {
       for (const [nombre, hacer] of Object.entries(MUNDOS)) {
-        const { e } = hacer(), H = historiaCartera(e), B = benchmarks(e, H.flujos);
+        const { e } = hacer(), H = historiaCartera(e);
         for (const per of ['mes', 'anio', 'todo']) {
-          const R = resumenPeriodo(e, H, B, per), m = modeloMes(e, R, per), [yo, spy] = R.filas, fin = R.puntos.at(-1).f, f0 = R.puntos[0].f;
+          const R = resumenPeriodo(e, H, per), B = R.bench, m = modeloMes(e, R, per), [yo, spy] = R.filas, fin = R.puntos.at(-1).f, f0 = R.puntos[0].f;
           const entro = H.flujos.filter(a => a.fecha > f0 && a.fecha <= fin).reduce((a, x) => a + x.usd, 0);
           cerca(m.contraSpy.ganancia, B[0].valorEn(fin) - B[0].valorEn(f0) - entro, 1e-6, `${nombre} · ${per}: la ganancia de SPY`);
           cerca(m.contraSpy.difUsd, spy.ganancia - yo.ganancia, 1e-9, `${nombre} · ${per}: la diferencia`);
@@ -134,7 +134,7 @@ function etapa1() {
       }
     }],
     ['Mes: el porcentaje encadenado pasa a la hoja de la comparación, con su nombre y su oración', async () => {
-      const { e } = mundoCasoReal(), R = periodosDe(e).mes, m = modeloMes(e, R, 'mes'), hoja = m.hojas.comparacion;
+      const { e } = mundoCasoReal(), R = periodosDe(e).mes, m = modeloMes(e, R, 'mes'), hoja = m.hojas.comparacion.detalle.hoja; // ronda 8: va en "Ver en porcentaje"
       igual(hoja.lineas.slice(0, 2), [['Rendimiento de tus papeles', fmt.pctSigno(R.filas[0].rend)], ['SPY', fmt.pctSigno(R.filas[1].rend)]], 'las dos líneas');
       si(/sin importar cuándo pusiste la plata\. Es la forma justa de compararte con SPY\./.test(hoja.nota), hoja.nota);
       // y ya no está en la frase
@@ -399,7 +399,7 @@ function etapa3() {
       igual(spy.flujos.map(f => [f.fecha, f.usd]), [['2026-03-02', 7000], ['2026-11-20', -500]], 'los flujos de SPY son los tuyos, con el signo');
       // con el mundo de ejemplo: lo que ganó SPY en el período descuenta la salida
       const { e } = mundoQuieto({ '2026-11-10': 9000, '2026-11-20': 8500, [HOY]: 8500 }, { eventos: [retiro(500, '2026-11-20')] });
-      const H = historiaCartera(e), B = benchmarks(e, H.flujos), R = resumenPeriodo(e, H, B, 'mes');
+      const H = historiaCartera(e), R = resumenPeriodo(e, H, 'mes'), B = R.bench;
       const f0 = R.puntos[0].f, fin = R.puntos.at(-1).f, entro = H.flujos.filter(a => a.fecha > f0 && a.fecha <= fin).reduce((a, x) => a + x.usd, 0);
       cerca(entro, -500, 1e-9, 'lo que entró en el período incluye la salida');
       cerca(R.filas[1].ganancia, B[0].valorEn(fin) - B[0].valorEn(f0) + 500, 1e-6, 'SPY: lo que valdría menos lo que valía menos la plata que entró (negativa)');

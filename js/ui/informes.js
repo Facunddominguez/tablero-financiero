@@ -112,8 +112,8 @@ export function seccionesDiario(ctx) {
 function trimestral(ctx) {
   const e = ctx.estado, d = e.datos, c = costosAnuales(e), R = Object.fromEntries(ctx.plan.reglas.map(x => [x.id, x]));
   // Mismos números que Informes → Mes → Rendimiento → "Desde el inicio".
-  const { historia, bench } = datosRendimiento(e);
-  const T = resumenPeriodo(e, historia, bench, 'todo');
+  const { historia } = datosRendimiento(e);
+  const T = resumenPeriodo(e, historia, 'todo');
   const br = brechaAportes(e);
   const [yo, spy] = T.filas || [];
   const tasa = f => f.anual ?? f.rend, cual = T.dias >= 365 ? 'por año' : `en total desde el ${fmt.fecha(T.f0)}`;

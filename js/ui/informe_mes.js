@@ -1,6 +1,6 @@
 // Informes → Mes: un solo informe, con selector de período. Dibuja lo que arma js/informe_mes.js (puro).
 import { h, fmt, fechas, suma, poner } from '../util.js';
-import { costosAnuales, historiaCartera, resumenPeriodo, benchmarks, saltosDeHistoria } from '../finanzas.js';
+import { costosAnuales, historiaCartera, resumenPeriodo, saltosDeHistoria } from '../finanzas.js';
 import { chip, boton, NIVEL, cargarScript, CDN, coloresSeries, signoClase, explicable, ayudaExplicable, dialogo, cuerpoHoja } from './comun.js';
 import { PERIODOS, modeloMes, periodoDeshabilitado, avisoHistoria, origenResultado, partesOrigen, seriesGrafico, resumenReglas, costosMes, queSeHizo, hojasAnexo } from '../informe_mes.js';
 
@@ -11,7 +11,7 @@ const dato = (etq, valor, sub) => h('div', h('p.dato-etq', etq), h('p.dato-valor
 // Historia de la cartera y benchmarks con la misma plata: una sola vez por pantalla (el selector solo recorta).
 export function datosRendimiento(e) {
   const historia = historiaCartera(e);
-  return { historia, bench: benchmarks(e, historia.flujos), saltos: saltosDeHistoria(e) };
+  return { historia, saltos: saltosDeHistoria(e) };
 }
 
 // Las reglas, una por renglón (en el celular una tabla de cuatro columnas se cortaba a la derecha).
@@ -98,7 +98,7 @@ function seccionPorBloque(B) {
 }
 
 // ---------- Aviso de la historia ----------
-// El detalle de "falta o sobra plata en tu historia", con qué hacer.
+// El detalle de "plata que apareció sin cargar / que desapareció" en tu historia, con qué hacer.
 function detalleHistoria(ctx, a, cerrar) {
   const { cierre, desfase, brecha } = a;
   const f = cierre && fmt.fecha(cierre.fecha), dif = fmt.usd(Math.abs(desfase)), falta = desfase > 0;
@@ -117,15 +117,23 @@ function detalleHistoria(ctx, a, cerrar) {
       boton('Ver mis aportes cargados', () => { cerrar(); location.hash = 'informes/contador'; }, 'chico.fantasma')),
     h('p.nota', 'Mientras tanto, tu patrimonio de hoy y "Mes" están bien. "Año" y "Desde el inicio" son aproximados.'));
 }
-// Un salto que los precios no explican: una línea por salto (como mucho dos), con qué hacer y "Fue otra cosa".
-function lineaSalto(ctx, s) {
-  return h('p.aviso-linea.alerta.aviso-salto', { dataset: { salto: s.fecha } }, h('span', `${s.texto} ${s.pregunta}`), ' ',
-    h('button.enlace', { type: 'button', onclick: () => ctx.menu('movimiento', s.cargar === 'retiro' ? { tipo: 'retiro', fecha: s.fecha, usd: s.usd, descontar: false } : { tipo: 'aporte_historico', fecha: s.fecha, usd: s.usd }) }, s.accion),
-    ' · ', h('button.enlace', { type: 'button', onclick: () => ctx.registrar({ tipo: 'salto_descartado', fecha: ctx.estado.hoy, hasta: s.fecha }) }, 'Fue otra cosa'));
+// Todo lo que conviene revisar, en una sola línea; "Revisar" abre una hoja con cada cosa y qué hacer.
+// Un salto que los precios no explican pregunta por un retiro (o por un aporte que falta); "Fue otra cosa" lo descarta para siempre.
+function detalleSalto(ctx, s, cerrar) {
+  return h('div.revisar-item', { dataset: { salto: s.fecha } },
+    h('p', h('strong', `El ${s.fechaCorta} ${s.baja ? 'bajó' : 'subió'} ≈ ${fmt.usd(s.usd)} y los precios no lo explican. `), s.pregunta),
+    h('div.acciones.izq',
+      boton(s.accion, () => { cerrar(); ctx.menu('movimiento', s.cargar === 'retiro' ? { tipo: 'retiro', fecha: s.fecha, usd: s.usd, descontar: false } : { tipo: 'aporte_historico', fecha: s.fecha, usd: s.usd }); }, 'chico.primario'),
+      boton('Fue otra cosa', () => { cerrar(); ctx.registrar({ tipo: 'salto_descartado', fecha: ctx.estado.hoy, hasta: s.fecha }); }, 'chico.fantasma')));
 }
-function lineaHistoria(ctx, a) {
-  const abrir = () => { const d = dialogo('Tu historia', detalleHistoria(ctx, a, () => d.close()), { clase: 'hoja-abajo' }); };
-  return h('p.aviso-linea.alerta', h('span', a.linea), ' ', h('button.enlace', { type: 'button', onclick: abrir }, 'Ver'));
+function lineaRevisar(ctx, R, aviso) {
+  if (!R) return null;
+  const abrir = () => {
+    const d = dialogo('Cosas por revisar', h('div.revisar',
+      aviso ? [h('h3', 'Tu historia'), detalleHistoria(ctx, aviso, () => d.close())] : null,
+      R.items.filter(x => x.salto).map(x => detalleSalto(ctx, x.salto, () => d.close()))), { clase: 'hoja-abajo' });
+  };
+  return h('p.aviso-linea.alerta.por-revisar', h('span', R.linea), ' ', h('button.enlace', { type: 'button', onclick: abrir }, 'Revisar'));
 }
 
 // ---------- Lo que sigue al período ----------
@@ -133,7 +141,7 @@ function celda(etq, valor) { return h('div', h('p.dato-etq', etq), h('p.dato-val
 
 function contenidoMes(ctx, datos, per) {
   const e = ctx.estado, d = e.datos;
-  const R = resumenPeriodo(e, datos.historia, datos.bench, per);
+  const R = resumenPeriodo(e, datos.historia, per);
   if (R.puntos.length < 2) return h('p.nota', 'Todavía no hay datos de este período.');
   const M = modeloMes(e, R, per, datos.historia, datos.saltos), hx = M.hojas, F = M.frase;
   const sube = F.ganancia < 0 ? 'baja' : 'sube';
@@ -141,9 +149,9 @@ function contenidoMes(ctx, datos, per) {
   // "En noviembre perdiste USD 438 (−4,8% de tu plata)": los dólares y el porcentaje tienen siempre el mismo signo.
   const frase = h('p.mes-frase.' + sube, `${F.texto} ${F.verbo} `, explicable(`USD ${fmt.num(F.usd)}`, hx.resultado),
     F.rend == null ? null : [' (', explicable(fmt.esCero(F.rend) ? h('span.plano', fmt.pctSigno(F.rend, 1)) : fmt.pctSigno(F.rend, 1), hx.resultado), ' de tu plata)']);
-  // "Con la misma plata en SPY: ganabas USD 310 · USD 748 más que vos"
-  const vs = spy ? h('p.mes-vs', `Con la misma plata en ${spy.nombre}: ${spy.ganancia < 0 ? 'perdías' : 'ganabas'} `, explicable(fmt.usd(Math.abs(spy.ganancia)), hx.comparacion), ' · ',
-    spy.igual ? 'quedaste igual' : [explicable(fmt.usd(Math.abs(spy.difUsd)), hx.comparacion), spy.abajo ? ' más que vos' : ' menos que vos']) : h('p.mes-vs', 'Sin datos de SPY para comparar.');
+  // "En SPY, con lo mismo que tenías y tus mismos aportes, habrías ganado USD 394: USD 538 mejor que tu cartera"
+  const vs = spy ? h('p.mes-vs', `En ${spy.nombre}, ${spy.partida}, habrías ${spy.verbo} `, explicable(fmt.usd(Math.abs(spy.ganancia)), hx.comparacion),
+    spy.igual ? ': igual que tu cartera' : [': ', explicable(fmt.usd(Math.abs(spy.difUsd)), hx.comparacion), spy.abajo ? ' mejor que tu cartera' : ' peor que tu cartera']) : h('p.mes-vs', 'Sin datos de SPY para comparar.');
   // el puente: tenías → pusiste → (sin cargar) → resultado → tenés. Cada número se toca.
   const puente = h('p.mes-puente', M.puente.pasos.map((p, i) => [i ? ' → ' : null, `${p.etq} `, explicable(p.id === 'resultado' ? color(p.valor, p.texto) : p.texto, p.hoja)]));
   const ajuste = M.puente.hojaAjuste;
@@ -157,7 +165,7 @@ function contenidoMes(ctx, datos, per) {
   // (la alerta de la regla C3 y los 12 meses están en la hoja: así la línea suma menos números a la pantalla)
   const lineaCostos = h('p.mes-linea', 'Costos del último año: ', explicable(fmt.usd(C.usd, 2), C.hoja), ' (', explicable(fmt.pct(C.pct, 2), C.hoja), ')');
   return [
-    frase, puente, vs, aviso ? lineaHistoria(ctx, aviso) : null, M.saltos.map(s => lineaSalto(ctx, s)),
+    frase, puente, vs, lineaRevisar(ctx, M.revisar, aviso),
     sec('Evolución', graficoMes(R)),
     seccionPorBloque(M.porBloque),
     hechos.total ? sec('Qué se hizo', h('ul.lista-simple', hechos.lista.map(x => h('li', `${fmt.fecha(x.fecha)} · ${x.texto}`)))) : null,
