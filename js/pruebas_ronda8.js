@@ -3,6 +3,10 @@
 import { igual, si, cerca, mundo } from './pruebas_ronda2.js';
 import { periodosDe, textos } from './pruebas_ronda6.js';
 import { MUNDOS, mundoCasoSalto } from './pruebas_ronda7.js';
+import { casoSalto } from './pruebas_ronda7.js';
+import { valuar, aplicarEventos } from './estado.js';
+import { mundoSatelites } from './pruebas_ronda5.js';
+import { planificador } from './motor.js';
 import { historiaCartera, rendimientoPorBloque, rendimientoPorActivo, saltosDeHistoria } from './finanzas.js';
 import { resolverCuenta, cuentaCierra } from './cuenta.js';
 import { fmt } from './util.js';
@@ -352,6 +356,50 @@ function etapa6() {
   ];
 }
 
+function etapa7() {
+  const r2 = v => Math.round(v * 100) / 100;
+  // Registros diarios que siguen los precios (casoSalto) y, en el del 19/11, un dólar 5% más barato: lo que valen los pesos (el fondo de la reserva y la caja)
+  // en dólares baja lo que dice la cuenta de dividir por el MEP, calculada acá aparte del detector. `saltos`: salto de plata real de cada tramo.
+  const conMepBajo = (m, { saltos, caja = 5000, baja = 0.05 } = {}) => {
+    for (const p of m.datos.posiciones) if (p.ticker === 'FCIP') p.cantidad *= 4;
+    for (const l of m.datos.lotes_costo) if (l.ticker === 'FCIP') l.cantidad *= 4;
+    m.datos.caja.ARS = caja;
+    casoSalto(m, { hoy: HOY, saltos: saltos || [0, 0, 0, 0, 0, 0] });
+    const e = valuar(aplicarEventos(m.datos), m.ext, HOY), pesos = e.posiciones.find(p => p.ticker === 'FCIP').valor_usd * e.mep + caja;
+    const f = '2026-11-19', s = m.datos.snapshots[f], mep = s.mep * (1 - baja);
+    const efecto = pesos * (1 / mep - 1 / s.mep);
+    m.datos.snapshots[f] = { ...s, t: r2(s.t + efecto), lp: r2(s.lp + efecto), n: s.n, mep, ccl: s.ccl * (1 - baja) };
+    return { efecto, pesos };
+  };
+  const armar = opciones => { let medida; const { e } = mundo({ hoy: HOY, ajustar: m => { medida = conMepBajo(m, opciones); } }); return { e, ...medida }; };
+  return [
+    ['Saltos: una baja del 5% del MEP con la reserva en pesos no es un retiro (los pesos se valúan con el MEP de cada registro)', async () => {
+      const { e, efecto, pesos } = armar();
+      si(Math.abs(efecto) > 100, `la baja del dólar tiene que pesar más que el mínimo del detector para que la prueba sirva: ${efecto}`);
+      const a = e.datos.snapshots['2026-11-12'], b = e.datos.snapshots['2026-11-19'];
+      cerca(b.mep / a.mep, 0.95, 0.01, 'el 19/11 el MEP está 5% más bajo (el 12/11 también tiene su MEP del histórico)');
+      si(pesos > 5000, 'hay pesos de verdad en la reserva');
+      igual(saltosDeHistoria(e), [], 'la baja del dólar no es un salto, ni la suba que sigue');
+      // y una salida de plata de verdad en ese mismo tramo sigue apareciendo con su monto
+      const con = armar({ saltos: [0, 0, 0, -480, 0, 0] }).e;
+      igual(saltosDeHistoria(con).map(s => [s.f, Math.round(s.usd)]), [['2026-11-19', -480]], 'el retiro real sí se ve, con su monto');
+    }],
+    ['Aporte: el bloque YPF no se lista como "no recibe" y un satélite caro se explica una sola vez, con sus números', async () => {
+      const { e } = mundoSatelites({ nucleo: 0.77, ajustar: x => { x.ext.mercado.cedears.precios.NVDA[0] = Math.round(150 * 1060 / 24 * 1.04); } });
+      const paso = planificador(e, e.hoy).pasos.find(p => p.id.startsWith('aporte-')), todo = [paso.porque, ...paso.como].join('\n');
+      si(!/ON1/.test(todo) && !/bloque YPF/.test(todo), 'YPF no aparece como satélite que no recibe');
+      si(/PAMP: no recibe/.test(todo), 'los satélites que de verdad no reciben siguen con su motivo');
+      igual((todo.match(/NVDA[^\n]*caro contra su precio justo/g) || []).length, 1, 'NVDA caro: su explicación con números sale una sola vez en todo el paso');
+      si(/Hoy salteá NVDA: está 4,0% caro contra su precio justo/.test(todo) && /Ningún satélite recibe: NVDA está caro hoy/.test(todo), 'es la de lo salteado por precio, con sus números; arriba solo se lo nombra');
+    }],
+    ['Saltos: lo que ya andaba bien sigue igual (los dos saltos a propósito) y una caja grande en pesos también se valúa con el MEP de cada día', async () => {
+      const { e } = mundoCasoSalto();
+      igual(saltosDeHistoria(e).map(s => [s.f, Math.round(s.usd)]), [['2026-11-12', -480], ['2026-11-24', 350]], 'los dos saltos a propósito');
+      igual(saltosDeHistoria(armar({ caja: 9000000 }).e), [], 'la caja en pesos no genera saltos');
+    }],
+  ];
+}
+
 export function pruebasRonda8() {
-  return [...etapa1(), ...etapa2(), ...etapa3(), ...etapa4(), ...etapa5(), ...etapa6()];
+  return [...etapa1(), ...etapa2(), ...etapa3(), ...etapa4(), ...etapa5(), ...etapa6(), ...etapa7()];
 }

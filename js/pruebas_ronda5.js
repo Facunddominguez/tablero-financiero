@@ -142,7 +142,8 @@ function etapa1b() {
       const paso = planificador(e, e.hoy).pasos.find(p => p.id.startsWith('aporte-'));
       si(/El núcleo está en su objetivo \(75%\)/.test(paso.porque) && /a NVDA/.test(paso.porque), paso.porque);
       si(paso.accion.compras.some(c => c.ticker === 'NVDA') && /NVDA/.test(paso.compacto.principal), paso.compacto.principal);
-      si(paso.como.some(c => /^ON1: no recibe, es del bloque YPF/.test(c)), 'el detalle dice quién no recibe');
+      si(!paso.como.some(c => /^ON1: no recibe/.test(c)), 'el bloque YPF no se lista como "no recibe" (ronda 8)');
+      si(paso.como.some(c => /^[A-Z0-9]+: no recibe/.test(c)), 'el detalle dice quién no recibe');
       const acc = accionesPorActivo(e);
       si(/Recibe aportes hasta 5,0%/.test(acc.NVDA) && /Sostener/.test(acc.SPY), JSON.stringify(acc));
       // con el núcleo abajo de su objetivo, la tabla dice lo de siempre

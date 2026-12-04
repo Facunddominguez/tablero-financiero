@@ -346,16 +346,36 @@ export function saltosDeHistoria(estado, { minimoUsd = 100, minimoPct = 0.02 } =
 
 // Cuánto cambió, por los precios, el valor de lo que tenías en la fecha `desde` entre `desde` y `hasta` (en dólares): los lotes de esa fecha, valuados con el
 // histórico de precios escalado a lo que valen hoy (el mismo que usa la historia estimada). null si no hay histórico de precios.
+// Ronda 8: lo que está en pesos y no tiene serie de precios (los fondos de la reserva, la renta fija en pesos y la caja en pesos) no cambia en pesos:
+// su valor en dólares de cada día es lo mismo dividido por el MEP de ese día (el del registro diario; si falta, el del histórico). Así una baja del
+// MEP del 5% con la reserva en pesos no parece un retiro.
+// (una ON cotizada en pesos pero atada al dólar no entra: su valor en dólares no depende del MEP)
+const enPesosSinSerie = p => p && p.moneda === 'ARS' && (p.tipo === 'fci' || p.grupo === 'renta_fija');
 export function explicadoPorPrecios(estado) {
   const d = estado.datos, hist = estado.historico;
   if (!hist?.fechas?.length) return null;
   const canje = canjeDe(estado), iHoy = indice(hist, estado.hoy, 'valuacion');
   const lotes = (d.lotes_costo || []).filter(l => l.fecha_compra && l.cantidad > 0);
-  const precios = lotes.map(l => precioLote(estado, l, iHoy, undefined, canje));
+  const posDe = t => estado.posiciones.find(x => x.ticker === t);
+  const enPesos = lotes.map(l => enPesosSinSerie(posDe(l.ticker)));
+  const precios = lotes.map((l, j) => enPesos[j] ? null : precioLote(estado, l, iHoy, undefined, canje));
+  const guardados = d.snapshots || {}, serie = hist.series?.MEP;
+  const mepDe = f => {
+    if (f >= estado.hoy && estado.precios?.origen === 'mercado' && estado.mep > 0) return estado.mep;
+    if (guardados[f]?.mep > 0) return guardados[f].mep;
+    const i = indice(hist, f, 'valuacion');
+    return serie && i >= 0 && serie[i] > 0 ? serie[i] : estado.mep;
+  };
+  const pesosDeLote = lotes.map((l, j) => { const p = enPesos[j] ? posDe(l.ticker) : null; return p && p.cantidad > 0 ? l.cantidad * p.valor_usd * estado.mep / p.cantidad : 0; });
+  const cajaArs = Math.max(0, d.caja?.ARS || 0);
   return (desde, hasta) => {
-    let precio = 0;
-    lotes.forEach((l, j) => { if (l.fecha_compra <= desde && precios[j]) precio += l.cantidad * (precios[j](hasta) - precios[j](desde)); });
-    return precio;
+    let precio = 0, pesos = cajaArs;
+    lotes.forEach((l, j) => {
+      if (l.fecha_compra > desde) return;
+      if (precios[j]) precio += l.cantidad * (precios[j](hasta) - precios[j](desde));
+      else pesos += pesosDeLote[j];
+    });
+    return precio + (pesos > 0 ? pesos * (1 / mepDe(hasta) - 1 / mepDe(desde)) : 0);
   };
 }
 

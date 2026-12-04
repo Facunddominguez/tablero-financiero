@@ -320,7 +320,7 @@ export function cascadaAporte({ usd, lp, nucleo, objNucleo, satTotal, objSatTota
   const argTope = arg ? arg.objetivo * (arg.invertible + usd) - arg.usd : Infinity;
   const excluidos = [], habilitados = [];
   // los motivos son frases: la proyección corre esto miles de veces y no las necesita (explicar: false)
-  const sale = (s, motivo) => { if (explicar) excluidos.push({ ticker: s.ticker, motivo: typeof motivo === 'function' ? motivo() : motivo }); };
+  const sale = (s, motivo, extra = null) => { if (explicar) excluidos.push({ ticker: s.ticker, motivo: typeof motivo === 'function' ? motivo() : motivo, ...extra }); };
   for (const s of sats) {
     const x = pct(s.valor);
     if (apagado) sale(s, 'los aportes a satélites están apagados');
@@ -340,7 +340,7 @@ export function cascadaAporte({ usd, lp, nucleo, objNucleo, satTotal, objSatTota
   let resto = usd - sostener, satLeft = objSatTotal != null ? objSatTotal * L - satTotal : Infinity, argLeft = argTope;
   const orden = habilitados.slice().sort((a, b) => (b.objetivo - pct(b.valor)) - (a.objetivo - pct(a.valor)));
   for (const s of orden) {
-    if (s.caro) { sale(s, s.motivoCaro || 'está caro contra su precio justo'); continue; }
+    if (s.caro) { sale(s, s.motivoCaro || 'está caro contra su precio justo', { caro: true }); continue; }
     const tope = Math.min(s.objetivo * L - s.valor, s.alerta != null ? s.alerta * L - s.valor : Infinity, satLeft, s.argentino ? argLeft : Infinity);
     const monto = Math.min(resto, tope);
     if (monto < minimo - TOL) { sale(s, () => `le tocarían USD ${fmt.num(Math.max(0, monto), 0)}, menos del mínimo de USD ${fmt.num(minimo, 0)} por satélite`); continue; }
@@ -414,7 +414,8 @@ function motivoSinSatelites(c) {
   if (!x.length) return 'no hay satélites en la cartera fuera de YPF';
   if (x.every(m => m.motivo === 'no tiene objetivo cargado')) return 'ningún satélite tiene objetivo cargado';
   if (x.length > 1 && x.every(m => m.motivo === x[0].motivo)) return `ningún satélite puede recibir: ${x[0].motivo}`;
-  return x.map(m => `${m.ticker} ${m.motivo}`).join('; ');
+  // un satélite caro se explica una sola vez, con sus números, en lo salteado por precio: acá solo se nombra
+  return x.map(m => m.caro ? `${m.ticker} está caro hoy` : `${m.ticker} ${m.motivo}`).join('; ');
 }
 
 // Por qué el aporte se reparte como se reparte, en una o dos oraciones.
@@ -498,7 +499,10 @@ export function lineaVenta(e, p, cantidad) {
 }
 // La ventana, las compras, lo salteado por precio y, si no hay precio justo por el horario, por qué.
 // Por qué cada satélite que no recibe (solo cuando el núcleo ya está en su objetivo; antes no hay nada que explicar).
-const detalleSatelites = rep => rep.reparto?.estado === 'objetivo' ? (rep.excluidos || []).map(x => `${x.ticker}: no recibe, ${x.motivo}`) : [];
+// El bloque YPF no es un satélite que "no recibe": tiene su propio bloque y nunca entra en el reparto, así que no se lista. Un satélite caro ya está
+// explicado arriba, en lo salteado por precio: no se explica dos veces.
+const detalleSatelites = rep => rep.reparto?.estado === 'objetivo'
+  ? (rep.excluidos || []).filter(x => !/^es del bloque YPF/.test(x.motivo) && !(rep.salteados || []).some(s => s.ticker === x.ticker)).map(x => `${x.ticker}: no recibe, ${x.motivo}`) : [];
 const comoComprar = (e, hoy, rep) => [textoVentana(e.feriados, hoy), ...rep.compras.map(textoCompra), ...(rep.salteados || []).map(s => s.motivo), avisoPrecioJusto(e)].filter(Boolean);
 
 // Cierre del mes anterior (extracto cargado y monto elegido), si existe.
