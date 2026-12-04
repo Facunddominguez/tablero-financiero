@@ -8,6 +8,7 @@ La IA solo clasifica y redacta lo que se le pasa: la línea se descarta si trae 
 Cada corrida tiene un tope de noticias, de tokens y de tiempo, y anota el uso y los errores por modelo en
 data/ia_uso.json. Las claves van en encabezados y nunca se imprimen.
 """
+import datetime
 import json
 import os
 import re
@@ -210,6 +211,17 @@ def necesita_ia(x):
     """¿Falta que la clasifique un modelo? Los formularios 4 no traen texto: quedan con las reglas."""
     por = (x.get("por") or {}).get("proveedor")
     return por in (None, "reglas") and (x.get("forma") or "").split("/")[0] != "4" and x.get("intentos_ia", 0) < INTENTOS_POR_NOTICIA
+
+
+def necesita_relleno(x, ahora):
+    """Ronda 8, una sola vez: lo que un modelo clasificó antes de que existieran `sentido` y `mismo_que`, de los últimos 7 días. Se completa en las
+    corridas siguientes, dentro del mismo tope de noticias y de los mismos pedidos, y se marca (`relleno`) para no volver a pedirlo."""
+    if (x.get("por") or {}).get("proveedor") in (None, "reglas") or (x.get("forma") or "").split("/")[0] == "4" or x.get("relleno") or "sentido" in x:
+        return False
+    try:
+        return 0 <= (datetime.date.fromisoformat(str(ahora)[:10]) - datetime.date.fromisoformat(str(x.get("fecha"))[:10])).days <= noticias.VENTANA_HECHO_DIAS
+    except ValueError:
+        return False
 
 
 # ---------- validación ----------
@@ -507,6 +519,10 @@ def clasificar(items, cfg, entorno, ahora, nombres=None):
     cola = sorted((x for x in items if necesita_ia(x)), key=lambda x: x.get("fecha") or "", reverse=True)
     cola.sort(key=lambda x: x.get("intentos_ia", 0))
     cola = cola[:cfg["max_noticias"]]
+    # lo ya clasificado de los últimos 7 días al que le faltan `sentido` y `mismo_que`: una sola vez, en lo que sobre del tope
+    relleno = sorted((x for x in items if necesita_relleno(x, ahora)), key=lambda x: x.get("fecha") or "", reverse=True)[:max(0, cfg["max_noticias"] - len(cola))]
+    ids_relleno = {x["id"] for x in relleno}
+    cola += relleno
     cadena = Cadena(cfg, entorno, registro)
     for i in range(0, len(cola), cfg["lote"]):
         if not cadena.disponibles() or not cadena.hay_margen():
@@ -520,6 +536,20 @@ def clasificar(items, cfg, entorno, ahora, nombres=None):
         filas, proveedor, modelo = r
         for j, x in enumerate(lote):
             f = filas.get(f"n{j + 1}")
+            if x["id"] in ids_relleno:
+                # solo se completa lo que faltaba: lo que la persona ya vio (materialidad, categoría, línea) no cambia
+                x["relleno"] = ahora[:10]
+                if not f:
+                    continue
+                if abiertos.get(x["id"]):
+                    x["mismo_que"] = abiertos[x["id"]][f["mismo_que"]]["id"] if f.get("mismo_que") in abiertos[x["id"]] else "nuevo"
+                if f.get("sentido"):
+                    x["sentido"] = f["sentido"]
+                    motivo = frase_valida(f.get("por_que"), x)
+                    if motivo:
+                        x["sentido_motivo"] = motivo
+                registro["rellenadas"] = registro.get("rellenadas", 0) + 1
+                continue
             if not f:
                 x["intentos_ia"] = x.get("intentos_ia", 0) + 1
                 continue

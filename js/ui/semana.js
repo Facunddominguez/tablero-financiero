@@ -13,7 +13,7 @@ export function seccionSemana(e) {
       ? h('p.semana-vacio', `${S.vacio.texto} · al ${fmt.fecha(S.vacio.fecha).slice(0, 5)}`)
       : h('ul.semana', S.lineas.map(l => h('li.semana-linea', { dataset: { ticker: l.ticker } },
         h('p.semana-pasa', h('strong.num', l.ticker), ' ', h('span.semana-cuando', l.cuando), ' · ', l.pasa),
-        h('p.semana-significa', l.significa.sentido ? chip(NOMBRE_SENTIDO[l.significa.sentido], COLOR[l.significa.sentido]) : null, ' ', l.significa.texto),
+        l.significa ? h('p.semana-significa', l.significa.sentido ? chip(NOMBRE_SENTIDO[l.significa.sentido], COLOR[l.significa.sentido]) : null, ' ', l.significa.texto) : null,
         h('p.semana-hacer', h('span.semana-etq', 'Qué hacer: '), h('strong', l.hacer.texto))))),
     !S.vacio && S.mas > 0 ? h('p.nota', `${S.mas === 1 ? 'Hay 1 papel más' : `Hay ${S.mas} papeles más`} con novedades, en Noticias.`) : null);
 }

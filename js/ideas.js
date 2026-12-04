@@ -21,10 +21,11 @@ export function puedeAbrirHoy(e, plan, w) {
     return { puede: false, regla: 'R7', motivo: `No hoy: la regla ${nombreRegla(e, 'R7')} bloquea las tesis nuevas${llena ? `; hay ${e.tesis_activas} abiertas y el máximo es ${max}` : ', el núcleo está por debajo de su rango'}.` };
   }
   if (R5?.objetivo != null && e.satelites_lp >= R5.objetivo) return { puede: false, regla: 'R5', motivo: `No hoy: con la regla ${nombreRegla(e, 'R5')} los satélites ya están en su objetivo (${fmt.pct(e.satelites_lp, 0)} de tu largo plazo).` };
-  return { puede: true, regla: null, motivo: w?.max_inicial != null ? `Sí: primera compra de hasta ${fmt.pct(w.max_inicial, 0)} de tu largo plazo (≈ ${fmt.usd(e.lp_usd * w.max_inicial)}).` : 'Sí: las reglas lo permiten hoy.' };
+  const hasta = w?.max_inicial ?? null;
+  return { puede: true, regla: null, hasta, hastaUsd: hasta != null ? e.lp_usd * hasta : null, motivo: hasta != null ? `Sí: primera compra de hasta ${fmt.pct(hasta, 0)} de tu largo plazo (≈ ${fmt.usd(e.lp_usd * hasta)}).` : 'Sí: las reglas lo permiten hoy.' };
 }
 
-// { tarjetas, ocultas, ventas }: una tarjeta por empresa, primero las que tienen más razones. `ocultas`: las que no tienen CEDEAR (apagadas).
+// { tarjetas, ocultas, ventas, ajustes, bloqueo }: una tarjeta por empresa, primero las que tienen más razones. `ocultas`: las que no tienen CEDEAR (apagadas).
 export function ideas(e, plan) {
   const d = e.datos, aj = ajustesRadar(e), mios = tickersPropios(e.posiciones), cedears = e.mercado?.cedears?.precios || {}, hay = conCedear(e);
   const tieneCedear = t => !!cedears[t] || hay.has(t);
@@ -59,5 +60,7 @@ export function ideas(e, plan) {
   const visibles = lista.filter(x => x.hayCedear || aj.sinCedear);
   visibles.sort((a, b) => b.razones.length - a.razones.length || (b.maxInicial || 0) - (a.maxInicial || 0) || a.ticker.localeCompare(b.ticker));
   const ventas = aj.ventasAjenas ? ventasDestacadas(e).filter(v => !mios.has(v.t)) : [];
-  return { tarjetas: visibles, ocultas: lista.length - visibles.length, ventas, ajustes: aj };
+  // el motivo por el que hoy no se puede abrir una tesis es el mismo para todas: va una sola vez, arriba de las tarjetas
+  const general = puedeAbrirHoy(e, plan, null);
+  return { tarjetas: visibles, ocultas: lista.length - visibles.length, ventas, ajustes: aj, bloqueo: general.puede ? null : general };
 }

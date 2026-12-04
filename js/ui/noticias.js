@@ -25,8 +25,17 @@ function noticia(x, e, vistas) {
 }
 
 // `de`: 'cartera' (lo que tenés) o 'seguidas' (lo que solo seguís: watchlist y seguidas sin comprar).
-export function seccionNoticias(e, { de = 'cartera' } = {}) {
-  const todos = deQuien(noticiasMateriales(e), de), uso = usoIA(e);
+// Las noticias de una empresa dentro de otra tarjeta (Ideas): la más importante a la vista y el resto en "Ver N más".
+export function noticiasDeEmpresa(e, grupo) {
+  const vistas = leerVistas(), [primera, ...resto] = grupo.items;
+  return h('div.idea-noticias', h('ul', noticia(primera, e, vistas)),
+    resto.length ? h('details.otra-forma', h('summary', `Ver ${resto.length} más`), h('ul', resto.map(x => noticia(x, e, vistas)))) : null);
+}
+
+// `salvo`: empresas que ya tienen sus noticias en otra parte (la tarjeta de Ideas). Si no queda nada, no hay sección.
+export function seccionNoticias(e, { de = 'cartera', salvo = null } = {}) {
+  const todos = deQuien(noticiasMateriales(e), de).filter(g => !salvo?.has(g.ticker)), uso = usoIA(e);
+  if (salvo && !todos.length) return null;
   const total = e.noticias?.items?.length || 0;
   const reglas = todos.some(g => g.items.some(porReglas));
   let filtro = 'todas', vistas = leerVistas();

@@ -343,14 +343,29 @@ export function modeloBloques(filas) {
 
 // ---------- Etapa 5: sacar lo repetido ----------
 // Las reglas fuera de rango, en una línea (la tabla completa está en Informes → Trimestral).
+// Ronda 8: se dice el problema ("núcleo debajo de su rango") y no el nombre ni el código de la regla.
+const PROBLEMAS = {
+  R1: r => r.nivel === 'violada' ? 'reserva de emergencia por debajo del mínimo' : 'reserva de emergencia por debajo del objetivo',
+  R2: () => 'ahorro por debajo del piso',
+  R3: () => 'núcleo debajo de su rango',
+  'R3B-E': () => 'pesos del núcleo fuera de su banda',
+  R4: r => `${r.valor} ${r.nivel === 'violada' ? 'pasa el tope de un satélite' : 'cerca del tope de un satélite'}`,
+  R4B: r => `${r.valor} ${r.nivel === 'violada' ? 'pasa el tope de un satélite volátil' : 'cerca del tope de un satélite volátil'}`,
+  R5: () => 'satélites arriba de su objetivo',
+  R6: r => r.nivel === 'violada' ? 'YPF pasa el máximo aceptado' : 'YPF arriba de su objetivo',
+  R6B: r => r.nivel === 'violada' ? 'riesgo argentino arriba del techo' : 'riesgo argentino arriba de su alerta',
+  R7: r => r.valor === 'bloqueada' ? 'nuevas tesis bloqueadas por el núcleo bajo' : 'demasiadas tesis abiertas',
+  R8: () => 'saldo deudor en la cuenta',
+  R9: r => /^faltan/.test(String(r.valor)) ? 'puede faltar un aporte' : 'aportes con fecha estimada',
+  C1: () => 'una compra con costo de entrada alto',
+  C3: () => 'costos del año arriba de lo previsto',
+};
+export const problemaDeRegla = r => (PROBLEMAS[r.id]?.(r)) || String(r.politica || r.id).toLowerCase();
 export function resumenReglas(reglas) {
   const fuera = reglas.filter(r => r.activa).sort((a, b) => (b.nivel === 'violada') - (a.nivel === 'violada'));
-  const nombre = r => { const t = /^[A-Z]{2,6}\b/.exec(String(r.valor)); return `${r.id} ${t ? t[0] : r.politica.toLowerCase()}`; };
-  const n = fuera.length, vistas = fuera.slice(0, 2).map(nombre);
-  return {
-    n, ids: fuera.map(r => r.id),
-    linea: !n ? 'Reglas en orden' : `${n} ${n === 1 ? 'regla fuera de rango' : 'reglas fuera de rango'}: ${vistas.join(', ')}${n > 2 ? ` y ${n - 2} más` : ''}`,
-  };
+  const n = fuera.length, vistas = fuera.slice(0, 2).map(problemaDeRegla);
+  const texto = `${vistas.join(', ')}${n > 2 ? ` y ${n - 2} más` : ''}`;
+  return { n, ids: fuera.map(r => r.id), linea: !n ? 'Reglas en orden' : texto.charAt(0).toUpperCase() + texto.slice(1) };
 }
 
 // Costos de los últimos 12 meses (regla C3). `c`: costosAnuales(e); `C3`: la regla, si está.

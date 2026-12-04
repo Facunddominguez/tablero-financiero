@@ -958,6 +958,47 @@ def el_mismo_hecho_en_siete_dias():
     assert len(noticias.agrupar([lunes, otra], nombres)) == 2
 
 
+def el_relleno_se_hace_una_sola_vez():
+    """Ronda 8: lo clasificado antes de `sentido` y `mismo_que`, de los últimos 7 días, se completa una sola vez y dentro del tope de 60 por corrida."""
+    base = {"materialidad": 1, "categoria": "otro", "recomendacion": "ninguna", "sujeto": "", "linea": "Otra línea.", "sentido": "en_contra", "por_que": "Le pega al precio."}
+    n = lambda i, dia, **mas: dict({"id": i, "t": "NVDA", "fuente": "Google News", "fecha": f"2026-11-{dia}T10:00:00Z", "titulo": f"Nvidia titular {i}", "medio": "M", "url": f"https://x/{i}",
+                                    "materialidad": 2, "categoria": "guía", "recomendacion": "ninguna", "linea": "La línea que ya se vio.", "por": {"proveedor": "claude"}}, **mas)  # noqa: E731
+    vieja = n("vieja", "26")                       # de la semana, sin sentido: se completa
+    anterior = n("anterior", "27")                 # otro hecho de la misma empresa: ofrece "abiertos"
+    lejana = n("lejana", "10")                     # de hace más de 7 días: no se toca
+    con_sentido = n("con", "28", sentido="neutro")
+    por_reglas = n("reglas", "28", por={"proveedor": "reglas"})
+    pedidos = []
+
+    def falso(clave, modelo, sistema, usuario, esquema, timeout):
+        pedidos.append(json.loads(usuario.split("\n", 1)[1])["noticias"])
+        return json.dumps({"noticias": [dict(base, id=f"n{k + 1}", mismo_que="h1") for k in range(len(pedidos[-1]))]}), (10, 5)
+    items = [vieja, anterior, lejana, con_sentido, por_reglas]
+    with parches((clasificar, "LLAMAR", {"anthropic": falso})):
+        r = clasificar.clasificar(items, config_ia(), CLAVES, "2026-11-30T12:00:00Z")
+    titulos = {f["titulo"] for lote in pedidos for f in lote}
+    assert titulos == {"Nvidia titular vieja", "Nvidia titular anterior", "Nvidia titular reglas"}, titulos  # lo de las reglas va primero y el relleno, de lo que sobra
+    assert len(pedidos) == 1, "en los mismos pedidos de siempre: ninguna llamada de más"
+    assert vieja["sentido"] == "en_contra" and vieja["sentido_motivo"] == "Le pega al precio." and vieja["relleno"] == "2026-11-30", vieja
+    assert (vieja["materialidad"], vieja["categoria"], vieja["linea"]) == (2, "guía", "La línea que ya se vio."), "lo que ya se vio no cambia"
+    assert "sentido" not in lejana and "relleno" not in lejana and con_sentido["sentido"] == "neutro", "ni lo viejo ni lo que ya tiene sentido"
+    assert r["rellenadas"] == 2, r
+    # una sola vez: la corrida siguiente no vuelve a pedir nada de eso
+    pedidos.clear()
+    with parches((clasificar, "LLAMAR", {"anthropic": falso})):
+        clasificar.clasificar(items, config_ia(), CLAVES, "2026-12-01T12:00:00Z")
+    assert not any(f["titulo"] in ("Nvidia titular vieja", "Nvidia titular anterior") for lote in pedidos for f in lote), pedidos
+    # dentro del tope: primero lo nuevo y, con lo que sobra, el relleno
+    tope = dict(config_ia(), max_noticias=2)
+    ya = [n(f"r{k}", "27") for k in range(3)]
+    nueva = dict(n("nueva", "29"), por={"proveedor": "reglas"})
+    pedidos.clear()
+    with parches((clasificar, "LLAMAR", {"anthropic": falso})):
+        clasificar.clasificar(ya + [nueva], tope, CLAVES, "2026-11-30T12:00:00Z")
+    assert sum(len(lote) for lote in pedidos) == 2 and any("nueva" in f["titulo"] for f in pedidos[0]), pedidos
+    assert sum(1 for x in ya if "relleno" in x) == 1, "el tope de la corrida es el de siempre"
+
+
 def la_ia_dice_si_es_el_mismo_hecho():
     """Ronda 8: en el mismo pedido de siempre, la IA recibe los hechos abiertos de la empresa (7 días) y devuelve de cuál es, o "nuevo"."""
     base = {"materialidad": 2, "categoria": "otro", "recomendacion": "ninguna", "sujeto": "", "linea": "Hecho.", "sentido": "neutro", "por_que": "No cambia nada."}
@@ -1070,6 +1111,7 @@ PRUEBAS = [
     ("IA: una recomendación solo cuenta si la empresa seguida es la recomendada, no quien la emite", recomendacion_solo_si_es_la_recomendada),
     ("Noticias: el mismo hecho en español y en inglés es una sola, con todas sus fuentes", mismo_hecho_una_sola_noticia),
     ("Noticias: el mismo hecho se junta aunque sea de días distintos (hasta 7) y con IA manda lo que ella dice", el_mismo_hecho_en_siete_dias),
+    ("IA: lo clasificado antes de la ronda 8, de los últimos 7 días, recibe sentido y mismo_que una sola vez y dentro del tope", el_relleno_se_hace_una_sola_vez),
     ("IA: en el mismo pedido recibe los hechos abiertos de la empresa y dice si la noticia es el mismo hecho o uno nuevo", la_ia_dice_si_es_el_mismo_hecho),
     ("Noticias: tope por empresa y día, nombre para tickers cortos y descartes contados", menos_noticias_y_conteo),
     ("IA: la corrida anota cuántas noticias entraron y cuántas se descartaron", la_corrida_anota_entradas_y_descartes),

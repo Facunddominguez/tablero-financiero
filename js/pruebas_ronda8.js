@@ -15,6 +15,8 @@ import { estadoPublico } from './resumen.js';
 import { ideas, nombreRegla, puedeAbrirHoy } from './ideas.js';
 import { fuerzaDirectivo, hojaFuerza } from './directivos.js';
 import { noticiasMateriales, filtrarNoticias, deQuien, esNueva, cuantasNuevas, categoriaVisible, partirGrupo, A_LA_VISTA } from './noticias.js';
+import { problemaDeRegla, resumenReglas } from './informe_mes.js';
+import { evaluarReglas } from './motor.js';
 import { puenteDelPeriodo, periodoDeshabilitado, arrancaEnCero, modeloMes as modeloMesCon, flujosDelPeriodo, modeloBloques, cosasPorRevisar } from './informe_mes.js';
 
 export const HOY = '2026-11-30';
@@ -244,7 +246,7 @@ function etapa4() {
         items: [noticia('NVDA', { sentido: 'en_contra', sentido_motivo: 'Le pegan las restricciones a la exportación.' }), noticia('KO', { materialidad: 3, sentido: 'a_favor', sentido_motivo: 'Sube la guía del año.' }),
           noticia('MSFT', { sentido: 'neutro', sentido_motivo: 'Es un aviso de rutina.' })] });
       const por = Object.fromEntries(estaSemana(e).lineas.map(l => [l.ticker, l]));
-      for (const l of Object.values(por)) { si(l.pasa && l.significa.texto && PERMITIDOS.test(l.hacer.texto), `${l.ticker}: ${l.hacer.texto}`); si(/^(hoy|ayer|hace \d+ días)$/.test(l.cuando), `${l.ticker}: fecha relativa "${l.cuando}"`); }
+      for (const l of Object.values(por)) { si(l.pasa && (l.significa ? l.significa.texto : true) && PERMITIDOS.test(l.hacer.texto), `${l.ticker}: ${l.hacer.texto}`); si(/^(hoy|ayer|hace \d+ días)$/.test(l.cuando), `${l.ticker}: fecha relativa "${l.cuando}"`); }
       igual(por.NVDA.hacer.texto, 'Revisá tu tesis', 'en contra de lo que tenés');
       si(/^En contra de tu posición: Le pegan/.test(por.NVDA.significa.texto), por.NVDA.significa.texto);
       igual(por.KO.hacer.texto, 'Mirá el precio', 'muy importante a favor');
@@ -252,10 +254,11 @@ function etapa4() {
       const sinEvento = estaSemana(mundo4({ seguidos: [seguir('MSFT', ['cartera'])], items: [noticia('MSFT', { sentido: 'neutro' })] })).lineas[0];
       igual(sinEvento.hacer.texto, 'Nada', 'neutra y sin nada que viene');
     }],
-    ['Esta semana: sin la lectura de la IA lo dice, y en watchlist no hay "Revisá tu tesis" (no hay tesis que revisar)', async () => {
+    ['Esta semana: sin la lectura de la IA no se muestra "qué significa" (solo qué pasó y qué hacer), y en watchlist no hay "Revisá tu tesis" (no hay tesis que revisar)', async () => {
       const e = mundo4({ seguidos: [seguir('KO', ['watchlist']), seguir('NVDA', ['cartera'])], items: [noticia('KO', { sentido: 'en_contra' }), noticia('NVDA', { materialidad: 3 })] });
       const por = Object.fromEntries(estaSemana(e).lineas.map(l => [l.ticker, l]));
-      si(/Todavía sin lectura de la IA/.test(por.NVDA.significa.texto) && por.NVDA.significa.sentido === null && por.NVDA.hacer.texto === 'Mirá el precio', JSON.stringify(por.NVDA));
+      igual(por.NVDA.significa, null, 'sin lectura de la IA no se muestra "qué significa"');
+      si(por.NVDA.hacer.texto === 'Mirá el precio' && por.NVDA.pasa, JSON.stringify(por.NVDA));
       igual(por.KO.hacer.texto, 'Mirá el precio', 'en watchlist, mirar el precio');
       si(/^En contra de quien lo tiene/.test(por.KO.significa.texto), por.KO.significa.texto);
     }],
@@ -417,7 +420,7 @@ function etapa8() {
     }],
     ['Medidas de las pantallas (390×844, datos de ejemplo): Mes en 2,5 pantallas, 250 palabras y 30 números; cada parte del Radar en 2 pantallas; "Esta semana" en la primera', async () => {
       let fs; try { fs = await import('node:fs'); } catch { return; }
-      const archivo = new URL('../docs/capturas/ronda8-etapa8-medidas.json', import.meta.url);
+      const archivo = new URL('../docs/capturas/ronda8-ajustes-medidas.json', import.meta.url);
       if (!fs.existsSync(archivo)) return; // lo escribe tools/capturas_ronda8.mjs al sacar las capturas (necesita un navegador)
       const M = JSON.parse(fs.readFileSync(archivo, 'utf8'));
       igual(M.errores, [], 'sin errores de consola');
@@ -429,10 +432,50 @@ function etapa8() {
       for (const m of radar) si(m.pantallas <= 2, `${m.vista}: ${m.pantallas} pantallas`);
       const tuCartera = radar.find(m => /Tu cartera/.test(m.vista));
       si(tuCartera.esta_semana_fin_px > 0 && tuCartera.esta_semana_fin_px <= 844, `"Esta semana" termina en ${tuCartera.esta_semana_fin_px} px de 844`);
+      // los ajustes de la pantalla: Año explica su motivo solo al tocarlo; Ideas con el motivo una vez y sin pie de "antes de abrir"; una etiqueta de fuerza por fila
+      const anio = M.medidas.find(m => m.vista === 'mes · Año');
+      si(anio?.deshabilitado && anio.nota_antes_de_tocar === false && /miden lo mismo/.test(anio.nota_al_tocar || ''), 'la nota de Año aparece solo al tocarlo');
+      const ideas = radar.find(m => /Ideas/.test(m.vista));
+      si(ideas.ideas_avisos_de_bloqueo <= 1 && ideas.ideas_motivo_en_tarjetas === 0, 'el motivo de que no se pueda abrir una tesis va una sola vez, arriba');
+      si(ideas.ideas_botones_abrir === ideas.ideas_tarjetas && ideas.ideas_pie_antes_de_abrir === false && !ideas.ideas_pie.some(t => /Antes de abrir|Compras en grupo/.test(t)), `el pie de Ideas: ${ideas.ideas_pie.join(' · ')}`);
+      si(tuCartera.directivos_etiquetas_por_fila.every(n => n === 1) && tuCartera.directivos_compra_fuerte === false, 'una sola etiqueta de fuerza por fila');
+    }],
+  ];
+}
+
+function etapa9() {
+  return [
+    ['Mes: la línea de reglas dice el problema ("núcleo debajo de su rango") y nunca el código ni el nombre de la regla', async () => {
+      const r = (id, nivel, valor = '') => ({ id, nivel, valor, politica: 'Política de ' + id, activa: nivel === 'alerta' || nivel === 'violada' });
+      const todas = ['R1', 'R2', 'R3', 'R3B-E', 'R4', 'R4B', 'R5', 'R6', 'R6B', 'R7', 'R8', 'R9', 'C1', 'C3'];
+      for (const id of todas) for (const nivel of ['alerta', 'violada']) {
+        const p = problemaDeRegla(r(id, nivel, id === 'R7' ? 'bloqueada' : 'NVDA 8,2%'));
+        si(p && !/\b(R\d|R3B-E|C\d)\b/.test(p) && !/Política de/.test(p), `${id} ${nivel}: ${p}`);
+      }
+      igual(resumenReglas([r('R3', 'alerta', '70%')]).linea, 'Núcleo debajo de su rango', 'el ejemplo del pedido');
+      const { e } = mundo({ hoy: HOY }), x = resumenReglas(evaluarReglas(e));
+      si(x.n > 0 && !/\b(R\d|R3B-E|C\d)\b/.test(x.linea), x.linea);
+      igual(resumenReglas([r('R1', 'ok')]).linea, 'Reglas en orden', 'sin problemas');
+    }],
+    ['Ideas: el motivo de que hoy no se pueda abrir una tesis es uno solo para todas las tarjetas, con el nombre de la regla', async () => {
+      const e = mundo({ hoy: HOY4 }).e, bloqueado = ideas(e, { solo_observacion: true }), r5 = ideas(e, { solo_observacion: false });
+      si(bloqueado.bloqueo && /^No hoy: la regla R7 \(/.test(bloqueado.bloqueo.motivo), JSON.stringify(bloqueado.bloqueo));
+      si(r5.bloqueo === null || /R5 \(/.test(r5.bloqueo.motivo), 'por la regla de los satélites, o nada');
+      e.datos.reglas.find(q => q.id === 'R5').objetivo = 0.99;
+      const libre = ideas(e, { solo_observacion: false });
+      igual(libre.bloqueo, null, 'sin bloqueo no hay aviso');
+      si(libre.tarjetas.every(t => t.abrir.puede), 'y cada tarjeta dice lo suyo: su primera compra');
+    }],
+    ['Directivos: una sola etiqueta de fuerza por fila (no hay chip "Compra fuerte" aparte) y Ajustes de Año en pantalla', async () => {
+      let fs; try { fs = await import('node:fs'); } catch { return; }
+      const dir = fs.readFileSync(new URL('./ui/directivos.js', import.meta.url), 'utf8').split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n');
+      si(!/chip\('Compra fuerte'/.test(dir), 'la etiqueta de fuerza es una sola: Fuerte, Media o Débil');
+      const mes = fs.readFileSync(new URL('./ui/informe_mes.js', import.meta.url), 'utf8');
+      si(/aria-disabled/.test(mes) && !/apagado \? h\('p\.nota/.test(mes), 'la nota de Año se arma al tocarlo, no al abrir Mes');
     }],
   ];
 }
 
 export function pruebasRonda8() {
-  return [...etapa1(), ...etapa2(), ...etapa3(), ...etapa4(), ...etapa5(), ...etapa6(), ...etapa7(), ...etapa8()];
+  return [...etapa1(), ...etapa2(), ...etapa3(), ...etapa4(), ...etapa5(), ...etapa6(), ...etapa7(), ...etapa8(), ...etapa9()];
 }

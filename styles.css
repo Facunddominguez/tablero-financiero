@@ -305,7 +305,7 @@ input[type="file"] { width: 100%; font-size: .9rem; }
 .conmutador { display: inline-flex; border: 1px solid var(--linea-fuerte); border-radius: 999px; padding: 2px; background: var(--superficie); height: 3.4rem; align-items: stretch; }
 .conmutador button { all: unset; cursor: pointer; padding: 0 1rem; border-radius: 999px; font-size: .9rem; font-weight: 600; color: var(--tinta-2); display: grid; place-items: center; }
 .conmutador button[aria-pressed="true"] { background: var(--tinta); color: var(--papel); }
-.conmutador button:disabled { opacity: .4; cursor: default; }
+.conmutador button:disabled, .conmutador button[aria-disabled="true"] { opacity: .4; cursor: default; }
 .conmutador.chico { height: 2.4rem; margin-top: .5rem; }
 .conmutador.chico button { padding: 0 .9rem; font-size: .85rem; }
 .periodo-igual { margin-top: .9rem; }

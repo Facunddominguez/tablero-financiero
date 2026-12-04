@@ -21,9 +21,17 @@ Mes pasa a medir todo en el período elegido y a sumar exacto (puente, por bloqu
 
 | Vista | Pantallas | Palabras | Números | Meta |
 |---|---|---|---|---|
-| Mes · Mes / Desde el inicio | 1,95 | 167 / 163 | 26 / 27 | 2,5 · 250 · 30 |
-| Radar · Tu cartera | 1,99 ("Esta semana" termina en 621 px) | 249 | 19 | 2 por parte · Esta semana en la primera pantalla |
-| Radar · Ideas | 1,44 | 175 | 8 | 2 |
+| Mes · Mes / Desde el inicio | 1,88 | 145 / 141 | 22 / 23 | 2,5 · 250 · 30 |
+| Radar · Tu cartera | 1,94 ("Esta semana" termina en 575 px) | 235 | 19 | 2 por parte · Esta semana en la primera pantalla |
+| Radar · Ideas | 1,45 | 161 | 8 | 2 |
+
+### Ajustes posteriores (misma rama y PR)
+
+1. Clasificación: `sentido` y `mismo_que` de las noticias de los últimos 7 días que no los tienen, una sola vez y dentro del tope de 60 (`relleno`); "Esta semana" no muestra "qué significa" sin lectura de la IA.
+2. Mes: la línea de reglas dice el problema, no la regla.
+3. Ideas: el motivo de que hoy no se pueda abrir una tesis va una vez arriba; "Antes de abrir una tesis nueva" pasa adentro de "Abrir una tesis"; las compras en grupo y las noticias pasan a las tarjetas (en el pie quedan las noticias de otras empresas, las seguidas sin comprar y "Cuánto cabe y cuándo").
+4. La nota de Año deshabilitado se ve solo al tocar Año.
+5. Directivos: una sola etiqueta de fuerza por fila.
 
 ### Decisiones tomadas (para confirmar)
 

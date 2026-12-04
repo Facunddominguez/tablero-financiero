@@ -197,11 +197,11 @@ function etapa5() {
     ['Reglas: una línea con las que están fuera de rango (las violadas primero) o "Reglas en orden"', async () => {
       const r = (id, nivel, politica, valor) => ({ id, nivel, politica, valor, activa: nivel === 'alerta' || nivel === 'violada' });
       igual(resumenReglas([r('R4B', 'alerta', 'Tope por satélite volátil', 'NVDA 8,2%'), r('R6B', 'violada', 'Riesgo argentino', '48,9%'), r('R1', 'ok', 'Fondo de emergencia', '9,1 meses')]).linea,
-        '2 reglas fuera de rango: R6B riesgo argentino, R4B NVDA', 'el ejemplo del pedido');
+        'Riesgo argentino arriba del techo, NVDA 8,2% cerca del tope de un satélite volátil', 'el problema, no el nombre de la regla (ronda 8)');
       igual(resumenReglas([r('R1', 'ok', 'Fondo de emergencia', '9,1 meses'), r('R3', 'info', 'Núcleo en rango', '80%'), r('R2', 'sin_datos', 'Ahorro', '—')]).linea, 'Reglas en orden', 'sin reglas fuera de rango');
-      igual(resumenReglas([r('R5', 'alerta', 'Satélites en total', '31%')]).linea, '1 regla fuera de rango: R5 satélites en total', 'una sola');
+      igual(resumenReglas([r('R5', 'alerta', 'Satélites en total', '31%')]).linea, 'Satélites arriba de su objetivo', 'una sola');
       const { e } = mundo({ hoy: HOY }), reglas = evaluarReglas(e), x = resumenReglas(reglas);
-      si(x.n === reglas.filter(q => q.activa).length && x.ids[0] === 'R6B' && /^\d+ reglas fuera de rango: R6B riesgo argentino, .* y \d+ más$/.test(x.linea), x.linea);
+      si(x.n === reglas.filter(q => q.activa).length && x.ids[0] === 'R6B' && /^Riesgo argentino arriba del techo, .* y \d+ más$/.test(x.linea), x.linea);
     }],
     ['Costos: una línea con USD, porcentaje y alerta, y una hoja con las dos cuentas', async () => {
       const { e } = mundo({ hoy: HOY }), c = costosAnuales(e), C3 = e.datos.reglas.find(q => q.id === 'C3'), k = costosMes(c, C3);

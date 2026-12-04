@@ -21,13 +21,13 @@ export function fechaRelativa(f, hoy) {
 
 const dm = f => `${f.slice(8, 10)}/${f.slice(5, 7)}`;
 
-// Qué significa la noticia para quien tiene el papel. Sin la lectura de la IA (clasificada por reglas), lo dice.
+// Qué significa la noticia para quien tiene el papel, o null si la IA todavía no lo leyó.
 function significa(x, propio) {
   const quien = propio ? 'tu posición' : 'quien lo tiene';
   if (x.sentido === 'a_favor') return { sentido: 'a_favor', texto: `A favor de ${quien}${x.sentido_motivo ? `: ${x.sentido_motivo}` : '.'}` };
   if (x.sentido === 'en_contra') return { sentido: 'en_contra', texto: `En contra de ${quien}${x.sentido_motivo ? `: ${x.sentido_motivo}` : '.'}` };
   if (x.sentido === 'neutro') return { sentido: 'neutro', texto: `No cambia ${propio ? 'tu posición' : 'el panorama'}${x.sentido_motivo ? `: ${x.sentido_motivo}` : '.'}` };
-  return { sentido: null, texto: 'Todavía sin lectura de la IA.' };
+  return null; // sin lectura de la IA no se inventa ni se avisa: queda qué pasó y qué hacer
 }
 
 // Qué hacer, en cuatro respuestas. Primero lo que más pesa: una noticia en contra de lo que tenés, después una muy importante a favor, después

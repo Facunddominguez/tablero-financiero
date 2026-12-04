@@ -18,7 +18,7 @@ function tablaCompras(ctx, filas, umbral) {
   return tabla([
     { titulo: 'Fuerza', celda: x => fuerza(x, umbral) },
     { titulo: 'Empresa', celda: x => [h('strong.num', x.t), h('span.empresa', x.empresa),
-      h('span.marcas', x.propio ? chip(x.propio === x.t ? 'En tu cartera' : `En tu cartera (${x.propio})`, 'acento') : null, x.cedear ? chip('Hay CEDEAR', 'ok') : null, x.puntaje >= umbral && x.accionable ? chip('Compra fuerte', 'alerta') : null),
+      h('span.marcas', x.propio ? chip(x.propio === x.t ? 'En tu cartera' : `En tu cartera (${x.propio})`, 'acento') : null, x.cedear ? chip('Hay CEDEAR', 'ok') : null),
       botonFantasma(ctx, 'radar', x.t)] },
     { titulo: 'Compra', celda: x => [h('span.num', x.monto == null ? 'USD —' : fmt.usd(x.monto)),
       h('small.desglose', `${x.dueno} · ${x.cargo}`),
@@ -33,7 +33,7 @@ function filaEmpresa(ctx, g, umbral) {
       h('span.empresa-nombre', h('strong.num', g.t), h('span.empresa', g.empresa)),
       h('span.empresa-datos', `${g.directivos === 1 ? '1 directivo' : `${g.directivos} directivos`} · ${g.monto ? usdCorto(g.monto) : 'monto sin dato'}${g.sinMonto && g.monto ? '+' : ''}`),
       h('strong.empresa-puntaje.fuerza.' + fuerzaDirectivo(g.mejor, umbral).id, fuerzaDirectivo(g.mejor, umbral).texto),
-      h('span.marcas', g.propio ? chip(g.propio === g.t ? 'En tu cartera' : `En tu cartera (${g.propio})`, 'acento') : null, g.cedear ? chip('Hay CEDEAR', 'ok') : null, g.senal ? chip('Compra fuerte', 'alerta') : null)),
+      h('span.marcas', g.propio ? chip(g.propio === g.t ? 'En tu cartera' : `En tu cartera (${g.propio})`, 'acento') : null, g.cedear ? chip('Hay CEDEAR', 'ok') : null)),
     tablaCompras(ctx, g.compras, umbral));
 }
 

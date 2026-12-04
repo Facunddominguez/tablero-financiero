@@ -26,10 +26,34 @@ const anotar = async (nombre, extra = {}) => {
   await pagina.screenshot({ path: join(salida, `${etiqueta}-${nombre.replace(/[^a-z0-9ñ]+/gi, '-').toLowerCase()}.png`), fullPage: true });
 };
 
+// Ideas: el motivo de "no se puede abrir hoy" una sola vez (arriba), "Abrir una tesis" adentro de la tarjeta y sin ese texto en el pie.
+const revisarIdeas = () => pagina.evaluate(() => {
+  const ideas = document.querySelector('section.ideas'), texto = document.body.innerText;
+  return {
+    ideas_tarjetas: ideas ? ideas.querySelectorAll('li.idea').length : 0,
+    ideas_avisos_de_bloqueo: ideas ? ideas.querySelectorAll('.aviso').length : 0,
+    ideas_motivo_en_tarjetas: ideas ? [...ideas.querySelectorAll('li.idea')].filter(li => /No hoy/.test(li.innerText)).length : 0,
+    ideas_botones_abrir: ideas ? [...ideas.querySelectorAll('li.idea button')].filter(b => b.innerText.trim() === 'Abrir una tesis').length : 0,
+    ideas_pie_antes_de_abrir: /Antes de abrir una tesis nueva/.test(texto),
+    ideas_pie: [...document.querySelectorAll('.plegables summary')].map(x => x.innerText.trim()),
+  };
+});
+// Directivos: una sola etiqueta de fuerza por fila de empresa.
+const revisarDirectivos = () => pagina.evaluate(() => {
+  const filas = [...document.querySelectorAll('section.directivos details.empresa-fila')];
+  return { directivos_filas: filas.length, directivos_etiquetas_por_fila: filas.map(f => f.querySelector('summary').innerText.match(/\b(Fuerte|Media|Débil)\b/g)?.length || 0), directivos_compra_fuerte: /Compra fuerte/.test(document.body.innerText) };
+});
 await irA('informes/mes');
 for (const per of ['Mes', 'Año', 'Desde el inicio']) {
   const b = await pagina.$(`[role=group][aria-label=Período] button:text-is("${per}")`);
-  if (!b || await b.isDisabled()) { medidas.push({ vista: `mes · ${per}`, deshabilitado: true }); continue; }
+  if (!b || await b.isDisabled() || (await b.getAttribute('aria-disabled')) === 'true') {
+    // la nota "miden lo mismo" no se ve hasta que se toca el período deshabilitado
+    const antes = await pagina.isVisible('.periodo-apagado');
+    if (b) await b.click({ force: true });
+    const despues = b ? await pagina.isVisible('.periodo-apagado') : false;
+    medidas.push({ vista: `mes · ${per}`, deshabilitado: true, nota_antes_de_tocar: antes, nota_al_tocar: despues ? (await pagina.innerText('.periodo-apagado')).replace(/\s+/g, ' ') : null });
+    continue;
+  }
   await b.click(); await pagina.waitForTimeout(600);
   await anotar(`mes · ${per}`, { frase: (await pagina.innerText('#app > :last-child .mes-frase')).replace(/\s+/g, ' ') });
 }
@@ -41,7 +65,10 @@ if (selector) {
     const b = await pagina.$(`[role=group][aria-label=Radar] button:text-is("${parte}")`);
     if (!b) continue;
     await b.click(); await pagina.waitForTimeout(600);
-    await anotar(`radar · ${parte}`, await finDeEstaSemana());
+    const extra = await finDeEstaSemana();
+    if (parte === 'Ideas') Object.assign(extra, await revisarIdeas());
+    if (parte === 'Tu cartera') Object.assign(extra, await revisarDirectivos());
+    await anotar(`radar · ${parte}`, extra);
   }
 } else await anotar('radar', await finDeEstaSemana());
 await cerrar();

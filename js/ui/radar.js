@@ -1,12 +1,9 @@
 // Pantalla Radar, en dos partes: «Tu cartera» (esta semana, noticias y directivos de lo que tenés) e «Ideas» (empresas que todavía no tenés).
 import { h, fmt, poner } from '../util.js';
-import { tabla, aviso, boton, plegable } from './comun.js';
-import { botonFantasma, nuevaPrediccion } from './diario.js';
+import { aviso, plegable } from './comun.js';
 import { proyeccion } from '../motor.js';
 import { simular, textoHito } from '../simulacion.js';
-import { tickersPropios } from '../estado.js';
-import { ajustesRadar, nombreRegla } from '../ideas.js';
-import { conCedear } from '../directivos.js';
+import { ideas, nombreRegla } from '../ideas.js';
 import { seccionIdeas } from './ideas.js';
 import { compararFantasmas } from '../diario.js';
 import { seccionNoticias } from './noticias.js';
@@ -28,24 +25,6 @@ function cuandoTesis(e) {
     t.cumplida ? null : h('a', { href: '#informes/proyeccion' }, 'Ver la proyección →'));
 }
 
-// Compras en grupo de la semana (OpenInsider): dentro de Ideas, plegado. Sin CEDEAR no se muestran salvo que se prenda en Configuración.
-function comprasEnGrupo(ctx) {
-  const e = ctx.estado, ins = e.insiders || { filas: [] }, aj = ajustesRadar(e), hay = conCedear(e), cedears = e.mercado?.cedears?.precios || {};
-  const mios = tickersPropios(e.posiciones);
-  const filas = (ins.filas || []).filter(f => !mios.has(f.ticker) && (aj.sinCedear || cedears[f.ticker] || hay.has(f.ticker))).sort((a, b) => b.monto - a.monto);
-  return h('div',
-    filas.length ? tabla([
-      // La empresa y su marca van juntas: así se ve en el celular sin deslizar la tabla.
-      { titulo: 'Empresa', celda: f => [h('strong.num', f.ticker), h('span.empresa', f.empresa), botonFantasma(ctx, 'radar', f.ticker)] },
-      { titulo: 'Directivos', num: 1, celda: f => fmt.num(f.insiders) },
-      { titulo: 'Monto USD', num: 1, celda: f => fmt.num(f.monto) },
-      { titulo: 'Fecha', num: 1, celda: f => fmt.fecha(f.fecha) },
-    ], filas) : h('p.nota', 'No hay compras en grupo que cumplan el filtro esta semana.'),
-    h('p.nota', { style: 'margin-top:.5rem' },
-      `Fuente: OpenInsider (3 o más directivos comprando, por más de USD 400 mil). ${ins.actualizado ? 'Actualizado ' + fmt.hace(ins.actualizado) + '.' : ''}${ins.stale ? ' El último intento falló: se muestra el dato anterior.' : ''} `,
-      ins.url ? h('a', { href: ins.url, target: '_blank', rel: 'noopener noreferrer' }, 'Ver el filtro original') : null));
-}
-
 // Cuánto cabe en la cartera y cuándo se podría abrir una tesis: lo que antes explicaba la tabla de la lista de seguimiento.
 async function cuantoCabe(ctx) {
   await ctx.cargar('argentina'); // la simulación de "cuándo se podría abrir una tesis" usa la historia de fondos y tasas
@@ -61,18 +40,6 @@ async function cuantoCabe(ctx) {
     cuandoTesis(e)];
 }
 
-function antesDeUnaTesis(ctx) {
-  const e = ctx.estado, d = e.datos;
-  return [
-    d.reglas_tesis ? [
-      h('p.nota', `Esperar ${d.reglas_tesis.espera_horas} horas desde que la escribís (${d.reglas_tesis.espera_cambio_estrategico_horas} si cambia la estrategia). La pérdida prevista si sale mal no puede pasar de ${fmt.pct(d.reglas_tesis.riesgo_normal, 1)} del patrimonio (${fmt.usd(e.total_usd * d.reglas_tesis.riesgo_normal)} hoy); nunca más de ${fmt.pct(d.reglas_tesis.riesgo_max, 0)}.`),
-      h('ol.pasos-ayuda', d.reglas_tesis.checklist.map(x => h('li', x))),
-      h('p.nota', `Nunca: ${d.reglas_tesis.prohibido.map(x => x.toLowerCase()).join('; ')}.`),
-    ] : null,
-    h('p.nota', 'Escribí qué tiene que pasar para que la tesis esté bien, y qué te haría cambiar de idea.'),
-    h('div.acciones.izq', boton('Anotar la predicción', () => nuevaPrediccion(ctx), 'chico'))];
-}
-
 // "Tu cartera": lo que pasa con lo que tenés. "Esta semana" entra entera en la primera pantalla.
 function parteCartera(ctx, sub) {
   const e = ctx.estado;
@@ -85,17 +52,15 @@ function parteCartera(ctx, sub) {
     h('div.plegables', plegable('Predicciones', () => seccionPredicciones(ctx), { abierto: sub === 'diario' }))];
 }
 
-// "Ideas": empresas que todavía no tenés, una tarjeta por empresa.
+// "Ideas": empresas que todavía no tenés, una tarjeta por empresa (con sus noticias y sus compras de directivos). En el pie, lo que no es de una sola empresa.
 function parteIdeas(ctx) {
-  const n = compararFantasmas(ctx.estado).grupos.length;
+  const n = compararFantasmas(ctx.estado).grupos.length, conTarjeta = new Set(ideas(ctx.estado, ctx.plan).tarjetas.map(x => x.ticker));
   return [
     seccionIdeas(ctx),
     h('div.plegables',
-      plegable('Noticias de lo que seguís', () => seccionNoticias(ctx.estado, { de: 'seguidas' })),
-      plegable('Compras en grupo de la semana', () => comprasEnGrupo(ctx)),
+      plegable('Noticias de otras empresas que seguís', () => seccionNoticias(ctx.estado, { de: 'seguidas', salvo: conTarjeta })),
       plegable(`Seguidas sin comprar · ${n}`, () => seccionSeguidas(ctx)),
-      plegable('Cuánto cabe y cuándo', () => cuantoCabe(ctx)),
-      plegable('Antes de abrir una tesis nueva', () => antesDeUnaTesis(ctx)))];
+      plegable('Cuánto cabe y cuándo', () => cuantoCabe(ctx)))];
 }
 
 export function vistaRadar(ctx, sub) {

@@ -179,7 +179,11 @@ export function informeMes(ctx) {
   const e = ctx.estado, datos = datosRendimiento(e), apagado = periodoDeshabilitado(e, datos.historia);
   let per = 'mes';
   const cuerpo = h('div.mes-cuerpo');
-  const botones = PERIODOS.map(([k, t]) => h('button', { type: 'button', 'aria-pressed': String(k === per), disabled: k === 'anio' && !!apagado, onclick: () => {
+  // Año deshabilitado (mide lo mismo que Desde el inicio): no hace nada al tocarlo y la nota con el motivo aparece recién entonces.
+  const nota = h('p.nota.no-imprimir.periodo-apagado', { role: 'status', hidden: true });
+  const botones = PERIODOS.map(([k, t]) => h('button', { type: 'button', 'aria-pressed': String(k === per), 'aria-disabled': k === 'anio' && !!apagado ? 'true' : null, onclick: () => {
+    if (k === 'anio' && apagado) { nota.textContent = apagado.anio; nota.hidden = false; return; }
+    nota.hidden = true;
     per = k;
     botones.forEach((b, i) => b.setAttribute('aria-pressed', String(PERIODOS[i][0] === per)));
     dibujar();
@@ -190,6 +194,6 @@ export function informeMes(ctx) {
     h('header.informe-cab.solo-imprimir', h('h1', 'Informe del mes'), h('p', `al ${fmt.fecha(e.hoy)}`)),
     ayudaExplicable(),
     h('div.conmutador.chico.no-imprimir', { role: 'group', 'aria-label': 'Período' }, botones),
-    apagado ? h('p.nota.no-imprimir.periodo-apagado', apagado.anio) : null,
+    nota,
     cuerpo);
 }
