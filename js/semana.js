@@ -27,7 +27,7 @@ function significa(x, propio) {
   if (x.sentido === 'a_favor') return { sentido: 'a_favor', texto: `A favor de ${quien}${x.sentido_motivo ? `: ${x.sentido_motivo}` : '.'}` };
   if (x.sentido === 'en_contra') return { sentido: 'en_contra', texto: `En contra de ${quien}${x.sentido_motivo ? `: ${x.sentido_motivo}` : '.'}` };
   if (x.sentido === 'neutro') return { sentido: 'neutro', texto: `No cambia ${propio ? 'tu posición' : 'el panorama'}${x.sentido_motivo ? `: ${x.sentido_motivo}` : '.'}` };
-  return { sentido: null, texto: 'Todavía sin lectura de la IA: no sabemos si juega a favor o en contra.' };
+  return { sentido: null, texto: 'Todavía sin lectura de la IA.' };
 }
 
 // Qué hacer, en cuatro respuestas. Primero lo que más pesa: una noticia en contra de lo que tenés, después una muy importante a favor, después

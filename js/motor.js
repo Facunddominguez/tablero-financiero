@@ -723,7 +723,7 @@ export function planificador(e, hoy = e.hoy) {
     const f = filas.sort((a, b) => b.monto - a.monto)[0];
     agregar({
       id: `insider-${t}-${f.fecha}`, tipo: 'senal', informativo: true, etiqueta, titulo: `Compras de directivos en ${t}`,
-      porque: `${f.insiders} directivos compraron por ${fmt.usd(f.monto)} el ${fmt.fecha(f.fecha)}; ${donde(t)}. Fuente: OpenInsider.${soloObs ? ' Regla R7 activa: no se abren tesis nuevas.' : ''}`,
+      porque: `${f.insiders} directivos compraron por ${fmt.usd(f.monto)} el ${fmt.fecha(f.fecha)}; ${donde(t)}. Fuente: OpenInsider.${soloObs ? ` La regla R7 (${(R.R7.politica || 'nuevas tesis').toLowerCase()}) está activa: no se abren tesis nuevas.` : ''}`,
     });
   }
 

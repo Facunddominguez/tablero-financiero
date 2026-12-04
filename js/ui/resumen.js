@@ -23,7 +23,7 @@ export function seccionResumen(ctx, { abierto = false, semana = null } = {}) {
   const abrir = () => {
     const d = dialogo(`Resumen del sábado ${fmt.fecha(r.id).slice(0, 5)}`, h('div.resumen-semana',
       cartera.length ? [h('h3', 'Tu cartera'), lista(cartera)] : null,
-      senales.length ? [h('h3', 'Señales explícitas'), lista(senales)] : null,
+      senales.length ? [h('h3', 'Recomendaciones y compras de directivos'), lista(senales)] : null,
       !cartera.length && !senales.length ? h('p.nota', 'Todo lo que trae este resumen ya está en «Esta semana».') : null,
       h('p.resumen-contexto', s.contexto),
       (r.avisos || []).map(a => h('p.nota', a)),

@@ -39,11 +39,10 @@ export const partirGrupo = g => ({ vistas: g.items.slice(0, A_LA_VISTA), resto: 
 // La categoría "otro" no se muestra (no dice nada): sin categoría visible, la línea queda sin ese dato.
 export const categoriaVisible = x => !x.categoria || x.categoria === 'otro' ? null : x.categoria;
 
-// Los filtros de arriba de la lista: qué grupos de empresas (y qué noticias) quedan.
-export const FILTROS = [['todas', 'Todas'], ['cartera', 'Tu cartera'], ['watchlist', 'Watchlist'], ['importantes', 'Muy importantes']];
+// Los filtros de arriba de la lista: qué noticias quedan. De quién son (lo que tenés o lo que solo seguís) lo decide cada parte del Radar: `deQuien`.
+export const deQuien = (grupos, de) => grupos.filter(g => de === 'cartera' ? g.en.includes('cartera') : !g.en.includes('cartera'));
+export const FILTROS = [['todas', 'Todas'], ['importantes', 'Muy importantes']];
 export function filtrarNoticias(grupos, filtro) {
-  if (filtro === 'cartera') return grupos.filter(g => g.en.includes('cartera'));
-  if (filtro === 'watchlist') return grupos.filter(g => g.en.includes('watchlist'));
   if (filtro === 'importantes') return grupos.map(g => ({ ...g, items: g.items.filter(x => x.materialidad >= 3) })).filter(g => g.items.length);
   return grupos;
 }

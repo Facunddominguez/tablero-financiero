@@ -1,4 +1,4 @@
-// Formularios del diario: predicciones, carteras fantasma y referencias de los satélites.
+// Formularios del diario: predicciones, empresas seguidas sin comprar y referencias de los satélites.
 import { h, fmt, fechas, aNumero } from '../util.js';
 import { dialogo, campo, entrada, boton } from './comun.js';
 import { contraReferencia, REFERENCIAS } from '../diario.js';
@@ -61,29 +61,29 @@ export function marcarPrediccion(ctx, paso) {
   return d;
 }
 
-// Botón para seguir como fantasma algo del Radar o de la watchlist.
+// Botón para seguir sin comprar algo del Radar o de la watchlist.
 export function botonFantasma(ctx, origen, ticker) {
   const e = ctx.estado, ya = (e.datos.fantasmas || []).filter(f => f.ticker === ticker && f.origen === origen).map(f => f.fecha).sort().at(-1);
-  if (ya) return h('small.desglose', `fantasma desde el ${fmt.fecha(ya)}`);
+  if (ya) return h('small.desglose', `Seguida sin comprar desde el ${fmt.fecha(ya)}`);
   return h('button.enlace.fantasma-seguir', { type: 'button', title: 'Anotalo sin comprar: después se compara con SPY', onclick: async () => {
-    await ctx.registrar({ tipo: 'fantasma', origen, ticker, fecha: e.hoy }, { tipo: 'decision', fecha: e.hoy, texto: `Fantasma: ${ticker} (${origen})` });
-  } }, 'Seguir como fantasma');
+    await ctx.registrar({ tipo: 'fantasma', origen, ticker, fecha: e.hoy }, { tipo: 'decision', fecha: e.hoy, texto: `Seguida sin comprar: ${ticker} (${origen})` });
+  } }, 'Seguir sin comprar');
 }
 
-// Cambiar el nombre, la fecha o los tickers de una cartera fantasma (grupo de compararFantasmas).
+// Cambiar el nombre, la fecha o los tickers de una seguida sin comprar (grupo de compararFantasmas).
 export function editarFantasma(ctx, g) {
   const e = ctx.estado;
   const fNombre = entrada({ inputmode: 'text', value: g.grupo || '', placeholder: 'Opcional: nombre de la cartera' });
   const fFecha = entrada({ type: 'date', inputmode: null, value: g.fecha, max: e.hoy });
   const fTickers = entrada({ inputmode: 'text', autocapitalize: 'characters', value: g.filas.map(f => f.ticker).join(', ') });
   const error = h('p.error', { role: 'alert' });
-  const d = dialogo('Editar la cartera fantasma', h('form.formulario', {
+  const d = dialogo('Editar la seguida sin comprar', h('form.formulario', {
     onsubmit: async ev => {
       ev.preventDefault();
       const lista = tickers(fTickers), nombre = fNombre.value.trim();
       if (!fFecha.value || !lista.length) { error.textContent = 'Completá la fecha y al menos un ticker. Para sacarla entera, usá Borrar.'; return; }
       await ctx.registrar({ tipo: 'fantasma_editar', clave: g.clave, grupo: nombre || (lista.length > 1 ? g.nombre : ''), fecha: fFecha.value, tickers: lista },
-        { tipo: 'decision', fecha: e.hoy, texto: `Editada la cartera fantasma ${nombre || g.nombre}: ${lista.join(', ')} desde el ${fmt.fecha(fFecha.value)}` });
+        { tipo: 'decision', fecha: e.hoy, texto: `Editada la seguida sin comprar ${nombre || g.nombre}: ${lista.join(', ')} desde el ${fmt.fecha(fFecha.value)}` });
       d.close();
     },
   },
@@ -92,9 +92,9 @@ export function editarFantasma(ctx, g) {
   return d;
 }
 
-// Borra una cartera fantasma entera, o un solo ticker de ella.
+// Borra una seguida sin comprar entera, o un solo ticker de ella.
 export async function borrarFantasma(ctx, g, ticker = null) {
-  const que = ticker ? `${ticker} de la cartera fantasma "${g.nombre}"` : `la cartera fantasma "${g.nombre}"`;
+  const que = ticker ? `${ticker} de «${g.nombre}» (seguidas sin comprar)` : `«${g.nombre}» de las seguidas sin comprar`;
   if (!confirm(`¿Quitar ${que}? Deja de compararse; tus datos reales no cambian.`)) return;
   await ctx.registrar({ tipo: 'fantasma_borrar', clave: g.clave, ...(ticker ? { ticker } : {}) }, { tipo: 'decision', fecha: ctx.estado.hoy, texto: `Quitado ${que}` });
 }

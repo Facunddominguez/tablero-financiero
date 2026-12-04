@@ -1,16 +1,20 @@
-// Pantalla Radar: resumen del sábado, noticias, compras de directivos por empresa y, plegado, el resto.
-import { h, fmt } from '../util.js';
-import { tabla, chip, aviso, boton, plegable } from './comun.js';
+// Pantalla Radar, en dos partes: «Tu cartera» (esta semana, noticias y directivos de lo que tenés) e «Ideas» (empresas que todavía no tenés).
+import { h, fmt, poner } from '../util.js';
+import { tabla, aviso, boton, plegable } from './comun.js';
 import { botonFantasma, nuevaPrediccion } from './diario.js';
 import { proyeccion } from '../motor.js';
 import { simular, textoHito } from '../simulacion.js';
 import { tickersPropios } from '../estado.js';
+import { ajustesRadar, nombreRegla } from '../ideas.js';
+import { conCedear } from '../directivos.js';
+import { seccionIdeas } from './ideas.js';
+import { compararFantasmas } from '../diario.js';
 import { seccionNoticias } from './noticias.js';
-import { seccionDirectivos, masSenalesDirectivos } from './directivos.js';
+import { seccionDirectivos } from './directivos.js';
 import { seccionResumen } from './resumen.js';
 import { seccionSemana } from './semana.js';
 import { estaSemana } from '../semana.js';
-import { seccionesDiario } from './informes.js';
+import { seccionPredicciones, seccionSeguidas } from './informes.js';
 
 // Cuándo se podría abrir una tesis nueva, con rango (misma simulación que Informes → Proyección).
 function cuandoTesis(e) {
@@ -24,18 +28,17 @@ function cuandoTesis(e) {
     t.cumplida ? null : h('a', { href: '#informes/proyeccion' }, 'Ver la proyección →'));
 }
 
-// Compras en grupo de la semana (OpenInsider): detrás de "Ver más señales".
-function comprasEnGrupo(ctx, marcas) {
-  const ins = ctx.estado.insiders || { filas: [] };
-  const filas = (ins.filas || []).slice().sort((a, b) => b.monto - a.monto);
+// Compras en grupo de la semana (OpenInsider): dentro de Ideas, plegado. Sin CEDEAR no se muestran salvo que se prenda en Configuración.
+function comprasEnGrupo(ctx) {
+  const e = ctx.estado, ins = e.insiders || { filas: [] }, aj = ajustesRadar(e), hay = conCedear(e), cedears = e.mercado?.cedears?.precios || {};
+  const mios = tickersPropios(e.posiciones);
+  const filas = (ins.filas || []).filter(f => !mios.has(f.ticker) && (aj.sinCedear || cedears[f.ticker] || hay.has(f.ticker))).sort((a, b) => b.monto - a.monto);
   return h('div',
-    h('h3', 'Compras en grupo · filtro de la semana'),
     filas.length ? tabla([
-      // Las marcas van debajo del nombre: así se ven en el celular sin deslizar la tabla.
-      { titulo: 'Ticker', celda: f => [h('strong.num', f.ticker), h('span.empresa', f.empresa), marcas(f.ticker), botonFantasma(ctx, 'radar', f.ticker)] },
-      { titulo: 'Insiders', num: 1, celda: f => fmt.num(f.insiders) },
+      // La empresa y su marca van juntas: así se ve en el celular sin deslizar la tabla.
+      { titulo: 'Empresa', celda: f => [h('strong.num', f.ticker), h('span.empresa', f.empresa), botonFantasma(ctx, 'radar', f.ticker)] },
+      { titulo: 'Directivos', num: 1, celda: f => fmt.num(f.insiders) },
       { titulo: 'Monto USD', num: 1, celda: f => fmt.num(f.monto) },
-      { titulo: 'Δ tenencia', num: 1, celda: f => f.delta_tenencia || '—' },
       { titulo: 'Fecha', num: 1, celda: f => fmt.fecha(f.fecha) },
     ], filas) : h('p.nota', 'No hay compras en grupo que cumplan el filtro esta semana.'),
     h('p.nota', { style: 'margin-top:.5rem' },
@@ -43,23 +46,18 @@ function comprasEnGrupo(ctx, marcas) {
       ins.url ? h('a', { href: ins.url, target: '_blank', rel: 'noopener noreferrer' }, 'Ver el filtro original') : null));
 }
 
-// La lista de seguimiento: lo que conviene mirar antes de abrir una tesis.
-async function watchlist(ctx, cedears) {
+// Cuánto cabe en la cartera y cuándo se podría abrir una tesis: lo que antes explicaba la tabla de la lista de seguimiento.
+async function cuantoCabe(ctx) {
   await ctx.cargar('argentina'); // la simulación de "cuándo se podría abrir una tesis" usa la historia de fondos y tasas
   const e = ctx.estado, d = e.datos;
   const R5 = d.reglas.find(r => r.id === 'R5'), R7 = d.reglas.find(r => r.id === 'R7'), pr = proyeccion(e);
   const total = (d.watchlist || []).reduce((a, w) => a + (w.max_inicial || 0), 0), enSpy = (d.watchlist || []).filter(w => /SPY/i.test(w.solapamiento || '')).length;
-  const partes = [`Abrir toda la lista sumaría ${fmt.pct(total, 0)} del largo plazo; el objetivo para todos los satélites juntos es ${fmt.pct(R5?.objetivo ?? 0, 0)} y hoy son ${fmt.pct(e.satelites_lp)}.`];
+  const partes = [`Abrir toda la lista sumaría ${fmt.pct(total, 0)} de tu largo plazo; el objetivo para todos los satélites juntos es ${fmt.pct(R5?.objetivo ?? 0, 0)} y hoy son ${fmt.pct(e.satelites_lp)}.`];
   if (pr.satelites_alerta) partes.push(pr.satelites_alerta.texto);
   if (R7?.max_tesis != null && e.tesis_activas >= R7.max_tesis) partes.push(`Hay ${e.tesis_activas} tesis abiertas y el máximo es ${R7.max_tesis}: para abrir una hay que cerrar otra.`);
   if (enSpy) partes.push(`${enSpy} de los ${d.watchlist.length} nombres ya están dentro de SPY.`);
   return [
-    tabla([
-      { titulo: 'Ticker', celda: w => [h('strong.num', w.ticker), h('span.empresa', `${w.tema} · prioridad ${w.prioridad}`), w.solapamiento ? h('span.marcas', chip('Solapa: ' + w.solapamiento, 'alerta')) : null, botonFantasma(ctx, 'watchlist', w.ticker)] },
-      { titulo: 'Máx. inicial', num: 1, celda: w => fmt.pct(w.max_inicial, 0) },
-      { titulo: 'CEDEAR', num: 1, celda: w => cedears[w.ticker] ? fmt.ars(cedears[w.ticker][0]) : '—' },
-    ], d.watchlist || []),
-    h('p.nota', { style: 'margin-top:.6rem' }, 'El máximo inicial es el tope de la primera compra, en % de la cartera de largo plazo, para cuando la regla R7 lo permita. ', partes.join(' ')),
+    h('p.nota', `La primera compra de cada nombre tiene un tope, en % de tu largo plazo, para cuando la regla ${nombreRegla(e, 'R7')} lo permita. `, partes.join(' ')),
     cuandoTesis(e)];
 }
 
@@ -75,28 +73,42 @@ function antesDeUnaTesis(ctx) {
     h('div.acciones.izq', boton('Anotar la predicción', () => nuevaPrediccion(ctx), 'chico'))];
 }
 
-export function vistaRadar(ctx, sub) {
-  const e = ctx.estado, d = e.datos;
-  const cedears = e.mercado?.cedears?.precios || {};
-  const watch = new Set((d.watchlist || []).map(w => w.ticker));
-  const mios = tickersPropios(e.posiciones);
-  const marcas = t => h('span.marcas',
-    mios.has(t) ? chip(mios.get(t) === t ? 'En tu cartera' : `En tu cartera (${mios.get(t)})`, 'acento') : null, cedears[t] ? chip('Hay CEDEAR', 'ok') : null,
-    watch.has(t) ? chip('En watchlist', 'acento') : null);
-
-  return h('div.vista.radar',
-    h('header.vista-cab', h('h1', 'Radar'), h('p.nota', 'Noticias, directivos y tu lista de seguimiento.')),
-    ctx.plan.solo_observacion ? aviso('Nuevas tesis bloqueadas por regla R7: solo observación.', 'alerta.fijo') : null,
-
+// "Tu cartera": lo que pasa con lo que tenés. "Esta semana" entra entera en la primera pantalla.
+function parteCartera(ctx, sub) {
+  const e = ctx.estado;
+  return [
+    ctx.plan.solo_observacion ? aviso(`Nuevas tesis bloqueadas por la regla ${nombreRegla(e, 'R7')}: solo observación.`, 'alerta.fijo') : null,
     seccionSemana(e),
     seccionResumen(ctx, { abierto: sub === 'resumen', semana: estaSemana(e) }),
-    seccionNoticias(e),
+    seccionNoticias(e, { de: 'cartera' }),
     seccionDirectivos(ctx),
+    h('div.plegables', plegable('Predicciones', () => seccionPredicciones(ctx), { abierto: sub === 'diario' }))];
+}
 
-    // lo que no es de lo que tenés o seguís, a un toque
-    plegable('Ver más señales', () => [masSenalesDirectivos(ctx), comprasEnGrupo(ctx, marcas)]),
+// "Ideas": empresas que todavía no tenés, una tarjeta por empresa.
+function parteIdeas(ctx) {
+  const n = compararFantasmas(ctx.estado).grupos.length;
+  return [
+    seccionIdeas(ctx),
     h('div.plegables',
-      plegable(`Watchlist · ${(d.watchlist || []).length} nombres`, () => watchlist(ctx, cedears)),
-      plegable('Antes de abrir una tesis nueva', () => antesDeUnaTesis(ctx)),
-      plegable('Predicciones y carteras fantasma', () => seccionesDiario(ctx), { abierto: sub === 'diario' })));
+      plegable('Noticias de lo que seguís', () => seccionNoticias(ctx.estado, { de: 'seguidas' })),
+      plegable('Compras en grupo de la semana', () => comprasEnGrupo(ctx)),
+      plegable(`Seguidas sin comprar · ${n}`, () => seccionSeguidas(ctx)),
+      plegable('Cuánto cabe y cuándo', () => cuantoCabe(ctx)),
+      plegable('Antes de abrir una tesis nueva', () => antesDeUnaTesis(ctx)))];
+}
+
+export function vistaRadar(ctx, sub) {
+  let parte = sub === 'ideas' ? 'ideas' : 'cartera';
+  const cuerpo = h('div.radar-cuerpo');
+  const PARTES = [['cartera', 'Tu cartera'], ['ideas', 'Ideas']];
+  const botones = PARTES.map(([k, t]) => h('button', { type: 'button', 'aria-pressed': String(k === parte), onclick: () => { parte = k; pintar(); } }, t));
+  const pintar = () => {
+    botones.forEach((b, i) => b.setAttribute('aria-pressed', String(PARTES[i][0] === parte)));
+    poner(cuerpo, parte === 'ideas' ? parteIdeas(ctx) : parteCartera(ctx, sub));
+  };
+  pintar();
+  return h('div.vista.radar',
+    h('header.vista-cab', h('h1', 'Radar'), h('div.conmutador.chico', { role: 'group', 'aria-label': 'Radar' }, botones)),
+    cuerpo);
 }

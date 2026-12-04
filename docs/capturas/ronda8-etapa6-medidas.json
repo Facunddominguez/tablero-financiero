@@ -1,0 +1,42 @@
+{
+ "etiqueta": "ronda8-etapa6",
+ "viewport": "390x844",
+ "medidas": [
+  {
+   "vista": "mes · Mes",
+   "alto_px": 1646,
+   "pantallas": 1.95,
+   "palabras": 167,
+   "numeros": 26,
+   "frase": "En noviembre perdiste USD 144 (−1,6% de tu plata)"
+  },
+  {
+   "vista": "mes · Año",
+   "deshabilitado": true
+  },
+  {
+   "vista": "mes · Desde el inicio",
+   "alto_px": 1646,
+   "pantallas": 1.95,
+   "palabras": 163,
+   "numeros": 27,
+   "frase": "Desde el 02/03/2026 ganaste USD 228 (+2,7% de tu plata)"
+  },
+  {
+   "vista": "radar · Tu cartera",
+   "alto_px": 1680,
+   "pantallas": 1.99,
+   "palabras": 249,
+   "numeros": 19,
+   "esta_semana_fin_px": 621
+  },
+  {
+   "vista": "radar · Ideas",
+   "alto_px": 1213,
+   "pantallas": 1.44,
+   "palabras": 175,
+   "numeros": 8
+  }
+ ],
+ "errores": []
+}

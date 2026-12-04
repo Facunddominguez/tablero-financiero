@@ -8,7 +8,9 @@ import { resolverCuenta, cuentaCierra } from './cuenta.js';
 import { fmt } from './util.js';
 import { estaSemana, fechaRelativa, sinRepetir, MAX_LINEAS } from './semana.js';
 import { estadoPublico } from './resumen.js';
-import { noticiasMateriales, filtrarNoticias, esNueva, cuantasNuevas, categoriaVisible, partirGrupo, A_LA_VISTA } from './noticias.js';
+import { ideas, nombreRegla, puedeAbrirHoy } from './ideas.js';
+import { fuerzaDirectivo, hojaFuerza } from './directivos.js';
+import { noticiasMateriales, filtrarNoticias, deQuien, esNueva, cuantasNuevas, categoriaVisible, partirGrupo, A_LA_VISTA } from './noticias.js';
 import { puenteDelPeriodo, periodoDeshabilitado, arrancaEnCero, modeloMes as modeloMesCon, flujosDelPeriodo, modeloBloques, cosasPorRevisar } from './informe_mes.js';
 
 export const HOY = '2026-11-30';
@@ -288,10 +290,10 @@ function etapa5() {
       igual([A_LA_VISTA, vistas.length, resto.length, g.items.length], [2, 2, 1, 3], 'dos a la vista y uno detrás');
       igual(vistas[0].materialidad, 3, 'primero lo más importante');
     }],
-    ['Noticias: filtros por tu cartera, watchlist y muy importantes', async () => {
+    ['Noticias: lo que tenés y lo que solo seguís van en partes distintas del Radar, y el filtro de muy importantes', async () => {
       const g = noticiasMateriales(e5());
-      igual(filtrarNoticias(g, 'cartera').map(x => x.ticker), ['NVDA'], 'tu cartera');
-      igual(filtrarNoticias(g, 'watchlist').map(x => x.ticker), ['KO'], 'watchlist');
+      igual(deQuien(g, 'cartera').map(x => x.ticker), ['NVDA'], 'lo que tenés');
+      igual(deQuien(g, 'seguidas').map(x => x.ticker).sort(), ['AAPL', 'KO'], 'lo que solo seguís');
       const imp = filtrarNoticias(g, 'importantes');
       si(imp.every(x => x.items.every(i => i.materialidad >= 3)) && imp.length === 2, 'solo las muy importantes: ' + imp.map(x => x.ticker));
       igual(filtrarNoticias(g, 'todas').length, g.length, 'todas');
@@ -305,6 +307,51 @@ function etapa5() {
   ];
 }
 
+function etapa6() {
+  const mundoIdeas = (ajustar) => { const m = mundo({ hoy: HOY4 }); if (ajustar) ajustar(m.e.datos); return m.e; };
+  return [
+    ['Ideas: una tarjeta por empresa y solo con CEDEAR de fábrica; las demás se cuentan y se prenden en Ajustes', async () => {
+      const e = mundoIdeas(), r = ideas(e, { solo_observacion: false });
+      igual(new Set(r.tarjetas.map(x => x.ticker)).size, r.tarjetas.length, 'una tarjeta por empresa');
+      si(r.tarjetas.length > 0 && r.tarjetas.every(x => x.hayCedear), 'todas con CEDEAR');
+      const e2 = mundoIdeas(d => { d.config = { ...d.config, radar_sin_cedear: true }; });
+      const r2 = ideas(e2, { solo_observacion: false });
+      si(r2.tarjetas.length >= r.tarjetas.length && r2.ocultas === 0, 'prendido: no queda nada oculto');
+      igual(r2.tarjetas.length, r.tarjetas.length + r.ocultas, 'lo oculto aparece al prender el ajuste');
+    }],
+    ['Ideas: las ventas de directivos en empresas que no tenés están apagadas de fábrica', async () => {
+      igual(ideas(mundoIdeas(), { solo_observacion: false }).ventas, [], 'sin ventas de fábrica');
+      const r = ideas(mundoIdeas(d => { d.config = { ...d.config, radar_ventas_ajenas: true }; }), { solo_observacion: false });
+      si(r.ajustes.ventasAjenas && Array.isArray(r.ventas), 'prendido muestra las ventas que haya');
+    }],
+    ['Directivos: Fuerte, Media o Débil, y el número solo en la hoja que explica la cuenta', async () => {
+      igual([fuerzaDirectivo(70).texto, fuerzaDirectivo(60).texto, fuerzaDirectivo(45).texto, fuerzaDirectivo(20).texto], ['Fuerte', 'Fuerte', 'Media', 'Débil'], 'umbral 60');
+      igual(fuerzaDirectivo(45, 45).texto, 'Fuerte', 'respeta el umbral del radar');
+      const h = hojaFuerza({ t: 'KO', puntaje: 71.4, partes: { oportunista: 0.8, cargo: null } });
+      si(h.lineas.some(l => /Puntaje/.test(l[0]) && l[1] === '71'), 'el número está en la hoja');
+      si(/Compra fuerte/.test(h.titulo) && h.lineas.some(l => l[1] === 'sin dato'), h.titulo);
+    }],
+    ['Ideas: "No hoy" nombra la regla y ningún código de regla va solo', async () => {
+      const e = mundoIdeas();
+      const a = puedeAbrirHoy(e, { solo_observacion: true }, null), b = puedeAbrirHoy(e, { solo_observacion: false }, null);
+      si(!a.puede && /R7 \(/.test(a.motivo), a.motivo);
+      for (const id of ['R1', 'R5', 'R7']) { const n = nombreRegla(e, id); si(n === id || /^R\d+ \([^)]+\)$/.test(n), n); }
+      si(b.puede || /R5 \(/.test(b.motivo), b.motivo);
+      si(!/\bR\d\b(?! \()/.test(a.motivo + b.motivo), 'sin código pelado');
+    }],
+    ['Radar: el vocabulario viejo no se ve ("fantasma", "criterio propio", "Máx. inicial", "Señal")', async () => {
+      let fs; try { fs = await import('node:fs'); } catch { return; }
+      const dir = new URL('./ui/', import.meta.url);
+      const textos = ['radar', 'ideas', 'directivos', 'noticias', 'semana', 'informes', 'diario'].map(n => fs.readFileSync(new URL(n + '.js', dir), 'utf8'));
+      // se mira solo lo que ve la persona: textos entre comillas y h('...') (no nombres de variables ni comentarios)
+      const visibles = textos.join('\n').split('\n').filter(l => !/^\s*\/\//.test(l)).map(l => l.replace(/\/\/.*$/, '')).join('\n');
+      for (const mala of [/[Cc]arteras? fantasmas?/, /criterio propio/i, /Máx\. inicial/, /'Señal'/, /Noticias, directivos y tu lista de seguimiento/]) {
+        si(!mala.test(visibles), 'sigue visible: ' + mala);
+      }
+    }],
+  ];
+}
+
 export function pruebasRonda8() {
-  return [...etapa1(), ...etapa2(), ...etapa3(), ...etapa4(), ...etapa5()];
+  return [...etapa1(), ...etapa2(), ...etapa3(), ...etapa4(), ...etapa5(), ...etapa6()];
 }

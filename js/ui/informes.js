@@ -3,6 +3,7 @@ import { h, fmt, fechas, suma } from '../util.js';
 import { costosAnuales, brechaAportes, resumenPeriodo } from '../finanzas.js';
 import { NOMBRE_GRUPO } from '../estado.js';
 import { riesgo } from '../riesgo.js';
+import { nombreRegla } from '../ideas.js';
 import { puntajePredicciones, compararFantasmas, contraReferencia, HORIZONTES } from '../diario.js';
 import { nuevaPrediccion, borrarPrediccion, editarFantasma, borrarFantasma, editarReferencias } from './diario.js';
 import { tablaSatelites } from './satelites.js';
@@ -63,8 +64,8 @@ function seccionReferencias(ctx) {
 }
 
 const ORIGEN = { radar: 'Radar', watchlist: 'Watchlist' };
-// Predicciones y carteras fantasma: es una sección de Radar (antes era una pestaña de Informes).
-export function seccionesDiario(ctx) {
+// Predicciones y seguidas sin comprar: es una sección de Radar (antes era una pestaña de Informes).
+function diario(ctx) {
   const e = ctx.estado, d = e.datos, p = puntajePredicciones(d.predicciones);
   const orden = (a, b) => a.vence < b.vence ? -1 : a.vence > b.vence ? 1 : 0;
   const abiertas = (d.predicciones || []).filter(x => typeof x.cumplio !== 'boolean').sort(orden);
@@ -77,7 +78,8 @@ export function seccionesDiario(ctx) {
     { titulo: 'Prob.', num: 1, celda: x => fmt.pct(x.probabilidad, 0) },
     { titulo: 'Vence', num: 1, celda: x => [fmt.fecha(x.vence), typeof x.cumplio !== 'boolean' && x.vence <= e.hoy ? h('div', chip('Falta marcarla', 'alerta')) : null] },
   ];
-  return [
+  return {
+    predicciones: [
     sec('Qué tan bien predecís',
       p.resueltas ? [
         h('div.resumen',
@@ -94,7 +96,9 @@ export function seccionesDiario(ctx) {
       h('div.acciones.izq.no-imprimir', { style: 'margin-top:.75rem' }, boton('Anotar una predicción', () => nuevaPrediccion(ctx), 'chico'))),
     abiertas.length ? sec('Abiertas', tabla(columnas, abiertas)) : null,
     cerradas.length ? sec('Resueltas', tabla([...columnas, { titulo: 'Resultado', celda: x => chip(x.cumplio ? 'Se cumplió' : 'No se cumplió', x.cumplio ? 'ok' : 'mal') }], cerradas)) : null,
-    sec('Carteras fantasma',
+  ],
+    seguidas: [
+    sec('Seguidas sin comprar',
       h('p.nota', 'Lo que anotaste sin comprar, contra SPY desde esa fecha. Se anota desde Radar.'),
       pedirSeries(fantasmas.faltan),
       fantasmas.grupos.map(g => h('div.fantasma-grupo',
@@ -105,8 +109,11 @@ export function seccionesDiario(ctx) {
           ...HORIZONTES.map(n => ({ titulo: `${n} ${n === 1 ? 'mes' : 'meses'}`, num: 1, celda: f => contra(f.plazos[n], 'SPY') })),
           { titulo: 'Hasta hoy', num: 1, celda: f => contra(f.hoy, 'SPY') },
         ], g.promedio ? [...g.filas, { ticker: 'Promedio', ...g.promedio }] : g.filas))),
-      fantasmas.grupos.length ? null : h('p.nota', 'Todavía no hay ninguna.'))];
+      fantasmas.grupos.length ? null : h('p.nota', 'Todavía no hay ninguna.'))],
+  };
 }
+export const seccionPredicciones = ctx => diario(ctx).predicciones;
+export const seccionSeguidas = ctx => diario(ctx).seguidas;
 
 // ---------- Trimestral ----------
 function trimestral(ctx) {
@@ -125,8 +132,8 @@ function trimestral(ctx) {
     sec('Checklist', h('ul.checklist',
       item(spy && yo.rend >= spy.rend, 'Benchmark', spy ? `Desde el inicio, tu cartera rinde ${fmt.pctSigno(tasa(yo))} ${cual} y SPY, con los mismos aportes, ${fmt.pctSigno(tasa(spy))}.${br.relevante ? ' Ojo: puede faltar cargar aportes.' : ''}` : 'Sin datos de benchmark todavía.'),
       item(!R.C3?.activa, 'Costos', `${fmt.pct(c.pct, 2)} del patrimonio medio en los últimos 12 meses (${fmt.usd(c.usd, 2)}).`),
-      item(!fuera.length && R.R5?.nivel === 'ok', 'Satélites', `${fuera.length ? `Fuera de su banda: ${fuera.map(p => `${p.ticker} ${fmt.pct(p.pct_lp)}`).join(', ')}. ` : 'Todos dentro de su banda. '}En total son ${fmt.pct(e.satelites_lp)} de largo plazo${R.R5 && R.R5.nivel !== 'ok' ? ` (regla R5 ${NIVEL[R.R5.nivel][0].toLowerCase()}: los satélites no reciben aportes)` : ''}.`),
-      item(true, 'Watchlist', `${(d.watchlist || []).length} nombres en seguimiento. ${R.R7?.activa ? 'Bloqueada por la regla R7: solo observación.' : 'Habilitada: máximo inicial por nombre según la tabla.'}`))),
+      item(!fuera.length && R.R5?.nivel === 'ok', 'Satélites', `${fuera.length ? `Fuera de su banda: ${fuera.map(p => `${p.ticker} ${fmt.pct(p.pct_lp)}`).join(', ')}. ` : 'Todos dentro de su banda. '}En total son ${fmt.pct(e.satelites_lp)} de largo plazo${R.R5 && R.R5.nivel !== 'ok' ? ` (regla ${nombreRegla(e, 'R5')} ${NIVEL[R.R5.nivel][0].toLowerCase()}: los satélites no reciben aportes)` : ''}.`),
+      item(true, 'Watchlist', `${(d.watchlist || []).length} nombres en seguimiento. ${R.R7?.activa ? `Bloqueada por la regla ${nombreRegla(e, 'R7')}: solo observación.` : 'Habilitada: primera compra de hasta el % de tu largo plazo que dice la tabla.'}`))),
     seccionOrigen(T, 'De dónde vino el resultado, desde el inicio'),
     seccionesArgentina(e),
     seccionClima(ctx),
@@ -136,7 +143,7 @@ function trimestral(ctx) {
     sec('Todas las reglas', tablaReglas(ctx.plan.reglas)),
     sec('Watchlist', tabla([
       { titulo: 'Ticker', celda: w => h('strong.num', w.ticker) }, { titulo: 'Tema', celda: w => w.tema }, { titulo: 'Prioridad', celda: w => w.prioridad },
-      { titulo: 'Máx. inicial', num: 1, celda: w => fmt.pct(w.max_inicial, 0) },
+      { titulo: 'Primera compra: hasta', num: 1, celda: w => `${fmt.pct(w.max_inicial, 0)} de tu largo plazo` },
     ], d.watchlist || [])));
 }
 

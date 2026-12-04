@@ -154,6 +154,7 @@ h2.sub { margin-top: 1.4rem; }
 .empresa-datos { font-size: .82rem; color: var(--tinta-2); grid-column: 1; }
 .empresa-puntaje { grid-column: 2; grid-row: 1 / span 2; font-size: 1.25rem; align-self: center; }
 .empresa-puntaje.alto { color: var(--acento); }
+.empresa-puntaje.fuerza { font-size: .95rem; }
 .empresa-fila .marcas { grid-column: 1 / -1; }
 .empresa-fila[open] > summary { padding-bottom: .3rem; }
 .puntaje summary { cursor: pointer; list-style: none; font-size: 1.25rem; }
@@ -582,7 +583,7 @@ dialog.dialogo.hoja-abajo { margin: auto auto 0; width: 100%; max-width: 34rem; 
 .esta-semana { display: grid; gap: .5rem; margin-bottom: .6rem; }
 .esta-semana h2 { margin: 0; }
 .semana { display: grid; gap: .6rem; }
-.semana-linea { display: grid; gap: .15rem; padding-bottom: .55rem; border-bottom: 1px solid var(--linea); }
+.semana-linea { display: grid; gap: .1rem; padding-bottom: .4rem; border-bottom: 1px solid var(--linea); }
 .semana-linea:last-child { border-bottom: 0; padding-bottom: 0; }
 .semana-linea p { margin: 0; }
 .semana-cuando { color: var(--tinta-2); font-size: .84rem; }
@@ -599,3 +600,16 @@ dialog.dialogo.hoja-abajo { margin: auto auto 0; width: 100%; max-width: 34rem; 
 .filtro:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .punto-nuevo { display: inline-block; width: .5rem; height: .5rem; margin-right: .35rem; border-radius: 50%; background: var(--acento); vertical-align: middle; }
 .noticias-leidas { margin: 0 0 .5rem; font-size: .84rem; color: var(--tinta-2); }
+
+/* Radar · Ideas (ronda 8): una tarjeta por empresa */
+.vista-cab .conmutador { margin-top: .5rem; }
+.ideas { display: grid; gap: .6rem; }
+.ideas h2 { margin: 0; }
+.ideas-lista { display: grid; gap: .8rem; }
+.idea { display: grid; gap: .3rem; padding: .8rem; border: 1px solid var(--linea); border-radius: 10px; }
+.idea p { margin: 0; font-size: .92rem; }
+.idea-cab { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .6rem; }
+.idea-etq { color: var(--tinta-2); }
+.idea-hoy.no { color: var(--baja); }
+.idea-acciones { margin-top: .3rem; }
+.fuerza.fuerte { color: var(--sube); font-weight: 600; } .fuerza.debil { color: var(--tinta-2); }

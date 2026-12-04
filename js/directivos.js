@@ -9,10 +9,25 @@ export const VENTANA_DIAS = 30;
 export const NOMBRE_RUTINA = { oportunista: 'oportunista', rutinaria: 'rutinaria', sin_historia: 'sin historia de 3 años' };
 export const NOMBRE_PARTE = { oportunista: 'No es de rutina', cargo: 'Cargo', tenencia: 'Cuánto sube su tenencia', tamano: 'Monto contra el tamaño', caida: 'Caída previa', cantidad: 'Cuántos compran' };
 
+// Ronda 8: la compra de un directivo se muestra como Fuerte, Media o Débil (el número de 0 a 100 vive en la hoja que explica la cuenta).
+// Fuerte desde el umbral del radar (60 de fábrica); Media desde dos tercios del umbral; Débil, menos.
+export function fuerzaDirectivo(puntaje, umbral = 60) {
+  return puntaje >= umbral ? { id: 'fuerte', texto: 'Fuerte' } : puntaje >= umbral * 2 / 3 ? { id: 'media', texto: 'Media' } : { id: 'debil', texto: 'Débil' };
+}
+// La hoja de una compra: el puntaje y lo que aportó cada parte.
+export function hojaFuerza(x, umbral = 60) {
+  const f = fuerzaDirectivo(x.puntaje, umbral);
+  return {
+    titulo: `Compra ${f.texto.toLowerCase()} de directivos · ${x.t}`,
+    lineas: [['Puntaje (de 0 a 100)', String(Math.round(x.puntaje))], ...Object.entries(x.partes || {}).map(([k, v]) => [NOMBRE_PARTE[k] || k, v == null ? 'sin dato' : fmt.pct(v, 0)])],
+    nota: `Es una medida del tablero, no de una fuente: suma qué tan fuera de la rutina es la compra, el cargo, cuánto sube su tenencia, el monto contra su tamaño, la caída previa y cuántos compran. Fuerte desde ${fmt.num(umbral)}; Media desde ${fmt.num(Math.round(umbral * 2 / 3))}; Débil, menos.`,
+  };
+}
+
 export const umbralRadar = e => supuestos(e).radar_directivos?.umbral ?? e.directivos?.umbral ?? 60;
 
 // Subyacentes de EE.UU. que tienen CEDEAR.
-const conCedear = e => new Set(Object.entries(e.ratios || {}).map(([t, i]) => ('usa' in i ? i.usa : t)).filter(Boolean));
+export const conCedear = e => new Set(Object.entries(e.ratios || {}).map(([t, i]) => ('usa' in i ? i.usa : t)).filter(Boolean));
 
 // Las compras de los últimos 30 días, con lo que sabe el tablero ahora: { accionables, otras }, por puntaje.
 export function comprasPuntuadas(e, hoy = e.hoy) {

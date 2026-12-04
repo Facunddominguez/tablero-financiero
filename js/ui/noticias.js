@@ -1,7 +1,7 @@
 // Noticias en pantalla: las materiales por empresa (Radar). Una noticia por hecho, fechas relativas, un punto en lo nuevo y filtros.
 import { h, fmt, poner } from '../util.js';
 import { chip } from './comun.js';
-import { noticiasMateriales, usoIA, porReglas, fuentesDe, NOMBRE_MATERIALIDAD, categoriaVisible, filtrarNoticias, FILTROS, esNueva, cuantasNuevas, partirGrupo } from '../noticias.js';
+import { noticiasMateriales, usoIA, porReglas, fuentesDe, NOMBRE_MATERIALIDAD, categoriaVisible, filtrarNoticias, deQuien, FILTROS, esNueva, cuantasNuevas, partirGrupo } from '../noticias.js';
 import { fechaRelativa } from '../semana.js';
 
 const CLAVE_VISTAS = 'tablero.noticias_vistas';
@@ -24,8 +24,9 @@ function noticia(x, e, vistas) {
     h('p.noticia-meta', fechaRelativa(x.fecha, e.hoy), cat ? ` · ${cat}` : null, ' · ', enlaceFuente(x), porReglas(x) ? [' · ', h('span', { title: 'Clasificada sin IA, con ítems del 8-K y palabras clave' }, 'por reglas')] : null));
 }
 
-export function seccionNoticias(e) {
-  const todos = noticiasMateriales(e), uso = usoIA(e);
+// `de`: 'cartera' (lo que tenés) o 'seguidas' (lo que solo seguís: watchlist y seguidas sin comprar).
+export function seccionNoticias(e, { de = 'cartera' } = {}) {
+  const todos = deQuien(noticiasMateriales(e), de), uso = usoIA(e);
   const total = e.noticias?.items?.length || 0;
   const reglas = todos.some(g => g.items.some(porReglas));
   let filtro = 'todas', vistas = leerVistas();
@@ -42,8 +43,8 @@ export function seccionNoticias(e) {
   };
   pintar();
   return h('section.noticias',
-    h('h2', 'Noticias importantes · últimos 30 días'),
+    h('h2', de === 'cartera' ? 'Noticias de lo que tenés · 30 días' : 'Noticias de lo que seguís · 30 días'),
     !e.noticias ? h('p.nota', 'Todavía no hay noticias: aparecen cuando la app publica qué seguir (al sincronizar) y corre la actualización.')
       : [todos.length ? [chips, marcar] : null, cuerpo],
-    e.noticias ? h('p.nota', `Solo materialidad 2 o más, de ${fmt.num(total)} guardadas (SEC EDGAR y Google News). Un mismo hecho contado por varias fuentes es una sola noticia.${reglas ? ' «Por reglas»: no la leyó una IA.' : ''}${uso.costo_usd > 0 ? ` IA en 30 días: USD ${fmt.num(uso.costo_usd, 3)}.` : ''}`) : null);
+    e.noticias && de === 'cartera' ? h('p.nota', `${reglas ? '«Por reglas»: no la leyó una IA.' : ''}${uso.costo_usd > 0 ? ` IA en 30 días: USD ${fmt.num(uso.costo_usd, 3)}.` : ''}`) : null);
 }
