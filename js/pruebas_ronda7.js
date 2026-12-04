@@ -334,7 +334,7 @@ function etapa3() {
       const { e } = mundoQuieto(valores), [salto] = saltosDeHistoria(e);
       si(salto && salto.usd > 600 && salto.usd < 740, JSON.stringify(salto));
       const [aviso] = avisosDeSalto(e, periodosDe(e).mes, saltosDeHistoria(e));
-      si(/^El 20\/11 subió USD\s[\d.]+ y los precios no lo explican\.$/.test(aviso.texto) && aviso.pregunta === '¿Falta cargar un aporte?' && aviso.cargar === 'aporte_historico', JSON.stringify(aviso));
+      si(/^Entre el 10\/11 y el 20\/11, tu cartera quedó USD\s[\d.]+ por encima de lo que explican los precios\.$/.test(aviso.texto) && aviso.pregunta === '¿Falta cargar un aporte?' && aviso.cargar === 'aporte_historico', JSON.stringify(aviso));
       // con el aporte cargado (en esa fecha) ya no hay salto
       const { e: con } = mundoQuieto(valores, { eventos: [{ id: 901, ts: '2026-11-20T15:00:00.000Z', tipo: 'aporte_historico', fecha: '2026-11-20', usd: 700 }] });
       igual(saltosDeHistoria(con), [], 'el aporte cargado lo explica');
@@ -348,7 +348,7 @@ function etapa3() {
       si(saltos.length >= 3, `hay más de dos saltos: ${saltos.length}`);
       const avisos = avisosDeSalto(e, R, saltos);
       igual(avisos.length, 2, 'como mucho dos');
-      si(Math.abs(avisos[0].usd) >= Math.abs(avisos[1].usd) && avisos[0].baja && /^El \d\d\/11 bajó USD\s[\d.]+ y los precios no lo explican\.$/.test(avisos[0].texto), JSON.stringify(avisos[0]));
+      si(Math.abs(avisos[0].usd) >= Math.abs(avisos[1].usd) && avisos[0].baja && /^Entre el \d\d\/11 y el \d\d\/11, tu cartera quedó USD\s[\d.]+ por debajo de lo que explican los precios\.$/.test(avisos[0].texto), JSON.stringify(avisos[0]));
       igual(avisos.map(a => [a.pregunta, a.accion]), [['¿Sacaste plata?', 'Cargar retiro'], ['¿Sacaste plata?', 'Cargar retiro']], 'una baja pregunta por un retiro');
       // "Fue otra cosa": se guarda como evento y ese salto no vuelve a avisarse
       const { e: visto } = mundoQuieto(valores, { eventos: [{ id: 903, ts: '2026-11-30T15:00:00.000Z', tipo: 'salto_descartado', fecha: HOY, hasta: avisos[0].fecha }] });

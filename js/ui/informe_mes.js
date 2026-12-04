@@ -1,7 +1,7 @@
 // Informes → Mes: un solo informe, con selector de período. Dibuja lo que arma js/informe_mes.js (puro).
 import { h, fmt, fechas, suma, poner } from '../util.js';
 import { costosAnuales, historiaCartera, resumenPeriodo, saltosDeHistoria } from '../finanzas.js';
-import { chip, boton, NIVEL, cargarScript, CDN, coloresSeries, signoClase, explicable, ayudaExplicable, dialogo, cuerpoHoja } from './comun.js';
+import { chip, boton, NIVEL, cargarScript, CDN, coloresSeries, signoClase, explicable, ayudaExplicable, dialogo, cuerpoHoja, abrirHoja } from './comun.js';
 import { PERIODOS, modeloMes, periodoDeshabilitado, avisoHistoria, origenResultado, partesOrigen, seriesGrafico, resumenReglas, costosMes, queSeHizo, hojasAnexo } from '../informe_mes.js';
 
 const color = (n, txt) => h('span.' + (signoClase(n) || 'plano'), txt);
@@ -121,7 +121,7 @@ function detalleHistoria(ctx, a, cerrar) {
 // Un salto que los precios no explican pregunta por un retiro (o por un aporte que falta); "Fue otra cosa" lo descarta para siempre.
 function detalleSalto(ctx, s, cerrar) {
   return h('div.revisar-item', { dataset: { salto: s.fecha } },
-    h('p', h('strong', `El ${s.fechaCorta} ${s.baja ? 'bajó' : 'subió'} ≈ ${fmt.usd(s.usd)} y los precios no lo explican. `), s.pregunta),
+    h('p', h('strong', s.texto), ' ', s.pregunta, ' ', h('button.enlace', { type: 'button', onclick: () => abrirHoja(s.hoja) }, 'Ver la cuenta')),
     h('div.acciones.izq',
       boton(s.accion, () => { cerrar(); ctx.menu('movimiento', s.cargar === 'retiro' ? { tipo: 'retiro', fecha: s.fecha, usd: s.usd, descontar: false } : { tipo: 'aporte_historico', fecha: s.fecha, usd: s.usd }); }, 'chico.primario'),
       boton('Fue otra cosa', () => { cerrar(); ctx.registrar({ tipo: 'salto_descartado', fecha: ctx.estado.hoy, hasta: s.fecha }); }, 'chico.fantasma')));

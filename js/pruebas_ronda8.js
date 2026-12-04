@@ -4,10 +4,11 @@ import { igual, si, cerca, mundo } from './pruebas_ronda2.js';
 import { periodosDe, textos } from './pruebas_ronda6.js';
 import { MUNDOS, mundoCasoSalto } from './pruebas_ronda7.js';
 import { casoSalto } from './pruebas_ronda7.js';
-import { valuar, aplicarEventos } from './estado.js';
+import { valuar, aplicarEventos, snapshotDe } from './estado.js';
+import { ejemplo } from './ejemplo.js';
 import { mundoSatelites } from './pruebas_ronda5.js';
 import { planificador } from './motor.js';
-import { historiaCartera, rendimientoPorBloque, rendimientoPorActivo, saltosDeHistoria } from './finanzas.js';
+import { historiaCartera, rendimientoPorBloque, rendimientoPorActivo, saltosDeHistoria, sinRuedaByma, explicadoPorPrecios } from './finanzas.js';
 import { resolverCuenta, cuentaCierra } from './cuenta.js';
 import { fmt } from './util.js';
 import { estaSemana, fechaRelativa, sinRepetir, MAX_LINEAS } from './semana.js';
@@ -15,7 +16,7 @@ import { estadoPublico } from './resumen.js';
 import { ideas, nombreRegla, puedeAbrirHoy } from './ideas.js';
 import { fuerzaDirectivo, hojaFuerza } from './directivos.js';
 import { noticiasMateriales, filtrarNoticias, deQuien, esNueva, cuantasNuevas, categoriaVisible, partirGrupo, A_LA_VISTA } from './noticias.js';
-import { problemaDeRegla, resumenReglas } from './informe_mes.js';
+import { problemaDeRegla, resumenReglas, avisosDeSalto } from './informe_mes.js';
 import { evaluarReglas } from './motor.js';
 import { puenteDelPeriodo, periodoDeshabilitado, arrancaEnCero, modeloMes as modeloMesCon, flujosDelPeriodo, modeloBloques, cosasPorRevisar } from './informe_mes.js';
 
@@ -200,7 +201,7 @@ function etapa3() {
       si(m.revisar && /^\d+ cosas? por revisar: .*≈/.test(m.revisar.linea), JSON.stringify(m.revisar));
       igual(m.revisar.n, m.revisar.items.length, 'n es lo que hay');
       si(m.revisar.items.filter(x => x.salto).length === m.saltos.length && m.saltos.length >= 1, 'cada salto es una cosa por revisar');
-      si(/baja de ≈\sUSD\s\d/.test(m.revisar.linea) || /suba de ≈\sUSD\s\d/.test(m.revisar.linea), m.revisar.linea);
+      si(/≈\sUSD\s\d+ por (debajo|encima) de lo que explican los precios \(\d\d\/\d\d al \d\d\/\d\d\)/.test(m.revisar.linea), m.revisar.linea);
       // con la historia que no cierra, también entra a la misma línea (primero la historia, después los saltos)
       const r = cosasPorRevisar({ desfase: -518, cierre: { fecha: '2026-11-10' } }, m.saltos), r2 = cosasPorRevisar({ desfase: 330, cierre: { fecha: '2026-11-10' } }, []);
       si(r.items[0].id === 'historia' && r.n === 1 + m.saltos.length && /^\d cosas por revisar: ≈\sUSD\s518 que desaparecieron, /.test(r.linea), r.linea);
@@ -420,7 +421,7 @@ function etapa8() {
     }],
     ['Medidas de las pantallas (390×844, datos de ejemplo): Mes en 2,5 pantallas, 250 palabras y 30 números; cada parte del Radar en 2 pantallas; "Esta semana" en la primera', async () => {
       let fs; try { fs = await import('node:fs'); } catch { return; }
-      const archivo = new URL('../docs/capturas/ronda8-ajustes-medidas.json', import.meta.url);
+      const archivo = new URL('../docs/capturas/ronda8-1-cierre-medidas.json', import.meta.url);
       if (!fs.existsSync(archivo)) return; // lo escribe tools/capturas_ronda8.mjs al sacar las capturas (necesita un navegador)
       const M = JSON.parse(fs.readFileSync(archivo, 'utf8'));
       igual(M.errores, [], 'sin errores de consola');
@@ -476,6 +477,101 @@ function etapa9() {
   ];
 }
 
+// ---------- Ronda 8.1: saltos falsos por feriados ----------
+// El caso real: el lunes 23/11/2026 fue feriado en Argentina y el registro diario quedó con los precios en pesos y el MEP del viernes, mientras el histórico de
+// EE.UU. se movió; el martes los precios en pesos se pusieron al día. Acá, el histórico sube 25% desde el 23/11, los registros siguen los precios en cada día hábil
+// (casoSalto) y el del feriado es una copia del viernes. `saltos`: lo que de verdad pasó en cada tramo hábil (fechas 16, 18, 20, 24, 27/11 y hoy).
+function mundoFeriado({ feriado = true, saltos = [0, 0, 0, 0, 0, 0], repetido = true } = {}) {
+  return mundo({ hoy: HOY, ajustar: x => {
+    const h = x.ext.historico;
+    h.fechas.forEach((f, i) => { if (f >= '2026-11-23') for (const k of Object.keys(h.series)) if (h.series[k][i] != null) h.series[k][i] *= 1.25; });
+    casoSalto(x, { hoy: HOY, fechas: ['2026-11-16', '2026-11-18', '2026-11-20', '2026-11-24', '2026-11-27', HOY], saltos });
+    if (repetido) x.datos.snapshots['2026-11-23'] = { ...x.datos.snapshots['2026-11-20'] };
+    if (feriado) x.ext.feriadosAr.feriados['2026-11-23'] = { nombre: 'Día de la Soberanía Nacional (20/11)', tipo: 'trasladable' };
+  } }).e;
+}
+
+function etapa10() {
+  return [
+    ['Saltos: un registro de un feriado argentino (con los precios del viernes) no es punta de un tramo; se compara el hábil anterior con el siguiente', async () => {
+      const sin = mundoFeriado({ feriado: false, saltos: [0, 0, 0, -600, 0, 0] }), con = mundoFeriado({ saltos: [0, 0, 0, -600, 0, 0] });
+      igual(saltosDeHistoria(sin).map(s => [s.desde, s.f]), [['2026-11-20', '2026-11-23']], 'sin el calendario, el registro del feriado inventa un salto');
+      igual(saltosDeHistoria(con).map(s => [s.desde, s.f, Math.round(s.usd)]), [['2026-11-20', '2026-11-24', -600]], 'con el feriado, un solo tramo del 20/11 al 24/11 y con su monto real');
+      igual(sinRuedaByma(con.feriados, '2026-11-23'), true, 'el feriado argentino');
+      igual([sinRuedaByma(con.feriados, '2026-11-21'), sinRuedaByma(con.feriados, '2026-11-22')], [true, true], 'el fin de semana');
+      igual(sinRuedaByma(con.feriados, '2026-11-24'), false, 'un día hábil');
+      // sin ningún salto de verdad, el feriado con la puesta al día del martes no deja ningún aviso
+      igual(saltosDeHistoria(mundoFeriado()), [], 'sin salto');
+    }],
+    ['Saltos: con el calendario real de data/feriados_ar.json, el 23/11/2026 (Día de la Soberanía) y los fines de semana no tienen rueda', async () => {
+      let fs; try { fs = await import('node:fs'); } catch { return; }
+      const ar = JSON.parse(fs.readFileSync(new URL('../data/feriados_ar.json', import.meta.url), 'utf8')), cal = { argentina: ar };
+      igual([sinRuedaByma(cal, '2026-11-23'), sinRuedaByma(cal, '2026-11-20'), sinRuedaByma(cal, '2026-11-24'), sinRuedaByma(cal, '2026-11-28')], [true, false, false, true], 'feriado, viernes, martes y sábado');
+      igual(sinRuedaByma(cal, '2026-12-07'), false, 'un día puente sí tiene rueda (no liquida, pero opera)');
+    }],
+    ['Saltos: con el mercado y el calendario reales del 20, 23 y 24/11/2026, el feriado con los precios del viernes y la puesta al día del martes no deja ningún salto', async () => {
+      let fs; try { fs = await import('node:fs'); } catch { return; }
+      const leer = r => JSON.parse(fs.readFileSync(new URL(r, import.meta.url), 'utf8'));
+      const F = leer('../tools/grabadas/mercado_feriado_23_nov_2026.json'), ar = leer('../data/feriados_ar.json');
+      // los registros diarios de cada día: lo que valen los papeles de js/ejemplo.js con el mercado que guardó la corrida de ese día
+      const snaps = {};
+      for (const f of Object.keys(F.dias)) { const x = ejemplo({ hoy: f }); x.ext.mercado = F.dias[f]; snaps[f] = snapshotDe(valuar(aplicarEventos(x.datos), { ...x.ext, historico: F.historico }, f)); }
+      igual([snaps['2026-11-20'].mep, snaps['2026-11-23'].mep], [snaps['2026-11-20'].mep, snaps['2026-11-20'].mep], 'el MEP del feriado es el del viernes');
+      si(F.dias['2026-11-23'].cedears.precios.SPY[0] === F.dias['2026-11-20'].cedears.precios.SPY[0] && F.dias['2026-11-24'].cedears.precios.SPY[0] > 1.03 * F.dias['2026-11-20'].cedears.precios.SPY[0], 'precios en pesos: iguales el lunes y +4% el martes');
+      const mundoReal = (cambios = {}) => { const x = ejemplo({ hoy: '2026-11-24' }); x.ext.mercado = F.dias['2026-11-24']; x.ext.historico = F.historico; x.ext.feriadosAr = ar; x.datos.snapshots = JSON.parse(JSON.stringify(snaps)); cambios.antes?.(x); return valuar(aplicarEventos(x.datos), x.ext, '2026-11-24'); };
+      const e = mundoReal(), ex = explicadoPorPrecios(e);
+      si(Math.abs(snaps['2026-11-23'].t - snaps['2026-11-20'].t) < 0.01 * snaps['2026-11-20'].t && ex('2026-11-20', '2026-11-23') > 100, `el registro del feriado casi no se movió (${snaps['2026-11-23'].t - snaps['2026-11-20'].t}) y los precios de EE.UU. "explican" ${ex('2026-11-20', '2026-11-23')}: sin la corrección sería un salto`);
+      igual(saltosDeHistoria(e), [], 'ningún salto');
+      // con el calendario sin el feriado, el registro del 23/11 vuelve a ser punta de un tramo y la compensación es lo único que evita el aviso
+      igual(sinRuedaByma(e.feriados, '2026-11-23'), true, 'el 23/11 no tuvo rueda');
+      // una salida de plata de verdad ese martes, además, sí aparece: en un solo tramo, del 20/11 al 24/11
+      const retiro = mundoReal({ antes: x => { x.datos.snapshots['2026-11-24'].t -= 600; } });
+      const [salto, ...otros] = saltosDeHistoria(retiro);
+      si(salto && otros.length === 0 && salto.desde === '2026-11-20' && salto.f === '2026-11-24' && salto.usd < -500 && salto.usd > -650, JSON.stringify([salto, otros]));
+    }],
+    ['Saltos: uno de verdad en un día hábil se sigue marcando, con o sin feriados cerca', async () => {
+      const e = mundoFeriado({ repetido: false, saltos: [0, 0, 0, 0, -480, 0] });
+      igual(saltosDeHistoria(e).map(s => [s.f, Math.round(s.usd)]), [['2026-11-27', -480]], 'el retiro del 27/11');
+      igual(saltosDeHistoria(mundoCasoSalto().e).length, 2, 'los dos de siempre (12/11 y 24/11)');
+    }],
+    ['Saltos: dos seguidos de signo contrario que juntos no pasan el umbral no se avisan; si juntos pasan, se avisan los dos', async () => {
+      // -480 el 12/11 y +480 el 19/11: se compensan en el tramo del 9/11 al 19/11
+      const mundoDos = saltos => mundo({ hoy: HOY, ajustar: x => casoSalto(x, { hoy: HOY, saltos }) }).e;
+      igual(saltosDeHistoria(mundoDos([0, 0, -480, 480, 0, 0])), [], 'se compensan: ninguno');
+      // -480 y +100: juntos quedan en -380, que pasa el umbral: se marcan los dos
+      igual(saltosDeHistoria(mundoDos([0, 0, -480, 250, 0, 0])).map(s => s.f).sort(), ['2026-11-12', '2026-11-19'], 'no se compensan: los dos');
+      // del mismo signo no se unen nunca
+      igual(saltosDeHistoria(mundoDos([0, 0, -480, -480, 0, 0])).length, 2, 'dos bajas');
+    }],
+    ['Saltos: el aviso dice lo que mide ("quedó USD x por debajo/encima de lo que explican los precios" entre dos fechas) y su hoja trae la cuenta con los números', async () => {
+      const { e } = mundoCasoSalto(), avisos = avisosDeSalto(e, periodosDe(e).mes, saltosDeHistoria(e));
+      igual(avisos.length, 2, 'los dos saltos del caso');
+      const baja = avisos.find(a => a.baja), suba = avisos.find(a => !a.baja);
+      si(/^Entre el \d\d\/11 y el 12\/11, tu cartera quedó USD\s480 por debajo de lo que explican los precios\.$/.test(baja.texto), baja.texto);
+      si(/^Entre el \d\d\/11 y el 24\/11, tu cartera quedó USD\s350 por encima de lo que explican los precios\.$/.test(suba.texto), suba.texto);
+      igual([baja.pregunta, suba.pregunta], ['¿Sacaste plata?', '¿Falta cargar un aporte?'], 'las preguntas de siempre');
+      for (const a of avisos) {
+        const c = a.hoja.cuentas[0];
+        si(cuentaCierra(c, 0.01), `${a.fechaCorta}: da ${resolverCuenta(c)} y muestra ${c.total.valor}`);
+        igual(c.filas.map(f => f.etq).slice(0, 2), ['Cambió el valor de tu cartera', 'Lo que explican los precios'], 'primero el cambio y lo que explican los precios');
+        cerca(c.total.valor, a.baja ? -a.usd : a.usd, 1e-9, 'la diferencia es el monto del aviso');
+        si(!/bajó|subió|no lo explican/.test(textos(a)), 'nada del texto viejo');
+      }
+      // con un retiro y un cobro cargados, la cuenta los muestra
+      const { e: con } = mundoCasoSalto({}, [{ id: 801, ts: '2026-11-12T15:00:00.000Z', tipo: 'retiro', fecha: '2026-11-12', usd: 100, descontar: false }]);
+      const c = avisosDeSalto(con, periodosDe(con).mes, saltosDeHistoria(con)).find(a => a.baja).hoja.cuentas[0];
+      si(c.filas.some(f => f.etq === 'Aportes y retiros cargados' && f.valor === -100) && cuentaCierra(c, 0.01), JSON.stringify(c.filas));
+      const linea = modeloMesCon(e, periodosDe(e).mes, 'mes', historiaCartera(e), saltosDeHistoria(e)).revisar.linea;
+      si(/por debajo de lo que explican los precios \(\d\d\/11 al 12\/11\)/.test(linea) && !/una baja|una suba/.test(linea), linea);
+    }],
+    ['SPY: la hoja de la comparación dice que la inflación de EE.UU. afecta igual a tu cartera y a SPY', async () => {
+      const { e } = mundo({ hoy: HOY }), m = modeloMes(e, periodosDe(e).mes, 'mes');
+      si(m.hojas.comparacion.parrafos.includes('La inflación de EE.UU. afecta igual a tu cartera y a SPY: no cambia la diferencia.'), JSON.stringify(m.hojas.comparacion.parrafos));
+      igual(m.hojas.comparacion.parrafos.length, 1, 'una sola línea');
+    }],
+  ];
+}
+
 export function pruebasRonda8() {
-  return [...etapa1(), ...etapa2(), ...etapa3(), ...etapa4(), ...etapa5(), ...etapa6(), ...etapa7(), ...etapa8(), ...etapa9()];
+  return [...etapa1(), ...etapa2(), ...etapa3(), ...etapa4(), ...etapa5(), ...etapa6(), ...etapa7(), ...etapa8(), ...etapa9(), ...etapa10()];
 }
