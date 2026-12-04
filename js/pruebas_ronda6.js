@@ -138,15 +138,15 @@ function etapa3() {
           // y en porcentaje (por tiempo), en la segunda cuenta de la misma hoja: sigue sumando el rendimiento de siempre
           cerca(resolverCuenta(o.hoja.cuentas[1]), yo.rend, 1e-12, `${nombre} · ${per}: la cuenta en porcentaje`);
           const m = modeloMes(e, R, per);
-          si(m.hojas.origen === o.hoja || textos(m.hojas.origen) === textos(o.hoja), 'la hoja de la barra es la del modelo');
+          si(textos(m.hojas.bloques.cuentas[1]) === textos(o.hoja.cuentas[0]), 'la hoja del total de los bloques trae esta cuenta');
         }
       }
     }],
-    ['Mes: la explicación del canje está una sola vez (en la hoja de la barra) y con los dos nombres', async () => {
+    ['Mes: la explicación del canje está una sola vez (en la hoja del total de los bloques) y con los dos nombres', async () => {
       const { e } = mundoConRegistros();
-      const m = modeloMes(e, periodosDe(e).mes, 'mes'), o = m.hojas.origen;
-      si(/CCL/.test(o.nota) && /MEP/.test(o.nota) && o.cuentas[0].filas.map(f => f.etq).join() === 'Precio de tus papeles,Dólar de los CEDEAR', 'qué es, y los dos nombres');
-      si(o.cuentas[0].filas.every(f => f.unidad === 'usd'), 'la barra está en dólares');
+      const m = modeloMes(e, periodosDe(e).mes, 'mes'), o = m.hojas.bloques;
+      si(/CCL/.test(o.nota) && /MEP/.test(o.nota) && o.cuentas[1].filas.map(f => f.etq).join() === 'Precio de tus papeles,Dólar de los CEDEAR', 'qué es, y los dos nombres');
+      si(o.cuentas[1].filas.every(f => f.unidad === 'usd'), 'la barra está en dólares');
       si(/^de [+−]?\d/.test(o.lineas[0][1]) && / a [+−]?\d/.test(o.lineas[0][1]), 'de cuánto a cuánto pasó: ' + o.lineas[0][1]);
       for (const k of ['resultado', 'comparacion', 'patrimonio', 'aportes']) si(!/contado con liqui/.test(textos(m.hojas[k])), `la explicación del canje no se repite en "${k}"`);
       si(!/Efecto canje|Activos/.test(textos(m)), 'los nombres viejos no aparecen');
@@ -169,25 +169,25 @@ function etapa4() {
     }],
     ['Por bloque: una fila por bloque con ganaste o perdiste, la tasa anual y si le ganó a SPY; la hoja trae costó, vale, antigüedad y tasas', async () => {
       for (const [nombre, hacer] of Object.entries(MUNDOS)) {
-        const { e } = hacer(), crudas = rendimientoPorBloque(e), filas = modeloBloques(crudas);
+        const { e } = hacer(), crudas = rendimientoPorBloque(e).filter(f => !/^Largo plazo/.test(f.nombre)), filas = modeloBloques(rendimientoPorBloque(e));
         igual(filas.map(f => f.nombre), crudas.map(f => f.nombre.replace(' (todo)', '')), nombre + ': los bloques');
-        si(['Largo plazo', 'Núcleo', 'Satélites', 'YPF'].every(n => filas.some(f => f.nombre === n)), nombre + ': largo plazo, núcleo, satélites y YPF');
+        si(['Núcleo', 'Satélites', 'YPF'].every(n => filas.some(f => f.nombre === n)) && !filas.some(f => /Largo plazo/.test(f.nombre)), nombre + ': núcleo, satélites y YPF, sin la fila de largo plazo');
         filas.forEach((f, i) => {
           const c = crudas[i];
           cerca(f.ganancia, c.valor - c.costo, 1e-9, `${nombre} · ${f.nombre}: ganancia`);
-          si(f.leGano === (c.reciente ? null : c.xirr >= c.xirr_spy), `${nombre} · ${f.nombre}: le ganó a SPY`);
+          si(f.leGano === (c.anual_valido && !c.reciente ? c.xirr >= c.xirr_spy : null), `${nombre} · ${f.nombre}: le ganó a SPY`);
           const [res, anual] = f.hoja.cuentas;
           si(res.total.etq === (f.ganancia < 0 ? 'Perdiste' : 'Ganaste') && cuentaCierra(res), `${nombre} · ${f.nombre}: la cuenta en USD`);
           si(res.filas.map(x => x.etq).join() === 'Vale hoy,Costó', 'vale y costó');
-          if (!f.reciente) { cerca(resolverCuenta(anual), c.xirr, 1e-9, `${nombre} · ${f.nombre}: la cuenta de la tasa`); si(f.tasa === c.xirr, 'la tasa anual'); }
-          si(f.hoja.lineas.some(([t]) => t === 'Antigüedad media') && (f.reciente || (f.hoja.lineas.some(([t]) => /núcleo/.test(t)) && f.hoja.lineas.some(([t]) => /SPY/.test(t)))), `${nombre} · ${f.nombre}: antigüedad y las dos comparaciones`);
+          if (f.anual) { cerca(resolverCuenta(anual), c.xirr, 1e-9, `${nombre} · ${f.nombre}: la cuenta de la tasa`); si(f.tasa === c.xirr, 'la tasa anual'); } else { cerca(resolverCuenta(anual), c.desde_compra, 1e-9, `${nombre} · ${f.nombre}: la cuenta desde la compra`); si(f.tasa === null, 'sin tasa por año con menos de un año'); }
+          si(f.hoja.lineas.some(([t]) => t === 'Antigüedad media') && (!f.anual || (f.hoja.lineas.some(([t]) => /núcleo/.test(t)) && f.hoja.lineas.some(([t]) => /SPY/.test(t)))), `${nombre} · ${f.nombre}: antigüedad y las dos comparaciones`);
           for (const x of f.explicables) si(Math.abs(f.hoja.cuentas[x.cuenta].total.valor - x.valor) <= TOLERANCIA[x.unidad], `${nombre} · ${f.nombre}: ${x.id} es el resultado de su cuenta`);
         });
       }
     }],
-    ['Por bloque: un bloque con menos de tres meses no muestra tasa ni marca contra SPY', async () => {
+    ['Desde cada compra: con menos de un año no hay tasa ni marca contra SPY (y no dice "por año")', async () => {
       const f = modeloBloques([{ nombre: 'Núcleo', costo: 1000, valor: 990, ganancia: -10, meses: 1.5, reciente: true, xirr: 0.5, xirr_spy: 0.1, xirr_nucleo: 0.1, xirr_activos: 0.4 }])[0];
-      si(f.tasa === null && f.leGano === null && f.hoja.cuentas.length === 1 && /todavía no dice nada/.test(textos(f.hoja)), JSON.stringify(f));
+      si(f.tasa === null && f.leGano === null && !/por año/.test(textos(f)), JSON.stringify(f));
     }],
   ];
 }

@@ -3,7 +3,7 @@
 // js/finanzas.js y js/estado.js y arma, renglón por renglón, la cuenta de cada número.
 import { fmt, fechas, suma } from './util.js';
 import { porGrupo } from './estado.js';
-import { brechaAportes, tramosHistoria } from './finanzas.js';
+import { brechaAportes, tramosHistoria, bloquesDelPeriodo } from './finanzas.js';
 
 export const PERIODOS = [['mes', 'Mes'], ['anio', 'Año'], ['todo', 'Desde el inicio']];
 
@@ -207,16 +207,17 @@ export function modeloMes(e, R, per, historia, saltos = []) {
 
   const puente = puenteDelPeriodo(e, R, historia, per);
 
-  const origen = origenResultado(R);
+  const origen = origenResultado(R), porBloque = modeloPorBloque(e, R);
   return {
-    per, periodo, f0: R.f0, fin: R.puntos[R.puntos.length - 1].f, origen,
+    per, periodo, f0: R.f0, fin: R.puntos[R.puntos.length - 1].f, origen, porBloque,
     // rend: lo que ganaste o perdiste sobre tu plata promedio (mismo signo que los dólares); rendEncadenado: el rendimiento por tiempo, que va en la hoja de la comparación.
     frase: { texto: periodo.texto, verbo: yo.ganancia < 0 ? 'perdiste' : 'ganaste', ganancia: yo.ganancia, usd: Math.abs(yo.ganancia), rend: yo.rend_plata, rendEncadenado: yo.rend, plata: yo.plata },
     // ganancia / difUsd: en dólares (lo que se muestra). rend / dif: el porcentaje encadenado y su diferencia, en puntos (van en la hoja).
     contraSpy: spy ? { nombre: spy.nombre, ganancia: spy.ganancia, difUsd, abajo: difUsd > 0, igual: Math.abs(difUsd) < 0.5, rend: spy.rend, dif } : null,
     nucleo: nuc ? { nombre: nombreNucleo(nuc.nombre), rend: nuc.rend, dif: difN } : null,
     puente,
-    hojas: { resultado, comparacion, ...Object.fromEntries(puente.pasos.filter(p => p.id !== 'resultado').map(p => ['puente_' + p.id, p.hoja])), origen: origen?.hoja ?? null },
+    hojas: { resultado, comparacion, ...Object.fromEntries(puente.pasos.filter(p => p.id !== 'resultado').map(p => ['puente_' + p.id, p.hoja])),
+      ...(porBloque ? { bloques: porBloque.total.hoja, ...Object.fromEntries(porBloque.filas.map(b => ['bloque_' + b.id, b.hoja])) } : {}) },
     saltos: avisosDeSalto(e, R, saltos),
     explicables: [
       { id: 'ganancia', valor: yo.ganancia, unidad: 'usd', hoja: 'resultado' },
@@ -224,10 +225,45 @@ export function modeloMes(e, R, per, historia, saltos = []) {
       ...(spy ? [{ id: 'spy', valor: spy.ganancia, unidad: 'usd', hoja: 'comparacion' }, { id: 'dif_spy', valor: difUsd, unidad: 'usd', hoja: 'comparacion' }] : []),
       // cada paso del puente se toca; los que no tienen cuenta (arrancar en cero, un valor estimado) no entran acá
       ...puente.pasos.filter(p => p.id === 'resultado' || p.hoja?.cuentas?.length).map(p => ({ id: 'puente_' + p.id, valor: p.valor, unidad: 'usd', hoja: p.id === 'resultado' ? 'resultado' : 'puente_' + p.id })),
-      // las dos partes del resultado: son renglones de la cuenta (el resultado es su suma)
-      ...(origen ? [{ id: 'precio', valor: origen.precio, unidad: 'usd', hoja: 'origen', componente: true }, { id: 'dolar', valor: origen.dolar, unidad: 'usd', hoja: 'origen', componente: true }] : []),
+      // cada bloque, y el total (que es el resultado): son renglones de la cuenta de la hoja "bloques"
+      ...(porBloque ? [...porBloque.filas.map(b => ({ id: 'bloque_' + b.id, valor: b.ganancia, unidad: 'usd', hoja: 'bloque_' + b.id })), { id: 'bloques_total', valor: yo.ganancia, unidad: 'usd', hoja: 'bloques' }] : []),
     ],
   };
+}
+
+// ---------- Por bloque (ronda 8) ----------
+// Lo que ganaste o perdiste en el período, bloque por bloque, en dólares. Núcleo, satélites e YPF salen de los lotes (bloquesDelPeriodo, js/finanzas.js);
+// "Reserva, caja y otros" es lo que no se puede atribuir a un papel, con su nombre y sus partes en la hoja. Todo suma exacto el resultado de arriba.
+export function modeloPorBloque(e, R) {
+  const yo = R.filas?.[0], fin = R.puntos[R.puntos.length - 1].f;
+  const B = yo && bloquesDelPeriodo(e, yo.ganancia, R.f0, fin);
+  if (!B) return null;
+  const resultado = g => g < 0 ? 'Perdiste' : 'Ganaste';
+  const filaDe = b => {
+    const cuenta = { titulo: 'En dólares', filas: [
+      { etq: 'Valía al cerrar', valor: b.cierre, unidad: 'usd' },
+      ...(Math.abs(b.cobrado) > 0.005 ? [{ etq: 'Cobraste (dividendos y cupones)', valor: b.cobrado, unidad: 'usd', op: '+' }] : []),
+      ...(Math.abs(b.inicio) > 0.005 ? [{ etq: `Valía al ${fmt.fecha(B.f0)}`, valor: b.inicio, unidad: 'usd', op: '−' }] : []),
+      ...(Math.abs(b.compras) > 0.005 ? [{ etq: 'Compraste en el período', valor: b.compras, unidad: 'usd', op: '−' }] : []),
+    ], total: { etq: resultado(b.ganancia), valor: b.ganancia, unidad: 'usd', abs: true } };
+    const origen = b.precio == null ? [] : [{ titulo: 'De dónde vino', filas: [{ etq: 'Precio de tus papeles', valor: b.precio, unidad: 'usd' }, { etq: 'Dólar de los CEDEAR', valor: b.dolar, unidad: 'usd', op: '+' }], total: { etq: resultado(b.ganancia), valor: b.ganancia, unidad: 'usd', abs: true } }];
+    return { id: b.id, nombre: b.nombre, ganancia: b.ganancia, precio: b.precio, dolar: b.dolar, texto: fmt.usdSigno(b.ganancia),
+      hoja: { titulo: b.nombre, cuentas: [cuenta, ...origen], lineas: [], nota: 'Mide solo los papeles de este bloque en el período. «Dólar de los CEDEAR» es lo que sumó o restó el canje (el CCL contra el MEP); «Precio de tus papeles», todo lo demás.' } };
+  };
+  const filas = B.bloques.map(filaDe);
+  const r = B.resto;
+  const resto = { id: 'resto', nombre: r.nombre, ganancia: r.ganancia, precio: null, dolar: null, texto: fmt.usdSigno(r.ganancia),
+    hoja: { titulo: r.nombre, cuentas: [{ titulo: 'Las partes', filas: r.partes.map((x, i) => ({ etq: x.nombre, valor: x.ganancia, unidad: 'usd', ...(i ? { op: '+' } : {}) })), total: { etq: resultado(r.ganancia), valor: r.ganancia, unidad: 'usd', abs: true } }],
+      lineas: [],
+      nota: 'Es lo que no se puede atribuir a un papel: la reserva de emergencia, la renta fija en pesos y, en «Caja, lo vendido y diferencias», lo que dejaron las ventas, la plata sin invertir y lo que difiere entre los registros diarios de tu cuenta y los precios de cada día.' } };
+  const todas = [...filas, resto];
+  const origenTotal = origenResultado(R);
+  const total = { etq: 'Total', ganancia: yo.ganancia, texto: fmt.usdSigno(yo.ganancia),
+    hoja: { titulo: 'Por bloque', cuentas: [
+      { titulo: 'Los bloques suman tu resultado', filas: todas.map((b, i) => ({ etq: b.nombre, valor: b.ganancia, unidad: 'usd', ...(i ? { op: '+' } : {}) })), total: { etq: resultado(yo.ganancia), valor: yo.ganancia, unidad: 'usd', abs: true } },
+      ...(origenTotal ? [origenTotal.hoja.cuentas[0]] : [])],
+      lineas: origenTotal?.hoja.lineas || [], nota: origenTotal?.hoja.nota || 'Cada bloque mide el mismo período que el resultado de arriba.' } };
+  return { filas: todas, total, f0: B.f0, fin: B.fin };
 }
 
 // ---------- Etapa 3: de dónde vino el resultado ----------
@@ -263,23 +299,31 @@ export function seriesGrafico(R) {
   };
 }
 
-// Una fila por bloque, desde cada compra y solo con lo que hoy tenés. `filas`: rendimientoPorBloque(e).
+// Una fila por bloque (o por activo), desde cada compra y solo con lo que hoy tenés. `filas`: rendimientoPorBloque(e) o rendimientoPorActivo(e).
+// Ronda 8: vive en Cartera (no mide el período de Mes). Sin la fila "Largo plazo" (es la suma de las otras). Con menos de un año desde la compra
+// más vieja no se dice "por año": se dice lo que ganaste "desde la compra".
 export function modeloBloques(filas) {
-  return filas.map(f => {
+  return filas.filter(f => !/^Largo plazo/.test(f.nombre)).map(f => {
     const nombre = f.nombre.replace(/ \(todo\)$/, '');
-    const tasa = f.reciente ? null : f.xirr;
-    const leGano = !f.reciente && f.xirr != null && f.xirr_spy != null ? f.xirr >= f.xirr_spy : null;
+    const anual = !!f.anual_valido && !f.reciente && f.xirr != null;
+    const tasa = anual ? f.xirr : null;
+    const leGano = anual && f.xirr_spy != null ? f.xirr >= f.xirr_spy : null;
+    const verbo = f.ganancia < 0 ? 'perdiste' : 'ganaste';
     const resultado = { titulo: 'Cuánto ganaste o perdiste', filas: [{ etq: 'Vale hoy', valor: f.valor, unidad: 'usd' }, { etq: 'Costó', valor: f.costo, unidad: 'usd', op: '−' }], total: { etq: f.ganancia < 0 ? 'Perdiste' : 'Ganaste', valor: f.ganancia, unidad: 'usd', abs: true } };
-    const anual = f.reciente || f.xirr == null ? null : f.xirr_activos != null
-      ? { titulo: 'Tasa anual desde cada compra', filas: [{ etq: 'Precio de tus papeles', valor: f.xirr_activos, unidad: 'pct' }, { etq: 'Dólar de los CEDEAR', valor: f.xirr - f.xirr_activos, unidad: 'pct', op: '+' }], total: { etq: 'Tasa anual', valor: f.xirr, unidad: 'pct' } }
-      : { titulo: 'Tasa anual desde cada compra', filas: [{ etq: 'Tasa anual', valor: f.xirr, unidad: 'pct' }], total: { etq: 'Tasa anual', valor: f.xirr, unidad: 'pct' } };
+    const desdeCompra = { titulo: 'Desde la compra', filas: [{ etq: f.ganancia < 0 ? 'Perdiste' : 'Ganaste', valor: f.ganancia, unidad: 'usd' }, { etq: 'Costó', valor: f.costo, unidad: 'usd', op: '÷' }], total: { etq: 'Desde la compra', valor: f.desde_compra, unidad: 'pct' } };
+    const porAnio = !anual ? null : f.xirr_activos != null
+      ? { titulo: 'Por año, desde cada compra', filas: [{ etq: 'Precio de tus papeles', valor: f.xirr_activos, unidad: 'pct' }, { etq: 'Dólar de los CEDEAR', valor: f.xirr - f.xirr_activos, unidad: 'pct', op: '+' }], total: { etq: 'Por año', valor: f.xirr, unidad: 'pct' } }
+      : { titulo: 'Por año, desde cada compra', filas: [{ etq: 'Por año', valor: f.xirr, unidad: 'pct' }], total: { etq: 'Por año', valor: f.xirr, unidad: 'pct' } };
     const lineas = [['Antigüedad media', `${fmt.num(f.meses, 0)} ${Math.round(f.meses) === 1 ? 'mes' : 'meses'}`],
-      ...(f.reciente ? [['Tasa anual', 'todavía no dice nada']] : [['La misma plata en el núcleo', f.xirr_nucleo == null ? '—' : fmt.pctSigno(f.xirr_nucleo)], ['La misma plata en SPY', f.xirr_spy == null ? '—' : fmt.pctSigno(f.xirr_spy)]])];
+      ...(anual ? [['La misma plata en el núcleo', f.xirr_nucleo == null ? '—' : fmt.pctSigno(f.xirr_nucleo)], ['La misma plata en SPY', f.xirr_spy == null ? '—' : fmt.pctSigno(f.xirr_spy)]] : [])];
+    const cuentas = [resultado, ...(porAnio ? [porAnio] : f.desde_compra != null ? [desdeCompra] : [])];
     return {
-      nombre, ganancia: f.ganancia, tasa, leGano, reciente: f.reciente,
-      etiqueta: `${nombre}: ${f.ganancia < 0 ? 'perdiste' : 'ganaste'} USD ${fmt.num(Math.abs(f.ganancia))}${tasa == null ? '' : `, ${fmt.pctSigno(tasa, 1)} por año`}${leGano == null ? '' : leGano ? ', le ganó a SPY' : ', no le ganó a SPY'}`,
-      hoja: { titulo: nombre, cuentas: [resultado, ...(anual ? [anual] : [])], lineas, nota: f.reciente ? 'Con menos de tres meses de antigüedad media, la tasa anual todavía no dice nada.' : 'La tasa anual cuenta cada compra desde su fecha y la compara con haber puesto esa misma plata, esos mismos días, en el núcleo o en SPY con CEDEAR.' },
-      explicables: [{ id: 'ganancia', valor: f.ganancia, unidad: 'usd', cuenta: 0 }, ...(anual ? [{ id: 'tasa', valor: f.xirr, unidad: 'pct', cuenta: 1 }] : [])],
+      nombre, ganancia: f.ganancia, tasa, leGano, reciente: f.reciente, anual, desdeCompra: f.desde_compra,
+      texto: `${verbo} USD ${fmt.num(Math.abs(f.ganancia))}`,
+      detalle: anual ? `${fmt.pctSigno(tasa, 1)} por año` : f.desde_compra == null ? 'desde la compra' : `${fmt.pctSigno(f.desde_compra, 1)} desde la compra`,
+      etiqueta: `${nombre}: ${verbo} USD ${fmt.num(Math.abs(f.ganancia))}, ${anual ? `${fmt.pctSigno(tasa, 1)} por año` : f.desde_compra == null ? 'desde la compra' : `${fmt.pctSigno(f.desde_compra, 1)} desde la compra`}${leGano == null ? '' : leGano ? ', le ganó a SPY' : ', no le ganó a SPY'}`,
+      hoja: { titulo: nombre, cuentas, lineas, nota: anual ? 'La tasa por año cuenta cada compra desde su fecha y la compara con haber puesto esa misma plata, esos mismos días, en el núcleo o en SPY con CEDEAR.' : 'Con menos de un año desde la compra más vieja no se anualiza: se muestra lo que ganaste o perdiste desde la compra, sin comparar con SPY.' },
+      explicables: [{ id: 'ganancia', valor: f.ganancia, unidad: 'usd', cuenta: 0 }, ...(cuentas[1] ? [{ id: anual ? 'tasa' : 'desde_compra', valor: anual ? f.xirr : f.desde_compra, unidad: 'pct', cuenta: 1 }] : [])],
     };
   });
 }

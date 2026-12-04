@@ -555,6 +555,11 @@ dialog.dialogo.hoja-abajo { margin: auto auto 0; width: 100%; max-width: 34rem; 
 .bloque-res { font: 500 .95rem var(--f-num); letter-spacing: -.03em; text-align: right; }
 .bloque-tasa { grid-column: 1 / -1; font-size: .8rem; color: var(--tinta-2); }
 .bloque-res.sube, .bloque-tasa .sube { color: var(--sube); } .bloque-res.baja, .bloque-tasa .baja { color: var(--baja); }
+.bloque-res.plano { color: var(--tinta-2); }
+/* Por bloque (ronda 8): nombre y monto en una línea, la barra partida debajo y el total al final */
+.bloque-fila { display: grid; grid-template-columns: 1fr auto; gap: .2rem .8rem; align-items: baseline; padding: .55rem 0; }
+.bloque-fila .bloque-barra { grid-column: 1 / -1; margin: 0; }
+.bloque-total { display: flex; justify-content: space-between; align-items: baseline; padding-top: .55rem; font-weight: 600; }
 
 /* Reglas, costos y anexo */
 .mes-lineas { display: grid; gap: .5rem; margin-top: .4rem; padding-top: .9rem; border-top: 1px solid var(--linea); }

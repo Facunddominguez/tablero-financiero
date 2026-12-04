@@ -1,8 +1,8 @@
 // Informes → Mes: un solo informe, con selector de período. Dibuja lo que arma js/informe_mes.js (puro).
 import { h, fmt, fechas, suma, poner } from '../util.js';
-import { costosAnuales, rendimientoPorBloque, historiaCartera, resumenPeriodo, benchmarks, saltosDeHistoria } from '../finanzas.js';
+import { costosAnuales, historiaCartera, resumenPeriodo, benchmarks, saltosDeHistoria } from '../finanzas.js';
 import { chip, boton, NIVEL, cargarScript, CDN, coloresSeries, signoClase, explicable, ayudaExplicable, dialogo, cuerpoHoja } from './comun.js';
-import { PERIODOS, modeloMes, periodoDeshabilitado, avisoHistoria, origenResultado, partesOrigen, seriesGrafico, modeloBloques, resumenReglas, costosMes, queSeHizo, hojasAnexo } from '../informe_mes.js';
+import { PERIODOS, modeloMes, periodoDeshabilitado, avisoHistoria, origenResultado, partesOrigen, seriesGrafico, resumenReglas, costosMes, queSeHizo, hojasAnexo } from '../informe_mes.js';
 
 const color = (n, txt) => h('span.' + (signoClase(n) || 'plano'), txt);
 const sec = (titulo, ...c) => h('section', h('h2', titulo), c);
@@ -76,14 +76,25 @@ function graficoMes(R) {
 }
 
 // ---------- Por bloque ----------
-function seccionBloques(filas) {
-  if (!filas.length) return null;
-  return sec('Por bloque', h('p.nota', 'Desde cada compra y solo lo que tenés hoy: no cuenta lo vendido ni la reserva.'),
-    h('ul.bloques', filas.map(b => h('li', explicable(h('span.bloque',
-      h('span.bloque-nombre', b.nombre),
-      h('span.bloque-res.' + (b.ganancia < 0 ? 'baja' : 'sube'), `${b.ganancia < 0 ? 'Perdiste' : 'Ganaste'} USD ${fmt.num(Math.abs(b.ganancia))}`),
-      h('span.bloque-tasa', b.tasa == null ? 'menos de 3 meses' : `${fmt.pctSigno(b.tasa, 1)} por año`,
-        b.leGano == null ? null : h('span.' + (b.leGano ? 'sube' : 'baja'), b.leGano ? ' · le ganó a SPY' : ' · no le ganó a SPY'))), b.hoja, { clase: 'fila', etiqueta: b.etiqueta })))));
+// Una fila por bloque con lo que ganó o perdió en el período, en dólares, y debajo una barra partida en precio de los papeles y dólar de los CEDEAR
+// (el largo de la barra sigue cuánto pesó el bloque). La última fila es "Reserva, caja y otros": lo que no se puede atribuir a un papel. Todo suma el resultado.
+function seccionPorBloque(B) {
+  if (!B) return null;
+  const mayor = Math.max(...B.filas.map(b => Math.abs(b.ganancia)), 1);
+  const clase = v => Math.round(Math.abs(v)) === 0 ? 'plano' : v < 0 ? 'baja' : 'sube';
+  const barra = b => {
+    const partes = b.precio == null ? [['total', b.ganancia]] : [['precio', b.precio], ['dolar', b.dolar]];
+    const dib = partes.filter(([, v]) => Math.round(Math.abs(v)) > 0);
+    if (!dib.length) return null;
+    const suma = dib.reduce((a, [, v]) => a + Math.abs(v), 0), largo = Math.max(Math.abs(b.ganancia) / mayor * 100, 6);
+    return h('div.origen-barra.bloque-barra', { role: 'img', 'aria-label': partes.map(([k, v]) => `${k === 'precio' ? 'Precio de tus papeles' : k === 'dolar' ? 'Dólar de los CEDEAR' : 'Total'} ${fmt.usdSigno(v)}`).join(', '),
+      style: `width:${Math.min(largo, 100)}%;grid-template-columns:${dib.map(([, v]) => Math.max(Math.abs(v) / suma * 100, 12) + 'fr').join(' ')}` },
+      dib.map(([k, v]) => h('span.' + clase(v), { dataset: { parte: k } })));
+  };
+  return sec('Por bloque',
+    h('ul.bloques', B.filas.map(b => h('li.bloque-fila', { dataset: { bloque: b.id } },
+      h('span.bloque-nombre', b.nombre), explicable(b.texto, b.hoja, { clase: 'bloque-res ' + clase(b.ganancia) }), barra(b)))),
+    h('p.bloque-total', h('span', 'Total'), explicable(B.total.texto, B.total.hoja, { clase: 'bloque-res ' + clase(B.total.ganancia) })));
 }
 
 // ---------- Aviso de la historia ----------
@@ -142,19 +153,17 @@ function contenidoMes(ctx, datos, per) {
   // ----- lo que no sigue al período: reglas, costos -----
   const reglas = resumenReglas(ctx.plan.reglas), C = costosMes(costosAnuales(e), d.reglas.find(x => x.id === 'C3'));
   const hechos = queSeHizo(e, R);
-  const bloques = modeloBloques(rendimientoPorBloque(e));
   const lineaReglas = h('p.mes-linea' + (reglas.n ? '.alerta' : '.ok'), h('span', reglas.linea), reglas.n ? [' ', h('a.enlace', { href: '#informes/trimestral' }, 'Ver')] : null);
   // (la alerta de la regla C3 y los 12 meses están en la hoja: así la línea suma menos números a la pantalla)
   const lineaCostos = h('p.mes-linea', 'Costos del último año: ', explicable(fmt.usd(C.usd, 2), C.hoja), ' (', explicable(fmt.pct(C.pct, 2), C.hoja), ')');
   return [
     frase, puente, vs, aviso ? lineaHistoria(ctx, aviso) : null, M.saltos.map(s => lineaSalto(ctx, s)),
-    M.origen ? sec('De dónde vino el resultado', barraOrigen(M.origen)) : null,
     sec('Evolución', graficoMes(R)),
-    seccionBloques(bloques),
+    seccionPorBloque(M.porBloque),
     hechos.total ? sec('Qué se hizo', h('ul.lista-simple', hechos.lista.map(x => h('li', `${fmt.fecha(x.fecha)} · ${x.texto}`)))) : null,
     h('div.mes-lineas', lineaReglas, lineaCostos),
     // el PDF imprime esta vista corta y, al final, todas las cuentas de las hojas
-    h('section.solo-imprimir.anexo', h('h2', 'Anexo: las cuentas'), hojasAnexo([...Object.values(hx), ...bloques.map(b => b.hoja), C.hoja]).map(hoja => h('div.anexo-hoja', h('h3', hoja.titulo), cuerpoHoja(hoja, { completa: true })))),
+    h('section.solo-imprimir.anexo', h('h2', 'Anexo: las cuentas'), hojasAnexo([...Object.values(hx), C.hoja]).map(hoja => h('div.anexo-hoja', h('h3', hoja.titulo), cuerpoHoja(hoja, { completa: true })))),
   ];
 }
 
