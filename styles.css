@@ -591,3 +591,11 @@ dialog.dialogo.hoja-abajo { margin: auto auto 0; width: 100%; max-width: 34rem; 
 .semana-etq { color: var(--tinta-2); }
 .semana-vacio { margin: 0; color: var(--tinta-2); }
 .resumen-linea { margin: 0 0 .6rem; padding: .5rem 0; border-top: 1px solid var(--linea); border-bottom: 1px solid var(--linea); }
+
+/* Noticias (ronda 8): filtros, punto de "nueva" */
+.filtros { display: flex; flex-wrap: wrap; gap: .35rem; margin: .2rem 0 .5rem; }
+.filtro { all: unset; cursor: pointer; padding: .3rem .7rem; border: 1px solid var(--linea); border-radius: 999px; font-size: .84rem; color: var(--tinta-2); }
+.filtro[aria-pressed="true"] { background: var(--tinta); color: var(--superficie); border-color: var(--tinta); }
+.filtro:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+.punto-nuevo { display: inline-block; width: .5rem; height: .5rem; margin-right: .35rem; border-radius: 50%; background: var(--acento); vertical-align: middle; }
+.noticias-leidas { margin: 0 0 .5rem; font-size: .84rem; color: var(--tinta-2); }

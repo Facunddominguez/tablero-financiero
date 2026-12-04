@@ -913,14 +913,14 @@ def mismo_hecho_una_sola_noticia():
     es2 = n("e2", "2026-11-27T11:00:00Z", "Erste Group reanuda su calificación de Johnson & Johnson con Compra", "es", "MarketScreener")
     en1 = n("n1", "2026-11-27T12:00:00Z", "Erste Group resumes Johnson & Johnson stock rating with Buy on growth outlook", "en", "Yahoo")
     otra = n("o1", "2026-11-27T13:00:00Z", "Johnson & Johnson pierde un juicio por talco en Missouri", "es", "Infobae")
-    ayer = n("y1", "2026-11-26T10:00:00Z", "Erste Group inicia la cobertura de Johnson & Johnson", "es", "Otro")
+    ayer = n("y1", "2026-11-26T10:00:00Z", "Johnson & Johnson anuncia una inversión en una planta de Texas", "es", "Otro")
     cuenta = {}
     r = noticias.agrupar([es1, es2, en1, otra, ayer], {"JNJ": "Johnson & Johnson"}, cuenta)
     assert len(r) == 3 and cuenta == {"agrupadas": 2}, [x["titulo"] for x in r]
     junta = next(x for x in r if x.get("fuentes"))
     assert {f["medio"] for f in junta["fuentes"]} == {"Investing", "MarketScreener", "Yahoo"} and len(junta["fuentes"]) == 3, junta
     assert set(junta["ids"]) | {junta["id"]} == {"e1", "e2", "n1"} and junta["idioma"] == "es", "queda la que está en castellano"
-    assert {x["id"] for x in r} >= {"o1", "y1"}, "otro hecho u otro día no se junta"
+    assert {x["id"] for x in r} >= {"o1", "y1"}, "otro hecho no se junta, ni el de otro día"
     # en cuanto una noticia entra en otra, no vuelve a entrar sola en la próxima corrida
     r2 = noticias.fusionar(r, [es2, en1], "2026-11-28", cuenta={})
     assert sum(1 for x in r2 if x["id"] in ("e1", "e2", "n1")) == 1 and not any(x["id"] in ("e2", "n1") for x in r2 if not x.get("ids"))
@@ -932,6 +932,64 @@ def mismo_hecho_una_sola_noticia():
     assert len(noticias.agrupar([a, b], {"JNJ": "Johnson & Johnson"})) == 1
     sec_a = dict(es1, id="s1", fuente="SEC"), dict(es1, id="s2", fuente="SEC")
     assert len(noticias.agrupar(list(sec_a))) == 2, "las de la SEC no se juntan"
+
+
+def el_mismo_hecho_en_siete_dias():
+    """Ronda 8: el mismo hecho de la misma empresa se junta aunque lo cuenten en días distintos (hasta 7), con IA o sin ella."""
+    def n(i, fecha, titulo, idioma="es", **mas):
+        return dict({"id": i, "t": "JNJ", "fecha": fecha, "titulo": titulo, "fuente": "Google News", "idioma": idioma, "medio": "M" + i, "url": f"https://news.google.com/{i}"}, **mas)
+    nombres = {"JNJ": "Johnson & Johnson"}
+    lunes = n("a", "2026-11-23T10:00:00Z", "Erste Group retoma calificación de Johnson & Johnson con Compra")
+    jueves = n("b", "2026-11-26T09:00:00Z", "Erste Group reanuda su calificación de Johnson & Johnson con Compra")
+    lejos = n("c", "2026-12-04T09:00:00Z", "Erste Group reanuda su calificación de Johnson & Johnson con Compra")
+    cuenta = {}
+    r = noticias.agrupar([lunes, jueves, lejos], nombres, cuenta)
+    assert len(r) == 2 and cuenta == {"agrupadas": 1}, [x["id"] for x in r]
+    assert next(x for x in r if x.get("ids"))["ids"] and {x["id"] for x in r} >= {"c"}, "a más de 7 días es otro hecho"
+    # con IA: lo que dice ella manda. "mismo_que" apunta al hecho abierto; "nuevo" no se junta aunque se parezca
+    ia = {"proveedor": "claude"}
+    a = n("a", "2026-11-23T10:00:00Z", "Johnson & Johnson gana un juicio", linea="J&J ganó un juicio por talco.", categoria="regulación o juicio", materialidad=2, por=ia, mismo_que="nuevo")
+    b = n("b", "2026-11-25T10:00:00Z", "Un tribunal falla a favor de J&J", linea="Un tribunal falló a favor de J&J en el caso del talco.", categoria="regulación o juicio", materialidad=2, por=ia, mismo_que="a")
+    c = n("c", "2026-11-26T10:00:00Z", "Johnson & Johnson gana otro juicio", linea="J&J ganó otro juicio por talco.", categoria="regulación o juicio", materialidad=2, por=ia, mismo_que="nuevo")
+    r = noticias.agrupar([a, b, c], nombres)
+    assert sorted(len(x.get("ids") or []) for x in r) == [0, 1] and len(r) == 2, "b se junta con a porque la IA lo dijo; c es nuevo aunque se parezca"
+    # las de la SEC siguen sin juntarse, y otra empresa tampoco
+    otra = dict(jueves, id="z", t="ABT")
+    assert len(noticias.agrupar([lunes, otra], nombres)) == 2
+
+
+def la_ia_dice_si_es_el_mismo_hecho():
+    """Ronda 8: en el mismo pedido de siempre, la IA recibe los hechos abiertos de la empresa (7 días) y devuelve de cuál es, o "nuevo"."""
+    base = {"materialidad": 2, "categoria": "otro", "recomendacion": "ninguna", "sujeto": "", "linea": "Hecho.", "sentido": "neutro", "por_que": "No cambia nada."}
+    n = lambda i, dia, **mas: dict({"id": i, "t": "NVDA", "fuente": "Google News", "fecha": f"2026-11-{dia}T10:00:00Z", "titulo": f"Nvidia titular {i}", "medio": "M", "url": f"https://x/{i}"}, **mas)  # noqa: E731
+    abierta = n("viejo", "25", linea="Nvidia anunció un acuerdo.", por={"proveedor": "claude"}, materialidad=2, categoria="otro")
+    lejana = n("lejos", "10", linea="Nvidia anunció otra cosa.", por={"proveedor": "claude"}, materialidad=2, categoria="otro")
+    de_otra = dict(abierta, id="otra", t="AMD")
+    nueva, sin_abiertos = n("nueva", "27"), n("sola", "26", t="KO")
+    pedidos = []
+
+    def falso(clave, modelo, sistema, usuario, esquema, timeout):
+        pedidos.append(usuario)
+        return json.dumps({"noticias": [dict(base, id="n1", mismo_que="h1"), dict(base, id="n2", mismo_que="h9")]}), (10, 5)
+    items = [abierta, lejana, de_otra, nueva, sin_abiertos]
+    with parches((clasificar, "LLAMAR", {"anthropic": falso})):
+        r = clasificar.clasificar(items, config_ia(), CLAVES, "x")
+    assert len(pedidos) == 1, "ninguna llamada de más: los abiertos viajan en el pedido de siempre"
+    cuerpo = json.loads(pedidos[0].split("\n", 1)[1])["noticias"]
+    por_titulo = {f["titulo"]: f for f in cuerpo}
+    assert [a["id"] for a in por_titulo["Nvidia titular nueva"]["abiertos"]] == ["h1"], por_titulo["Nvidia titular nueva"]
+    assert "abiertos" not in por_titulo["Nvidia titular sola"], "sin hechos abiertos no se manda nada"
+    assert "Nvidia anunció otra cosa" not in pedidos[0] and "AMD" not in pedidos[0].split("abiertos")[-1], "ni los de más de 7 días ni los de otra empresa"
+    assert nueva["mismo_que"] == "viejo", nueva
+    assert "mismo_que" not in sin_abiertos, "sin abiertos no hay respuesta que guardar"
+    # una respuesta que no es ninguno de los abiertos es "nuevo"
+    nueva2 = n("nueva2", "28")
+    with parches((clasificar, "LLAMAR", {"anthropic": lambda *a: (json.dumps({"noticias": [dict(base, id="n1", mismo_que="h7")]}), (1, 1))})):
+        clasificar.clasificar([abierta, nueva2], config_ia(), CLAVES, "x")
+    assert nueva2["mismo_que"] == "nuevo", nueva2
+    # y agrupar le hace caso: "viejo" y "nueva" son el mismo hecho; la que dijo "nuevo" queda aparte
+    r = noticias.agrupar([abierta, nueva, nueva2], {"NVDA": "Nvidia"})
+    assert len(r) == 2 and any(set(x.get("ids") or []) == {"viejo"} or set(x.get("ids") or []) == {"nueva"} for x in r), [(x["id"], x.get("ids")) for x in r]
 
 
 def menos_noticias_y_conteo():
@@ -1011,6 +1069,8 @@ PRUEBAS = [
     ("Noticias: sin SEC_CONTACTO sigue Google y avisa", noticias_sin_contacto),
     ("IA: una recomendación solo cuenta si la empresa seguida es la recomendada, no quien la emite", recomendacion_solo_si_es_la_recomendada),
     ("Noticias: el mismo hecho en español y en inglés es una sola, con todas sus fuentes", mismo_hecho_una_sola_noticia),
+    ("Noticias: el mismo hecho se junta aunque sea de días distintos (hasta 7) y con IA manda lo que ella dice", el_mismo_hecho_en_siete_dias),
+    ("IA: en el mismo pedido recibe los hechos abiertos de la empresa y dice si la noticia es el mismo hecho o uno nuevo", la_ia_dice_si_es_el_mismo_hecho),
     ("Noticias: tope por empresa y día, nombre para tickers cortos y descartes contados", menos_noticias_y_conteo),
     ("IA: la corrida anota cuántas noticias entraron y cuántas se descartaron", la_corrida_anota_entradas_y_descartes),
     ("Calendario: movimiento descontado por las opciones, solo con puntas válidas", straddle),

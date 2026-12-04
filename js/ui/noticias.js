@@ -1,33 +1,49 @@
-// Noticias en pantalla: las materiales por empresa (Radar).
-import { h, fmt } from '../util.js';
+// Noticias en pantalla: las materiales por empresa (Radar). Una noticia por hecho, fechas relativas, un punto en lo nuevo y filtros.
+import { h, fmt, poner } from '../util.js';
 import { chip } from './comun.js';
-import { noticiasMateriales, usoIA, porReglas, fuentesDe, NOMBRE_MATERIALIDAD } from '../noticias.js';
+import { noticiasMateriales, usoIA, porReglas, fuentesDe, NOMBRE_MATERIALIDAD, categoriaVisible, filtrarNoticias, FILTROS, esNueva, cuantasNuevas, partirGrupo } from '../noticias.js';
+import { fechaRelativa } from '../semana.js';
 
-const A_LA_VISTA = 2;
+const CLAVE_VISTAS = 'tablero.noticias_vistas';
 
-// Un enlace por fuente: una noticia que juntó el mismo hecho en español y en inglés lleva todas.
+// Lo que se leyó, en este dispositivo. Si el navegador no deja guardar, no pasa nada: todo vuelve a verse como nuevo.
+const leerVistas = () => { try { return localStorage.getItem(CLAVE_VISTAS); } catch { return null; } };
+const guardarVistas = iso => { try { localStorage.setItem(CLAVE_VISTAS, iso); } catch { /* sin almacenamiento */ } };
+
+// Un enlace por fuente: una noticia que juntó el mismo hecho en español y en inglés (o en días distintos) lleva todas.
 export function enlaceFuente(x) {
   const fuentes = fuentesDe(x);
   return fuentes.map((f, i) => [i ? ', ' : null, h('a', { href: f.url, target: '_blank', rel: 'noopener noreferrer', title: x.titulo }, `${f.medio || x.fuente} ↗`)]);
 }
 
-function noticia(x) {
-  return h('li.noticia',
-    h('p.noticia-linea', chip(NOMBRE_MATERIALIDAD[x.materialidad], x.materialidad >= 3 ? 'alerta' : 'acento'), ' ', x.linea || x.titulo),
-    h('p.noticia-meta', `${fmt.fecha(x.fecha.slice(0, 10))} · ${x.categoria} · `, enlaceFuente(x), porReglas(x) ? [' · ', h('span', { title: 'Clasificada sin IA, con ítems del 8-K y palabras clave' }, 'por reglas')] : null));
+function noticia(x, e, vistas) {
+  const cat = categoriaVisible(x);
+  return h('li.noticia' + (esNueva(x, vistas, e.hoy) ? '.nueva' : ''),
+    h('p.noticia-linea', esNueva(x, vistas, e.hoy) ? h('span.punto-nuevo', { title: 'Nueva desde la última vez', role: 'img', 'aria-label': 'Nueva' }) : null,
+      chip(NOMBRE_MATERIALIDAD[x.materialidad], x.materialidad >= 3 ? 'alerta' : 'acento'), ' ', x.linea || x.titulo),
+    h('p.noticia-meta', fechaRelativa(x.fecha, e.hoy), cat ? ` · ${cat}` : null, ' · ', enlaceFuente(x), porReglas(x) ? [' · ', h('span', { title: 'Clasificada sin IA, con ítems del 8-K y palabras clave' }, 'por reglas')] : null));
 }
 
 export function seccionNoticias(e) {
-  const grupos = noticiasMateriales(e), uso = usoIA(e);
+  const todos = noticiasMateriales(e), uso = usoIA(e);
   const total = e.noticias?.items?.length || 0;
-  const reglas = grupos.some(g => g.items.some(porReglas));
+  const reglas = todos.some(g => g.items.some(porReglas));
+  let filtro = 'todas', vistas = leerVistas();
+  const cuerpo = h('div.noticias-cuerpo'), chips = h('div.filtros.no-imprimir', { role: 'group', 'aria-label': 'Filtrar noticias' }), marcar = h('p.noticias-leidas.no-imprimir');
+  const pintar = () => {
+    const grupos = filtrarNoticias(todos, filtro), nuevas = cuantasNuevas(todos, vistas, e.hoy);
+    poner(chips, ...FILTROS.map(([k, t]) => h('button.filtro', { type: 'button', 'aria-pressed': String(k === filtro), onclick: () => { filtro = k; pintar(); } }, t)));
+    poner(marcar, nuevas ? [h('span', `${nuevas} ${nuevas === 1 ? 'nueva' : 'nuevas'} desde la última vez · `), h('button.enlace', { type: 'button', onclick: () => { vistas = new Date().toISOString(); guardarVistas(vistas); pintar(); } }, 'Marcar todo como leído')] : null);
+    poner(cuerpo, ...(grupos.length ? grupos.map(g => { const { vistas: a, resto } = partirGrupo(g); return h('div.noticias-grupo',
+      h('h3', g.nombre),
+      h('ul', a.map(x => noticia(x, e, vistas))),
+      resto.length ? h('details.otra-forma', h('summary', `Ver ${resto.length} más`), h('ul', resto.map(x => noticia(x, e, vistas)))) : null); })
+      : [h('p.nota', filtro === 'todas' ? 'No hay noticias relevantes de lo que seguís.' : 'No hay noticias con este filtro.')]));
+  };
+  pintar();
   return h('section.noticias',
     h('h2', 'Noticias importantes · últimos 30 días'),
     !e.noticias ? h('p.nota', 'Todavía no hay noticias: aparecen cuando la app publica qué seguir (al sincronizar) y corre la actualización.')
-      : grupos.length ? grupos.map(g => h('div.noticias-grupo',
-        h('h3', g.nombre),
-        h('ul', g.items.slice(0, A_LA_VISTA).map(noticia)),
-        g.items.length > A_LA_VISTA ? h('details.otra-forma', h('summary', `Ver ${g.items.length - A_LA_VISTA} más`), h('ul', g.items.slice(A_LA_VISTA).map(noticia))) : null))
-        : h('p.nota', 'No hay noticias relevantes de lo que seguís.'),
-    e.noticias ? h('p.nota', `Solo materialidad 2 o más, de ${fmt.num(total)} guardadas (SEC EDGAR y Google News).${reglas ? ' «Por reglas»: no la leyó una IA.' : ''}${uso.costo_usd > 0 ? ` IA en 30 días: USD ${fmt.num(uso.costo_usd, 3)}.` : ''}`) : null);
+      : [todos.length ? [chips, marcar] : null, cuerpo],
+    e.noticias ? h('p.nota', `Solo materialidad 2 o más, de ${fmt.num(total)} guardadas (SEC EDGAR y Google News). Un mismo hecho contado por varias fuentes es una sola noticia.${reglas ? ' «Por reglas»: no la leyó una IA.' : ''}${uso.costo_usd > 0 ? ` IA en 30 días: USD ${fmt.num(uso.costo_usd, 3)}.` : ''}`) : null);
 }

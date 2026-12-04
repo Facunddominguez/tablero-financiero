@@ -8,6 +8,7 @@ import { resolverCuenta, cuentaCierra } from './cuenta.js';
 import { fmt } from './util.js';
 import { estaSemana, fechaRelativa, sinRepetir, MAX_LINEAS } from './semana.js';
 import { estadoPublico } from './resumen.js';
+import { noticiasMateriales, filtrarNoticias, esNueva, cuantasNuevas, categoriaVisible, partirGrupo, A_LA_VISTA } from './noticias.js';
 import { puenteDelPeriodo, periodoDeshabilitado, arrancaEnCero, modeloMes as modeloMesCon, flujosDelPeriodo, modeloBloques, cosasPorRevisar } from './informe_mes.js';
 
 export const HOY = '2026-11-30';
@@ -273,6 +274,37 @@ function etapa4() {
   ];
 }
 
+// ---------- Etapa 5 · Noticias: un hecho, una noticia ----------
+function etapa5() {
+  const e5 = () => mundo4({ seguidos: [seguir('NVDA', ['cartera']), seguir('KO', ['watchlist']), seguir('AAPL', ['fantasma'])],
+    items: [noticia('NVDA', { id: 1, materialidad: 3, fecha: '2026-11-29T10:00:00Z', categoria: 'otro' }), noticia('NVDA', { id: 2, fecha: '2026-11-25T10:00:00Z', categoria: 'resultados' }), noticia('NVDA', { id: 3, fecha: '2026-11-20T10:00:00Z' }),
+      noticia('KO', { id: 4, fecha: '2026-11-10T10:00:00Z' }), noticia('AAPL', { id: 5, materialidad: 3 })] });
+  return [
+    ['Noticias: la categoría "otro" no se muestra; las demás sí', async () => {
+      igual([categoriaVisible({ categoria: 'otro' }), categoriaVisible({}), categoriaVisible({ categoria: 'resultados' })], [null, null, 'resultados'], 'categorías visibles');
+    }],
+    ['Noticias: como mucho dos hechos a la vista por empresa y "Ver N más" con el resto', async () => {
+      const g = noticiasMateriales(e5()).find(x => x.ticker === 'NVDA'), { vistas, resto } = partirGrupo(g);
+      igual([A_LA_VISTA, vistas.length, resto.length, g.items.length], [2, 2, 1, 3], 'dos a la vista y uno detrás');
+      igual(vistas[0].materialidad, 3, 'primero lo más importante');
+    }],
+    ['Noticias: filtros por tu cartera, watchlist y muy importantes', async () => {
+      const g = noticiasMateriales(e5());
+      igual(filtrarNoticias(g, 'cartera').map(x => x.ticker), ['NVDA'], 'tu cartera');
+      igual(filtrarNoticias(g, 'watchlist').map(x => x.ticker), ['KO'], 'watchlist');
+      const imp = filtrarNoticias(g, 'importantes');
+      si(imp.every(x => x.items.every(i => i.materialidad >= 3)) && imp.length === 2, 'solo las muy importantes: ' + imp.map(x => x.ticker));
+      igual(filtrarNoticias(g, 'todas').length, g.length, 'todas');
+    }],
+    ['Noticias: "nueva" es lo posterior a la última vez que marcaste todo como leído (y, sin marca, lo de los últimos 7 días)', async () => {
+      const g = noticiasMateriales(e5());
+      igual(cuantasNuevas(g, null, HOY4), 3, 'sin marca: NVDA del 29/11 y del 25/11 y AAPL del 28/11; no la del 20/11 ni la de KO del 10/11');
+      igual(cuantasNuevas(g, '2026-11-30T00:00:00Z', HOY4), 0, 'marcado hoy: ninguna');
+      si(esNueva({ fecha: '2026-11-29T10:00:00Z' }, '2026-11-29T09:00:00Z', HOY4) && !esNueva({ fecha: '2026-11-29T10:00:00Z' }, '2026-11-29T10:00:00Z', HOY4), 'justo después sí, igual no');
+    }],
+  ];
+}
+
 export function pruebasRonda8() {
-  return [...etapa1(), ...etapa2(), ...etapa3(), ...etapa4()];
+  return [...etapa1(), ...etapa2(), ...etapa3(), ...etapa4(), ...etapa5()];
 }
