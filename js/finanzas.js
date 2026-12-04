@@ -1,5 +1,6 @@
 // Cálculos financieros puros: costo de lotes, XIRR y benchmark simulado.
 import { fechas, suma } from './util.js';
+import { diaByma } from './precios.js';
 
 // Acciones argentinas que cotizan como ADR en EE.UU. con otro ticker. OpenInsider y la SEC usan el del ADR.
 export const ADR_DE_LOCAL = {
@@ -327,19 +328,33 @@ export function tramosHistoria(historia, k = 0, porMes = false) {
 // Es un salto si la diferencia pasa de `minimoUsd` y del `minimoPct` del valor anterior. Devuelve, de mayor a menor, [{ desde, f, usd (con signo), cambio, precio,
 // cobrado, flujo, valorAntes }]. Límites: lo que se vendió entre los dos registros ya no figura en los lotes (su variación de precio no se explica), y la
 // caja en pesos no se valúa: con mucho de eso, un salto puede ser falso y alcanza con tocar "Fue otra cosa".
+// Ronda 8.1: un registro diario tomado un día sin rueda de BYMA (fin de semana o feriado argentino) tiene los precios en pesos y el MEP del último día hábil,
+// mientras que el histórico de EE.UU. sí se movió: no es punta de un tramo. Se compara el registro hábil anterior con el siguiente. `calendario`: estado.feriados.
+export const sinRuedaByma = (calendario, f) => { const d = new Date(f + 'T12:00:00Z').getUTCDay(); return d === 0 || d === 6 || !!diaByma(calendario, f).sinRueda; };
+
+// Dos saltos seguidos de signo contrario que, juntos, no pasan el umbral son un solo tramo que se compensa (los precios en pesos se pusieron al día de golpe,
+// el dólar se movió): no se avisa ninguno. Si juntos sí pasan, se avisan los dos.
 export function saltosDeHistoria(estado, { minimoUsd = 100, minimoPct = 0.02 } = {}) {
-  const d = estado.datos;
-  const regs = Object.entries(d.snapshots || {}).filter(([, s]) => s.t > 0).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([f, s]) => ({ f, v: s.t }));
+  const d = estado.datos, calendario = estado.feriados;
+  const regs = Object.entries(d.snapshots || {}).filter(([f, s]) => s.t > 0 && !sinRuedaByma(calendario, f)).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([f, s]) => ({ f, v: s.t }));
   const explicado = explicadoPorPrecios(estado);
   if (regs.length < 2 || !explicado) return [];
   const flujos = flujosVisibles(estado), cobros = (d.cobros || []).filter(c => c.clase !== 'amortizacion');
-  const saltos = [];
-  for (let k = 1; k < regs.length; k++) {
-    const A = regs[k - 1], B = regs[k];
+  const tramo = (A, B) => {
     const flujo = suma(flujos.filter(a => a.fecha > A.f && a.fecha <= B.f), a => a.usd);
     const cobrado = suma(cobros.filter(c => c.fecha > A.f && c.fecha <= B.f), c => c.usd || 0);
     const precio = explicado(A.f, B.f), cambio = B.v - A.v, sin = cambio - flujo - precio - cobrado;
-    if (Math.abs(sin) > minimoUsd && Math.abs(sin) > minimoPct * A.v) saltos.push({ desde: A.f, f: B.f, usd: sin, cambio, precio, cobrado, flujo, valorAntes: A.v });
+    return { desde: A.f, f: B.f, usd: sin, cambio, precio, cobrado, flujo, valorAntes: A.v };
+  };
+  const pasa = t => Math.abs(t.usd) > minimoUsd && Math.abs(t.usd) > minimoPct * t.valorAntes;
+  const tramos = [];
+  for (let k = 1; k < regs.length; k++) tramos.push(tramo(regs[k - 1], regs[k]));
+  const saltos = [];
+  for (let k = 0; k < tramos.length; k++) {
+    const t = tramos[k], sig = tramos[k + 1];
+    if (!pasa(t)) continue;
+    if (sig && pasa(sig) && Math.sign(sig.usd) !== Math.sign(t.usd) && !pasa(tramo(regs[k], regs[k + 2]))) { k++; continue; }
+    saltos.push(t);
   }
   return saltos.sort((a, b) => Math.abs(b.usd) - Math.abs(a.usd));
 }

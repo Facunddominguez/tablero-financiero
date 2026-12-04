@@ -7,7 +7,7 @@ import { casoSalto } from './pruebas_ronda7.js';
 import { valuar, aplicarEventos } from './estado.js';
 import { mundoSatelites } from './pruebas_ronda5.js';
 import { planificador } from './motor.js';
-import { historiaCartera, rendimientoPorBloque, rendimientoPorActivo, saltosDeHistoria } from './finanzas.js';
+import { historiaCartera, rendimientoPorBloque, rendimientoPorActivo, saltosDeHistoria, sinRuedaByma } from './finanzas.js';
 import { resolverCuenta, cuentaCierra } from './cuenta.js';
 import { fmt } from './util.js';
 import { estaSemana, fechaRelativa, sinRepetir, MAX_LINEAS } from './semana.js';
@@ -476,6 +476,49 @@ function etapa9() {
   ];
 }
 
+// ---------- Ronda 8.1: saltos falsos por feriados ----------
+// El caso real: el lunes 23/11/2026 fue feriado en Argentina y el registro diario quedó con los precios en pesos y el MEP del viernes, mientras el histórico de
+// EE.UU. se movió; el martes los precios en pesos se pusieron al día. Acá, el histórico sube 25% desde el 23/11, los registros siguen los precios en cada día hábil
+// (casoSalto) y el del feriado es una copia del viernes. `saltos`: lo que de verdad pasó en cada tramo hábil (fechas 16, 18, 20, 24, 27/11 y hoy).
+function mundoFeriado({ feriado = true, saltos = [0, 0, 0, 0, 0, 0], repetido = true } = {}) {
+  return mundo({ hoy: HOY, ajustar: x => {
+    const h = x.ext.historico;
+    h.fechas.forEach((f, i) => { if (f >= '2026-11-23') for (const k of Object.keys(h.series)) if (h.series[k][i] != null) h.series[k][i] *= 1.25; });
+    casoSalto(x, { hoy: HOY, fechas: ['2026-11-16', '2026-11-18', '2026-11-20', '2026-11-24', '2026-11-27', HOY], saltos });
+    if (repetido) x.datos.snapshots['2026-11-23'] = { ...x.datos.snapshots['2026-11-20'] };
+    if (feriado) x.ext.feriadosAr.feriados['2026-11-23'] = { nombre: 'Día de la Soberanía Nacional (20/11)', tipo: 'trasladable' };
+  } }).e;
+}
+
+function etapa10() {
+  return [
+    ['Saltos: un registro de un feriado argentino (con los precios del viernes) no es punta de un tramo; se compara el hábil anterior con el siguiente', async () => {
+      const sin = mundoFeriado({ feriado: false, saltos: [0, 0, 0, -600, 0, 0] }), con = mundoFeriado({ saltos: [0, 0, 0, -600, 0, 0] });
+      igual(saltosDeHistoria(sin).map(s => [s.desde, s.f]), [['2026-11-20', '2026-11-23']], 'sin el calendario, el registro del feriado inventa un salto');
+      igual(saltosDeHistoria(con).map(s => [s.desde, s.f, Math.round(s.usd)]), [['2026-11-20', '2026-11-24', -600]], 'con el feriado, un solo tramo del 20/11 al 24/11 y con su monto real');
+      igual(sinRuedaByma(con.feriados, '2026-11-23'), true, 'el feriado argentino');
+      igual([sinRuedaByma(con.feriados, '2026-11-21'), sinRuedaByma(con.feriados, '2026-11-22')], [true, true], 'el fin de semana');
+      igual(sinRuedaByma(con.feriados, '2026-11-24'), false, 'un día hábil');
+      // sin ningún salto de verdad, el feriado con la puesta al día del martes no deja ningún aviso
+      igual(saltosDeHistoria(mundoFeriado()), [], 'sin salto');
+    }],
+    ['Saltos: uno de verdad en un día hábil se sigue marcando, con o sin feriados cerca', async () => {
+      const e = mundoFeriado({ repetido: false, saltos: [0, 0, 0, 0, -480, 0] });
+      igual(saltosDeHistoria(e).map(s => [s.f, Math.round(s.usd)]), [['2026-11-27', -480]], 'el retiro del 27/11');
+      igual(saltosDeHistoria(mundoCasoSalto().e).length, 2, 'los dos de siempre (12/11 y 24/11)');
+    }],
+    ['Saltos: dos seguidos de signo contrario que juntos no pasan el umbral no se avisan; si juntos pasan, se avisan los dos', async () => {
+      // -480 el 12/11 y +480 el 19/11: se compensan en el tramo del 9/11 al 19/11
+      const mundoDos = saltos => mundo({ hoy: HOY, ajustar: x => casoSalto(x, { hoy: HOY, saltos }) }).e;
+      igual(saltosDeHistoria(mundoDos([0, 0, -480, 480, 0, 0])), [], 'se compensan: ninguno');
+      // -480 y +100: juntos quedan en -380, que pasa el umbral: se marcan los dos
+      igual(saltosDeHistoria(mundoDos([0, 0, -480, 250, 0, 0])).map(s => s.f).sort(), ['2026-11-12', '2026-11-19'], 'no se compensan: los dos');
+      // del mismo signo no se unen nunca
+      igual(saltosDeHistoria(mundoDos([0, 0, -480, -480, 0, 0])).length, 2, 'dos bajas');
+    }],
+  ];
+}
+
 export function pruebasRonda8() {
-  return [...etapa1(), ...etapa2(), ...etapa3(), ...etapa4(), ...etapa5(), ...etapa6(), ...etapa7(), ...etapa8(), ...etapa9()];
+  return [...etapa1(), ...etapa2(), ...etapa3(), ...etapa4(), ...etapa5(), ...etapa6(), ...etapa7(), ...etapa8(), ...etapa9(), ...etapa10()];
 }
