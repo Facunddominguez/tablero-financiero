@@ -212,6 +212,7 @@ export function modeloMes(e, R, per, historia, saltos = []) {
     lineas: nuc ? [[`${nombreNucleo(nuc.nombre)[0].toUpperCase()}${nombreNucleo(nuc.nombre).slice(1)} con lo mismo`, `${nuc.ganancia < 0 ? 'perdías' : 'ganabas'} ${fmt.usd(Math.abs(nuc.ganancia))}`], ['Contra tu cartera', difNucUsd >= 0 ? `${fmt.usd(Math.abs(difNucUsd))} mejor` : `${fmt.usd(Math.abs(difNucUsd))} peor`]] : [],
     nota: cero ? 'SPY y el núcleo ideal simulan comprar CEDEARs con cada aporte tuyo, el mismo día, y reinvertir los dividendos, sin costos. Este período arranca en cero: reciben todo lo que pusiste.'
       : 'SPY y el núcleo ideal arrancan con lo mismo que tenías al empezar el período y reciben tus mismos aportes y retiros, comprando CEDEARs el mismo día, con los dividendos reinvertidos y sin costos.',
+    parrafos: ['La inflación de EE.UU. afecta igual a tu cartera y a SPY: no cambia la diferencia.'],
     detalle: { etq: 'Ver en porcentaje', hoja: enPorcentaje },
   } : null;
 
@@ -419,7 +420,7 @@ export function cosasPorRevisar(aviso, saltos) {
     const usd = fmt.usd(Math.abs(aviso.desfase));
     items.push({ id: 'historia', texto: aviso.cierre ? (aviso.desfase > 0 ? `≈\u00a0${usd} que aparecieron sin cargar` : `≈\u00a0${usd} que desaparecieron`) : 'puede faltar cargar aportes' });
   }
-  for (const s of saltos) items.push({ id: 'salto_' + s.id, salto: s, texto: `${s.baja ? 'una baja' : 'una suba'} de ≈\u00a0${fmt.usd(s.usd)} el ${s.fechaCorta}` });
+  for (const s of saltos) items.push({ id: 'salto_' + s.id, salto: s, texto: `≈\u00a0${fmt.usd(s.usd)} ${s.cuando} de lo que explican los precios (${s.desdeCorta} al ${s.fechaCorta})` });
   const n = items.length;
   return n ? { n, items, linea: `${n} ${n === 1 ? 'cosa' : 'cosas'} por revisar: ${items.map(x => x.texto).join(', ').replace(/, ([^,]*)$/, ' y $1')}` } : null;
 }
@@ -487,12 +488,29 @@ export function explicacionSignos(yo, filas) {
 export function avisosDeSalto(e, R, saltos, tope = 2) {
   const descartados = new Set(e.datos.saltos_descartados || []), fin = R.puntos[R.puntos.length - 1].f;
   return saltos.filter(s => s.f > R.f0 && s.f <= fin && !descartados.has(s.f)).slice(0, tope).map(s => {
-    const baja = s.usd < 0, usd = Math.abs(s.usd);
+    const baja = s.usd < 0, usd = Math.abs(s.usd), desde = fechaCorta(s.desde, e.hoy), hasta = fechaCorta(s.f, e.hoy), cuando = baja ? 'por debajo' : 'por encima';
     return {
-      id: s.f, fecha: s.f, fechaCorta: fechaCorta(s.f, e.hoy), usd, baja,
-      texto: `El ${fechaCorta(s.f, e.hoy)} ${baja ? 'bajó' : 'subió'} ${fmt.usd(usd)} y los precios no lo explican.`,
+      id: s.f, fecha: s.f, fechaCorta: hasta, desdeCorta: desde, usd, baja, cuando,
+      // lo que mide el aviso: entre dos registros, cuánto se aparta el valor de lo que explican los precios (no cuánto cambió el valor)
+      texto: `Entre el ${desde} y el ${hasta}, tu cartera quedó ${fmt.usd(usd)} ${cuando} de lo que explican los precios.`,
       pregunta: baja ? '¿Sacaste plata?' : '¿Falta cargar un aporte?',
       accion: baja ? 'Cargar retiro' : 'Cargar aporte', cargar: baja ? 'retiro' : 'aporte_historico',
+      hoja: hojaSalto(s, baja, desde, hasta),
     };
   });
+}
+
+// La cuenta del aviso, con los números del tramo: cuánto cambió el valor, cuánto explican los precios, los aportes o retiros cargados, los cobros y la diferencia.
+function hojaSalto(s, baja, desde, hasta) {
+  const hay = x => Math.abs(x) > 0.005;
+  return {
+    titulo: `Del ${desde} al ${hasta}`,
+    cuentas: [{ titulo: 'En dólares', filas: [
+      { etq: 'Cambió el valor de tu cartera', valor: s.cambio, unidad: 'usd' },
+      { etq: 'Lo que explican los precios', valor: s.precio, unidad: 'usd', op: '−' },
+      ...(hay(s.flujo) ? [{ etq: 'Aportes y retiros cargados', valor: s.flujo, unidad: 'usd', op: '−' }] : []),
+      ...(hay(s.cobrado) ? [{ etq: 'Cobros (dividendos y cupones)', valor: s.cobrado, unidad: 'usd', op: '−' }] : []),
+    ], total: { etq: `Diferencia: ${baja ? 'por debajo' : 'por encima'} de lo que explican los precios`, valor: s.usd, unidad: 'usd' } }],
+    nota: 'Los precios se miden con lo que tenías en el primer registro y el histórico de cada día. Un día sin rueda de BYMA no cuenta como registro. Si no fue un retiro ni un aporte, elegí «Fue otra cosa».',
+  };
 }

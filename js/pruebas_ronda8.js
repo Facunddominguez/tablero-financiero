@@ -15,7 +15,7 @@ import { estadoPublico } from './resumen.js';
 import { ideas, nombreRegla, puedeAbrirHoy } from './ideas.js';
 import { fuerzaDirectivo, hojaFuerza } from './directivos.js';
 import { noticiasMateriales, filtrarNoticias, deQuien, esNueva, cuantasNuevas, categoriaVisible, partirGrupo, A_LA_VISTA } from './noticias.js';
-import { problemaDeRegla, resumenReglas } from './informe_mes.js';
+import { problemaDeRegla, resumenReglas, avisosDeSalto } from './informe_mes.js';
 import { evaluarReglas } from './motor.js';
 import { puenteDelPeriodo, periodoDeshabilitado, arrancaEnCero, modeloMes as modeloMesCon, flujosDelPeriodo, modeloBloques, cosasPorRevisar } from './informe_mes.js';
 
@@ -200,7 +200,7 @@ function etapa3() {
       si(m.revisar && /^\d+ cosas? por revisar: .*≈/.test(m.revisar.linea), JSON.stringify(m.revisar));
       igual(m.revisar.n, m.revisar.items.length, 'n es lo que hay');
       si(m.revisar.items.filter(x => x.salto).length === m.saltos.length && m.saltos.length >= 1, 'cada salto es una cosa por revisar');
-      si(/baja de ≈\sUSD\s\d/.test(m.revisar.linea) || /suba de ≈\sUSD\s\d/.test(m.revisar.linea), m.revisar.linea);
+      si(/≈\sUSD\s\d+ por (debajo|encima) de lo que explican los precios \(\d\d\/\d\d al \d\d\/\d\d\)/.test(m.revisar.linea), m.revisar.linea);
       // con la historia que no cierra, también entra a la misma línea (primero la historia, después los saltos)
       const r = cosasPorRevisar({ desfase: -518, cierre: { fecha: '2026-11-10' } }, m.saltos), r2 = cosasPorRevisar({ desfase: 330, cierre: { fecha: '2026-11-10' } }, []);
       si(r.items[0].id === 'historia' && r.n === 1 + m.saltos.length && /^\d cosas por revisar: ≈\sUSD\s518 que desaparecieron, /.test(r.linea), r.linea);
@@ -515,6 +515,32 @@ function etapa10() {
       igual(saltosDeHistoria(mundoDos([0, 0, -480, 250, 0, 0])).map(s => s.f).sort(), ['2026-11-12', '2026-11-19'], 'no se compensan: los dos');
       // del mismo signo no se unen nunca
       igual(saltosDeHistoria(mundoDos([0, 0, -480, -480, 0, 0])).length, 2, 'dos bajas');
+    }],
+    ['Saltos: el aviso dice lo que mide ("quedó USD x por debajo/encima de lo que explican los precios" entre dos fechas) y su hoja trae la cuenta con los números', async () => {
+      const { e } = mundoCasoSalto(), avisos = avisosDeSalto(e, periodosDe(e).mes, saltosDeHistoria(e));
+      igual(avisos.length, 2, 'los dos saltos del caso');
+      const baja = avisos.find(a => a.baja), suba = avisos.find(a => !a.baja);
+      si(/^Entre el \d\d\/11 y el 12\/11, tu cartera quedó USD\s480 por debajo de lo que explican los precios\.$/.test(baja.texto), baja.texto);
+      si(/^Entre el \d\d\/11 y el 24\/11, tu cartera quedó USD\s350 por encima de lo que explican los precios\.$/.test(suba.texto), suba.texto);
+      igual([baja.pregunta, suba.pregunta], ['¿Sacaste plata?', '¿Falta cargar un aporte?'], 'las preguntas de siempre');
+      for (const a of avisos) {
+        const c = a.hoja.cuentas[0];
+        si(cuentaCierra(c, 0.01), `${a.fechaCorta}: da ${resolverCuenta(c)} y muestra ${c.total.valor}`);
+        igual(c.filas.map(f => f.etq).slice(0, 2), ['Cambió el valor de tu cartera', 'Lo que explican los precios'], 'primero el cambio y lo que explican los precios');
+        cerca(c.total.valor, a.baja ? -a.usd : a.usd, 1e-9, 'la diferencia es el monto del aviso');
+        si(!/bajó|subió|no lo explican/.test(textos(a)), 'nada del texto viejo');
+      }
+      // con un retiro y un cobro cargados, la cuenta los muestra
+      const { e: con } = mundoCasoSalto({}, [{ id: 801, ts: '2026-11-12T15:00:00.000Z', tipo: 'retiro', fecha: '2026-11-12', usd: 100, descontar: false }]);
+      const c = avisosDeSalto(con, periodosDe(con).mes, saltosDeHistoria(con)).find(a => a.baja).hoja.cuentas[0];
+      si(c.filas.some(f => f.etq === 'Aportes y retiros cargados' && f.valor === -100) && cuentaCierra(c, 0.01), JSON.stringify(c.filas));
+      const linea = modeloMesCon(e, periodosDe(e).mes, 'mes', historiaCartera(e), saltosDeHistoria(e)).revisar.linea;
+      si(/por debajo de lo que explican los precios \(\d\d\/11 al 12\/11\)/.test(linea) && !/una baja|una suba/.test(linea), linea);
+    }],
+    ['SPY: la hoja de la comparación dice que la inflación de EE.UU. afecta igual a tu cartera y a SPY', async () => {
+      const { e } = mundo({ hoy: HOY }), m = modeloMes(e, periodosDe(e).mes, 'mes');
+      si(m.hojas.comparacion.parrafos.includes('La inflación de EE.UU. afecta igual a tu cartera y a SPY: no cambia la diferencia.'), JSON.stringify(m.hojas.comparacion.parrafos));
+      igual(m.hojas.comparacion.parrafos.length, 1, 'una sola línea');
     }],
   ];
 }

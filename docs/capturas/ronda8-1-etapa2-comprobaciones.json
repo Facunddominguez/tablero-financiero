@@ -1,0 +1,10 @@
+{
+ "etiqueta": "ronda8-1-etapa2",
+ "comprobaciones": {
+  "linea": "3 cosas por revisar: ≈ USD 781 que desaparecieron, ≈ USD 480 por debajo de lo que explican los precios (09/11 al 12/11) y ≈ USD 350 por encima de lo que explican los precios (19/11 al 24/11) Revisar",
+  "hoja_revisar": "Cosas por revisar × Tu historia El 02/11/2026 tu cuenta valía USD 8.632, pero con lo que cargaste debería haber valido USD 9.413. Qué hacer: revisá en tu lista de aportes si alguno está repetido o con un monto mayor al real. Ver mis aportes cargados Mientras tanto, tu patrimonio de hoy y \"Mes\" están bien. \"Año\" y \"Desde el inicio\" son aproximados. Entre el 09/11 y el 12/11, tu cartera quedó USD 480 por debajo de lo que explican los precios. ¿Sacaste plata? Ver la cuenta Cargar retiro Fue otra cosa Entre el 19/11 y el 24/11, tu cartera quedó USD 350 por encima de lo que explican los precios. ¿Falta cargar un aporte? Ver la cuenta Cargar aporte Fue otra cosa",
+  "cuenta": "Del 09/11 al 12/11 × EN DÓLARES Cambió el valor de tu cartera USD −470 − Lo que explican los precios USD 10 = Diferencia: por debajo de lo que explican los precios USD −480 Los precios se miden con lo que tenías en el primer registro y el histórico de cada día. Un día sin rueda de BYMA no cuenta como registro. Si no fue un retiro ni un aporte, elegí «Fue otra cosa».",
+  "hoja_spy": "Contra SPY y el núcleo ideal × SPY CON LO MISMO QUE TENÍAS Y TUS MISMOS APORTES Valdría hoy USD 9.778 − Valías el 30/10 USD 9.390 − Plata que entró USD 0 = Ganabas USD 388 TU CARTERA CONTRA SPY, EN DÓLARES SPY con tus mismos aportes USD 388 − Tu cartera USD 4 = SPY, mejor que vos USD 383 La inflación de EE.UU. afecta igual a tu cartera y a SPY: no cambia la diferencia. Núcleo ideal 50/30/10/10 con lo mismo ganabas USD 417 Contra tu cartera USD 412 mejor SPY y el núcleo ideal arrancan con lo mismo que tenías al empezar el período y reciben tus mismos aportes y retiros, comprando CEDEARs el mismo día, con los dividendos reinvertidos y sin costos. Ver en porcentaje"
+ },
+ "errores": []
+}
