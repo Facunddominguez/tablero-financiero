@@ -400,6 +400,39 @@ function etapa7() {
   ];
 }
 
+function etapa8() {
+  return [
+    ['Mes: con menos de 365 días de historia no dice "por año" en ningún lado, en ningún período ni con ninguna historia', async () => {
+      for (const [nombre, hacer] of Object.entries(MUNDOS)) {
+        const { e } = hacer(), R = periodosDe(e);
+        for (const [per, r] of Object.entries(R)) {
+          if (!r || r.deshabilitado || (r.dias ?? 0) >= 365) continue;
+          const m = modeloMes(e, r, per);
+          si(!/por año|anualiz|al año/i.test(textos(m)), `${nombre} · ${per}: ${(textos(m).match(/.{30}(por año|anualiz|al año).{20}/i) || [''])[0]}`);
+        }
+      }
+      // y por activo, en Cartera: la tasa por año recién aparece con un año desde la compra más vieja
+      const { e } = mundo({ hoy: HOY }), rows = rendimientoPorActivo(e);
+      si(rows.length && rows.every(f => f.anual_valido === (f.dias >= 365)), 'anual_valido es "hay un año o más desde la compra"');
+    }],
+    ['Medidas de las pantallas (390×844, datos de ejemplo): Mes en 2,5 pantallas, 250 palabras y 30 números; cada parte del Radar en 2 pantallas; "Esta semana" en la primera', async () => {
+      let fs; try { fs = await import('node:fs'); } catch { return; }
+      const archivo = new URL('../docs/capturas/ronda8-etapa8-medidas.json', import.meta.url);
+      if (!fs.existsSync(archivo)) return; // lo escribe tools/capturas_ronda8.mjs al sacar las capturas (necesita un navegador)
+      const M = JSON.parse(fs.readFileSync(archivo, 'utf8'));
+      igual(M.errores, [], 'sin errores de consola');
+      const mes = M.medidas.filter(m => /^mes ·/.test(m.vista) && !m.deshabilitado);
+      si(mes.length >= 2, 'se midieron los períodos de Mes');
+      for (const m of mes) si(m.pantallas <= 2.5 && m.palabras <= 250 && m.numeros <= 30, `${m.vista}: ${m.pantallas} pantallas, ${m.palabras} palabras, ${m.numeros} números`);
+      const radar = M.medidas.filter(m => /^radar ·/.test(m.vista));
+      igual(radar.length, 2, 'Tu cartera e Ideas');
+      for (const m of radar) si(m.pantallas <= 2, `${m.vista}: ${m.pantallas} pantallas`);
+      const tuCartera = radar.find(m => /Tu cartera/.test(m.vista));
+      si(tuCartera.esta_semana_fin_px > 0 && tuCartera.esta_semana_fin_px <= 844, `"Esta semana" termina en ${tuCartera.esta_semana_fin_px} px de 844`);
+    }],
+  ];
+}
+
 export function pruebasRonda8() {
-  return [...etapa1(), ...etapa2(), ...etapa3(), ...etapa4(), ...etapa5(), ...etapa6(), ...etapa7()];
+  return [...etapa1(), ...etapa2(), ...etapa3(), ...etapa4(), ...etapa5(), ...etapa6(), ...etapa7(), ...etapa8()];
 }

@@ -1,5 +1,37 @@
 # Plan de trabajo por etapas
 
+## Ronda 8 · Rendimiento por período, Radar nuevo y arreglos chicos (rama `ronda-8`, 04/12/2026)
+
+Mes pasa a medir todo en el período elegido y a sumar exacto (puente, por bloque con "reserva, caja y otros", SPY desde tu mismo valor inicial); Radar se parte en **Tu cartera** e **Ideas** con "Esta semana" arriba; más tres arreglos chicos.
+
+> La rama de trabajo del entorno se llama `claude/tablero-ronda-8-int84x` (el entorno no deja empujar a otra); el PR sale de ahí.
+
+| Etapa | Estado | Qué hace |
+|---|---|---|
+| 1 · Puente de Mes | Hecha | Tenías · Pusiste · Resultado · Tenés; períodos que arrancan en cero; la tasa de ahorro pasa a Aportar. |
+| 2 · Por bloque | Hecha | `bloquesDelPeriodo`: núcleo, satélites, YPF y "reserva, caja y otros" suman el resultado; "Desde cada compra" pasa a Cartera. |
+| 3 · SPY y revisar | Hecha | SPY y el núcleo parten de tu valor inicial con tus flujos; una sola línea "N cosas por revisar". |
+| 4 · Esta semana | Hecha | `js/semana.js`: qué pasó, qué significa, qué hacer; resumen del sábado en una hoja. |
+| 5 · Un hecho, una noticia | Hecha | Agrupación en 7 días, fechas relativas, "Ver N más", nuevas y filtro; sin subir el tope de 60 ni agregar llamadas de IA. |
+| 6 · Tu cartera / Ideas | Hecha | Selector, tarjetas de ideas, Fuerte/Media/Débil, vocabulario; sin CEDEAR y ventas ajenas apagadas de fábrica. |
+| 7 · Arreglos chicos | Hecha | Aporte sin YPF en "no recibe" y satélite caro una vez; saltos con pesos al MEP de cada día. |
+| 8 · Pruebas y cierre | Hecha | `js/pruebas_ronda8.js` y `tools/pruebas_senales.py`, capturas antes y después (`docs/capturas/ronda8-*`), estas notas y el PR. |
+
+### Medidas (390 × 844, ejemplo)
+
+| Vista | Pantallas | Palabras | Números | Meta |
+|---|---|---|---|---|
+| Mes · Mes / Desde el inicio | 1,95 | 167 / 163 | 26 / 27 | 2,5 · 250 · 30 |
+| Radar · Tu cartera | 1,99 ("Esta semana" termina en 621 px) | 249 | 19 | 2 por parte · Esta semana en la primera pantalla |
+| Radar · Ideas | 1,44 | 175 | 8 | 2 |
+
+### Decisiones tomadas (para confirmar)
+
+- La IA nunca decide solo qué es "el mismo hecho": con IA manda lo que ella dice; sin IA, reglas fijas (misma empresa, hasta 7 días, mismo tipo y palabras en común).
+- Detector de saltos: solo el fondo y la renta fija en pesos y la caja en pesos se valúan con el MEP de cada día; una ON cotizada en pesos no, porque atada al dólar no se mueve con él.
+- La caja en pesos se toma con su saldo de hoy en todo el período (no hay historia de la caja): una limitación conocida.
+- Los datos siguen llamando `fantasmas` a las "seguidas sin comprar": solo cambió lo que se ve.
+
 ## Ronda 7 · Que los números de Informes → Mes cierren (rama `ronda-7`, 02/12/2026)
 
 Caso real: Mes decía "perdiste USD 438 (+0,2%)". Los dólares salen de la suma de lo ganado en cada tramo y el porcentaje, del rendimiento encadenado por tiempo: están bien calculados pero pueden tener distinto signo si se ganó con poca plata y se perdió con más, y la pantalla los ponía juntos como si fueran lo mismo. Además no había cómo cargar un retiro: sacar plata de la reserva o de Balanz contaba como pérdida. Esta ronda **sí agrega cálculos en `js/finanzas.js`**; todo lo que ya existía da lo mismo (se agregaron campos y funciones, no se tocó ninguna cuenta anterior). Un commit por etapa, un solo PR.
