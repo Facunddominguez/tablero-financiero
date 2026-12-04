@@ -8,6 +8,8 @@ import { tickersPropios } from '../estado.js';
 import { seccionNoticias } from './noticias.js';
 import { seccionDirectivos, masSenalesDirectivos } from './directivos.js';
 import { seccionResumen } from './resumen.js';
+import { seccionSemana } from './semana.js';
+import { estaSemana } from '../semana.js';
 import { seccionesDiario } from './informes.js';
 
 // Cuándo se podría abrir una tesis nueva, con rango (misma simulación que Informes → Proyección).
@@ -86,7 +88,8 @@ export function vistaRadar(ctx, sub) {
     h('header.vista-cab', h('h1', 'Radar'), h('p.nota', 'Noticias, directivos y tu lista de seguimiento.')),
     ctx.plan.solo_observacion ? aviso('Nuevas tesis bloqueadas por regla R7: solo observación.', 'alerta.fijo') : null,
 
-    seccionResumen(ctx, { abierto: sub === 'resumen' }),
+    seccionSemana(e),
+    seccionResumen(ctx, { abierto: sub === 'resumen', semana: estaSemana(e) }),
     seccionNoticias(e),
     seccionDirectivos(ctx),
 

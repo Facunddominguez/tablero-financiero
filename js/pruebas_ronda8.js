@@ -6,6 +6,8 @@ import { MUNDOS, mundoCasoSalto } from './pruebas_ronda7.js';
 import { historiaCartera, rendimientoPorBloque, rendimientoPorActivo, saltosDeHistoria } from './finanzas.js';
 import { resolverCuenta, cuentaCierra } from './cuenta.js';
 import { fmt } from './util.js';
+import { estaSemana, fechaRelativa, sinRepetir, MAX_LINEAS } from './semana.js';
+import { estadoPublico } from './resumen.js';
 import { puenteDelPeriodo, periodoDeshabilitado, arrancaEnCero, modeloMes as modeloMesCon, flujosDelPeriodo, modeloBloques, cosasPorRevisar } from './informe_mes.js';
 
 export const HOY = '2026-11-30';
@@ -207,6 +209,70 @@ function etapa3() {
   ];
 }
 
+// ---------- Etapa 4 · Radar: "Esta semana" ----------
+const HOY4 = '2026-11-30';
+const noticia = (t, x = {}) => ({ t, fecha: '2026-11-28T14:00:00Z', titulo: `Titular de ${t}`, linea: `${t} dio una noticia.`, categoria: 'otro', materialidad: 2, fuente: 'Reuters', url: 'https://x/' + t, por: { proveedor: 'claude' }, ...x });
+const seguir = (t, en, usa = t) => ({ t, usa, en });
+// un estado público mínimo: lo que sigue la app, las noticias y la agenda (con los balances por empresa)
+const mundo4 = ({ seguidos, items = [], agenda = null }) => estadoPublico({ seguimiento: { tickers: seguidos }, noticias: { items }, agenda }, HOY4);
+const PERMITIDOS = /^(Nada|Revisá tu tesis|Mirá el precio|Tenelo en cuenta el \d\d\/\d\d)$/;
+
+function etapa4() {
+  return [
+    ['Esta semana: como mucho tres líneas, una por papel, primero lo que tenés y después lo de más peso', async () => {
+      const e = mundo4({ seguidos: [seguir('KO', ['watchlist']), seguir('NVDA', ['cartera']), seguir('MSFT', ['cartera']), seguir('AAPL', ['cartera']), seguir('PEP', ['watchlist']), seguir('XOM', ['fantasma'])],
+        items: [noticia('KO', { materialidad: 3 }), noticia('NVDA'), noticia('NVDA', { materialidad: 3, linea: 'NVDA la más importante.' }), noticia('MSFT'), noticia('AAPL'), noticia('PEP'), noticia('XOM', { materialidad: 3 })] });
+      const S = estaSemana(e);
+      igual(S.lineas.length, MAX_LINEAS, 'tres líneas');
+      igual(new Set(S.lineas.map(l => l.ticker)).size, 3, 'una por papel');
+      si(S.lineas.every(l => l.propio), 'primero lo que tenés: ' + S.lineas.map(l => l.ticker));
+      igual(S.lineas[0].ticker, 'NVDA', 'dentro de lo que tenés, lo más importante primero');
+      si(S.lineas[0].pasa === 'NVDA la más importante.', 'una sola noticia por papel: la de más peso');
+      si(!S.lineas.some(l => l.ticker === 'XOM'), 'lo que solo seguís como fantasma no entra');
+      igual(S.mas, 2, 'los que no entran');
+    }],
+    ['Esta semana: cada línea dice qué pasó, qué significa para quien tiene el papel y qué hacer, con una de las cuatro respuestas', async () => {
+      const agenda = { fuente: 'Yahoo Finance', empresas: { MSFT: { balance: '2026-12-04' } } };
+      const e = mundo4({ seguidos: [seguir('NVDA', ['cartera']), seguir('KO', ['cartera']), seguir('MSFT', ['cartera'])], agenda,
+        items: [noticia('NVDA', { sentido: 'en_contra', sentido_motivo: 'Le pegan las restricciones a la exportación.' }), noticia('KO', { materialidad: 3, sentido: 'a_favor', sentido_motivo: 'Sube la guía del año.' }),
+          noticia('MSFT', { sentido: 'neutro', sentido_motivo: 'Es un aviso de rutina.' })] });
+      const por = Object.fromEntries(estaSemana(e).lineas.map(l => [l.ticker, l]));
+      for (const l of Object.values(por)) { si(l.pasa && l.significa.texto && PERMITIDOS.test(l.hacer.texto), `${l.ticker}: ${l.hacer.texto}`); si(/^(hoy|ayer|hace \d+ días)$/.test(l.cuando), `${l.ticker}: fecha relativa "${l.cuando}"`); }
+      igual(por.NVDA.hacer.texto, 'Revisá tu tesis', 'en contra de lo que tenés');
+      si(/^En contra de tu posición: Le pegan/.test(por.NVDA.significa.texto), por.NVDA.significa.texto);
+      igual(por.KO.hacer.texto, 'Mirá el precio', 'muy importante a favor');
+      igual(por.MSFT.hacer.texto, 'Tenelo en cuenta el 04/12', 'neutra pero hay balance esa semana');
+      const sinEvento = estaSemana(mundo4({ seguidos: [seguir('MSFT', ['cartera'])], items: [noticia('MSFT', { sentido: 'neutro' })] })).lineas[0];
+      igual(sinEvento.hacer.texto, 'Nada', 'neutra y sin nada que viene');
+    }],
+    ['Esta semana: sin la lectura de la IA lo dice, y en watchlist no hay "Revisá tu tesis" (no hay tesis que revisar)', async () => {
+      const e = mundo4({ seguidos: [seguir('KO', ['watchlist']), seguir('NVDA', ['cartera'])], items: [noticia('KO', { sentido: 'en_contra' }), noticia('NVDA', { materialidad: 3 })] });
+      const por = Object.fromEntries(estaSemana(e).lineas.map(l => [l.ticker, l]));
+      si(/Todavía sin lectura de la IA/.test(por.NVDA.significa.texto) && por.NVDA.significa.sentido === null && por.NVDA.hacer.texto === 'Mirá el precio', JSON.stringify(por.NVDA));
+      igual(por.KO.hacer.texto, 'Mirá el precio', 'en watchlist, mirar el precio');
+      si(/^En contra de quien lo tiene/.test(por.KO.significa.texto), por.KO.significa.texto);
+    }],
+    ['Esta semana: sin noticias ni eventos, "Nada que cambie tu plan esta semana" con la fecha; las noticias viejas o de ruido no cuentan', async () => {
+      const e = mundo4({ seguidos: [seguir('NVDA', ['cartera'])], items: [noticia('NVDA', { materialidad: 1 }), noticia('NVDA', { fecha: '2026-11-10T10:00:00Z', materialidad: 3 })] });
+      const S = estaSemana(e);
+      si(S.lineas.length === 0 && S.vacio.texto === 'Nada que cambie tu plan esta semana' && S.vacio.fecha === HOY4, JSON.stringify(S.vacio));
+    }],
+    ['Fechas relativas: hoy, ayer, hace N días, hace N semanas y, pasado un mes, la fecha', async () => {
+      const r = f => fechaRelativa(f, '2026-11-30');
+      igual([r('2026-11-30'), r('2026-11-29T20:00:00Z'), r('2026-11-27'), r('2026-11-22'), r('2026-11-12'), r('2026-10-01'), r('2025-12-05')],
+        ['hoy', 'ayer', 'hace 3 días', 'hace 1 semana', 'hace 2 semanas', '01/10', '05/12/2025'], 'las fechas');
+    }],
+    ['Resumen del sábado: lo que ya está en "Esta semana" no se repite, y lo demás (agenda, alertas, señales de otros) sí', async () => {
+      const e = mundo4({ seguidos: [seguir('NVDA', ['cartera'])], items: [noticia('NVDA', { linea: 'NVIDIA sufre nuevas restricciones de exportación a China.' })] });
+      const S = estaSemana(e);
+      const lineas = ['NVDA: NVIDIA sufre nuevas restricciones de exportación a China (Reuters, 28/11)', 'NVDA enfrenta restricciones a la exportación hacia China, según Reuters.', 'jue 04/12: Balance de MSFT.', 'Alerta: Dólar MEP +3,1% en el día (28/11).', 'KO: compra de un directivo (CEO) por USD 400 mil, puntaje 72.'];
+      const quedan = sinRepetir(lineas, S);
+      igual(quedan, lineas.slice(2), 'se van las dos de NVDA que cuentan lo mismo');
+      igual(sinRepetir(lineas, { lineas: [] }), lineas, 'sin "Esta semana" no se saca nada');
+    }],
+  ];
+}
+
 export function pruebasRonda8() {
-  return [...etapa1(), ...etapa2(), ...etapa3()];
+  return [...etapa1(), ...etapa2(), ...etapa3(), ...etapa4()];
 }

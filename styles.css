@@ -577,3 +577,17 @@ dialog.dialogo.hoja-abajo { margin: auto auto 0; width: 100%; max-width: 34rem; 
 @media print { .anexo { break-before: page; } .anexo-hoja { break-inside: avoid; } }
 
 .origen-num.plano { color: var(--tinta-2); }
+
+/* Radar · Esta semana (ronda 8): hasta tres líneas, cada una con qué pasó, qué significa y qué hacer */
+.esta-semana { display: grid; gap: .5rem; margin-bottom: .6rem; }
+.esta-semana h2 { margin: 0; }
+.semana { display: grid; gap: .6rem; }
+.semana-linea { display: grid; gap: .15rem; padding-bottom: .55rem; border-bottom: 1px solid var(--linea); }
+.semana-linea:last-child { border-bottom: 0; padding-bottom: 0; }
+.semana-linea p { margin: 0; }
+.semana-cuando { color: var(--tinta-2); font-size: .84rem; }
+.semana-significa { font-size: .88rem; color: var(--tinta-2); }
+.semana-hacer { font-size: .92rem; }
+.semana-etq { color: var(--tinta-2); }
+.semana-vacio { margin: 0; color: var(--tinta-2); }
+.resumen-linea { margin: 0 0 .6rem; padding: .5rem 0; border-top: 1px solid var(--linea); border-bottom: 1px solid var(--linea); }

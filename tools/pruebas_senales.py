@@ -651,6 +651,47 @@ def gemini_con_la_forma_anterior():
     assert r["sin_ia"] and r["modelos"]["gemini-3.5-flash-lite"]["errores"] == {"400": 1}, r["modelos"]
 
 
+def sentido_para_quien_tiene_el_papel():
+    """Ronda 8: la misma clasificación trae qué significa la noticia para quien tiene el papel (sin otra llamada a la IA)."""
+    item = clasificar.ESQUEMA["properties"]["noticias"]["items"]
+    assert {"sentido", "por_que"} <= set(item["required"]) and item["properties"]["sentido"]["enum"] == ["a_favor", "en_contra", "neutro"], item
+    assert "sentido" in clasificar.SISTEMA and "TIENE" in clasificar.SISTEMA and "por_que" in clasificar.SISTEMA
+    base = {"materialidad": 2, "categoria": "otro", "recomendacion": "ninguna", "sujeto": "", "linea": "Hecho."}
+    respuesta = json.dumps({"noticias": [
+        dict(base, id="n1", sentido="a_favor", por_que="Vende un activo no estratégico y eso ordena su negocio."),
+        dict(base, id="n2", sentido="en_contra", por_que="Perdería 45% de sus ventas."),  # el 45 no está en la noticia: se descarta la frase
+    ]})
+    llamadas = []
+
+    def falso(clave, modelo, sistema, usuario, esquema, timeout):
+        llamadas.append(usuario)
+        return respuesta, (10, 5)
+    items = dos_noticias()
+    with parches((clasificar, "LLAMAR", {"anthropic": falso})):
+        r = clasificar.clasificar(items, config_ia(), CLAVES, "x")
+    assert len(llamadas) == 1 and r["con_ia"] == 2, "una sola llamada para las dos: no se agrega ninguna"
+    ypf, nvda = items
+    assert ypf["sentido"] == "a_favor" and "sentido_motivo" in ypf, ypf
+    assert nvda["sentido"] == "en_contra" and "sentido_motivo" not in nvda, "el sentido se guarda; la frase con un número inventado no"
+    # un sentido que no es uno de los tres se ignora, y una respuesta vieja (sin sentido) se sigue leyendo
+    leidas = clasificar.leer_respuesta(json.dumps({"noticias": [dict(base, id="n1", sentido="quizás"), dict(base, id="n2")]}))
+    assert "sentido" not in leidas["n1"] and "sentido" not in leidas["n2"], leidas
+    # las reglas solo saben leer una recomendación explícita: compra es a favor, venta es en contra, el resto no dice nada
+    compra = clasificar.reglas({"t": "NVDA", "fuente": "Google News", "titulo": "Morgan Stanley upgrades Nvidia to buy rating"})
+    venta = clasificar.reglas({"t": "NVDA", "fuente": "Google News", "titulo": "Citi downgrades Nvidia to sell rating"})
+    otra = clasificar.reglas({"t": "NVDA", "fuente": "Google News", "titulo": "Nvidia reports record quarterly revenue"})
+    assert (compra["recomendacion"], compra.get("sentido")) == ("compra", "a_favor"), compra
+    assert (venta["recomendacion"], venta.get("sentido")) == ("venta", "en_contra"), venta
+    assert "sentido" not in otra, otra
+    # si la recomendación resulta ser de otra empresa, el "a favor" por reglas se va y el de la IA pasa a neutro
+    por_reglas = dict(compra, t="JPM", titulo="JPMorgan upgrades Nvidia to buy", por={"proveedor": "reglas"})
+    clasificar.corregir_recomendacion(por_reglas, "JPMorgan Chase", sujeto="Nvidia")
+    assert por_reglas["recomendacion"] == "ninguna" and "sentido" not in por_reglas, por_reglas
+    con_ia = dict(compra, t="JPM", por={"proveedor": "claude"}, sentido="a_favor", sentido_motivo="Sube.")
+    clasificar.corregir_recomendacion(con_ia, "JPMorgan Chase", sujeto="Nvidia")
+    assert con_ia["sentido"] == "neutro" and "sentido_motivo" not in con_ia, con_ia
+
+
 def corrida_guarda_el_uso():
     historial = {"corridas": [{"fecha": str(i)} for i in range(clasificar.CORRIDAS_GUARDADAS)]}
     con_haiku = dict(mercado.CFG, ia=dict(mercado.CFG.get("ia") or {}, proveedor="haiku"))
@@ -960,6 +1001,7 @@ PRUEBAS = [
     ("IA: caché por noticia y topes de cantidad, tokens y tiempo", cache_y_topes),
     ("IA: la corrida guarda las clasificaciones y el uso", corrida_guarda_el_uso),
     ("IA: si Gemini rechaza el formato nuevo, prueba el anterior", gemini_con_la_forma_anterior),
+    ("IA: la clasificación trae qué significa para quien tiene el papel (a favor, en contra o neutro) sin otra llamada", sentido_para_quien_tiene_el_papel),
     ("Noticias SEC: 8-K con sus ítems, formulario 4 agrupado y solo lo pedido", envios_de_la_sec),
     ("Noticias SEC: del 6-K se saca de qué trata, sin la carátula", extracto_del_6k),
     ("Noticias SEC: carátula partida en líneas; lo mal extraído se vuelve a leer", caratula_partida_en_lineas),

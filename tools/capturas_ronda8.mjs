@@ -16,6 +16,8 @@ const medir = () => pagina.evaluate(() => {
   const p = document.querySelector('#app > :last-child'), r = p.getBoundingClientRect(), t = p.innerText;
   return { alto: Math.round(r.height + r.top + window.scrollY), texto: t, palabras: t.split(/\s+/).filter(Boolean).length };
 });
+// dónde termina "Esta semana" (en píxeles desde arriba de la página): tiene que entrar en la primera pantalla
+const finDeEstaSemana = () => pagina.evaluate(() => { const s = document.querySelector('.esta-semana'); return s ? { esta_semana_fin_px: Math.round(s.getBoundingClientRect().bottom + window.scrollY) } : {}; });
 const medidas = [], textos = {};
 const anotar = async (nombre, extra = {}) => {
   const m = await medir();
@@ -39,9 +41,9 @@ if (selector) {
     const b = await pagina.$(`[role=group][aria-label=Radar] button:text-is("${parte}")`);
     if (!b) continue;
     await b.click(); await pagina.waitForTimeout(600);
-    await anotar(`radar · ${parte}`);
+    await anotar(`radar · ${parte}`, await finDeEstaSemana());
   }
-} else await anotar('radar');
+} else await anotar('radar', await finDeEstaSemana());
 await cerrar();
 writeFileSync(join(salida, `${etiqueta}-medidas.json`), JSON.stringify({ etiqueta, viewport: `${ANCHO}x${ALTO}`, medidas, errores }, null, 1));
 for (const m of medidas) console.log(m.deshabilitado ? `${m.vista}: deshabilitado` : `${m.vista.padEnd(22)} ${String(m.alto_px).padStart(6)} px  ${String(m.pantallas).padStart(5)} pantallas  ${String(m.palabras).padStart(4)} palabras  ${String(m.numeros).padStart(3)} números${m.frase ? ' · ' + m.frase : ''}`);
