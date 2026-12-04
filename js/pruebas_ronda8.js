@@ -4,10 +4,11 @@ import { igual, si, cerca, mundo } from './pruebas_ronda2.js';
 import { periodosDe, textos } from './pruebas_ronda6.js';
 import { MUNDOS, mundoCasoSalto } from './pruebas_ronda7.js';
 import { casoSalto } from './pruebas_ronda7.js';
-import { valuar, aplicarEventos } from './estado.js';
+import { valuar, aplicarEventos, snapshotDe } from './estado.js';
+import { ejemplo } from './ejemplo.js';
 import { mundoSatelites } from './pruebas_ronda5.js';
 import { planificador } from './motor.js';
-import { historiaCartera, rendimientoPorBloque, rendimientoPorActivo, saltosDeHistoria, sinRuedaByma } from './finanzas.js';
+import { historiaCartera, rendimientoPorBloque, rendimientoPorActivo, saltosDeHistoria, sinRuedaByma, explicadoPorPrecios } from './finanzas.js';
 import { resolverCuenta, cuentaCierra } from './cuenta.js';
 import { fmt } from './util.js';
 import { estaSemana, fechaRelativa, sinRepetir, MAX_LINEAS } from './semana.js';
@@ -507,6 +508,26 @@ function etapa10() {
       const ar = JSON.parse(fs.readFileSync(new URL('../data/feriados_ar.json', import.meta.url), 'utf8')), cal = { argentina: ar };
       igual([sinRuedaByma(cal, '2026-11-23'), sinRuedaByma(cal, '2026-11-20'), sinRuedaByma(cal, '2026-11-24'), sinRuedaByma(cal, '2026-11-28')], [true, false, false, true], 'feriado, viernes, martes y sábado');
       igual(sinRuedaByma(cal, '2026-12-07'), false, 'un día puente sí tiene rueda (no liquida, pero opera)');
+    }],
+    ['Saltos: con el mercado y el calendario reales del 20, 23 y 24/11/2026, el feriado con los precios del viernes y la puesta al día del martes no deja ningún salto', async () => {
+      let fs; try { fs = await import('node:fs'); } catch { return; }
+      const leer = r => JSON.parse(fs.readFileSync(new URL(r, import.meta.url), 'utf8'));
+      const F = leer('../tools/grabadas/mercado_feriado_23_nov_2026.json'), ar = leer('../data/feriados_ar.json');
+      // los registros diarios de cada día: lo que valen los papeles de js/ejemplo.js con el mercado que guardó la corrida de ese día
+      const snaps = {};
+      for (const f of Object.keys(F.dias)) { const x = ejemplo({ hoy: f }); x.ext.mercado = F.dias[f]; snaps[f] = snapshotDe(valuar(aplicarEventos(x.datos), { ...x.ext, historico: F.historico }, f)); }
+      igual([snaps['2026-11-20'].mep, snaps['2026-11-23'].mep], [snaps['2026-11-20'].mep, snaps['2026-11-20'].mep], 'el MEP del feriado es el del viernes');
+      si(F.dias['2026-11-23'].cedears.precios.SPY[0] === F.dias['2026-11-20'].cedears.precios.SPY[0] && F.dias['2026-11-24'].cedears.precios.SPY[0] > 1.03 * F.dias['2026-11-20'].cedears.precios.SPY[0], 'precios en pesos: iguales el lunes y +4% el martes');
+      const mundoReal = (cambios = {}) => { const x = ejemplo({ hoy: '2026-11-24' }); x.ext.mercado = F.dias['2026-11-24']; x.ext.historico = F.historico; x.ext.feriadosAr = ar; x.datos.snapshots = JSON.parse(JSON.stringify(snaps)); cambios.antes?.(x); return valuar(aplicarEventos(x.datos), x.ext, '2026-11-24'); };
+      const e = mundoReal(), ex = explicadoPorPrecios(e);
+      si(Math.abs(snaps['2026-11-23'].t - snaps['2026-11-20'].t) < 0.01 * snaps['2026-11-20'].t && ex('2026-11-20', '2026-11-23') > 100, `el registro del feriado casi no se movió (${snaps['2026-11-23'].t - snaps['2026-11-20'].t}) y los precios de EE.UU. "explican" ${ex('2026-11-20', '2026-11-23')}: sin la corrección sería un salto`);
+      igual(saltosDeHistoria(e), [], 'ningún salto');
+      // con el calendario sin el feriado, el registro del 23/11 vuelve a ser punta de un tramo y la compensación es lo único que evita el aviso
+      igual(sinRuedaByma(e.feriados, '2026-11-23'), true, 'el 23/11 no tuvo rueda');
+      // una salida de plata de verdad ese martes, además, sí aparece: en un solo tramo, del 20/11 al 24/11
+      const retiro = mundoReal({ antes: x => { x.datos.snapshots['2026-11-24'].t -= 600; } });
+      const [salto, ...otros] = saltosDeHistoria(retiro);
+      si(salto && otros.length === 0 && salto.desde === '2026-11-20' && salto.f === '2026-11-24' && salto.usd < -500 && salto.usd > -650, JSON.stringify([salto, otros]));
     }],
     ['Saltos: uno de verdad en un día hábil se sigue marcando, con o sin feriados cerca', async () => {
       const e = mundoFeriado({ repetido: false, saltos: [0, 0, 0, 0, -480, 0] });
