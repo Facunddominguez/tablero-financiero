@@ -1,0 +1,59 @@
+{
+ "etiqueta": "ronda8-1-cierre",
+ "viewport": "390x844",
+ "medidas": [
+  {
+   "vista": "mes · Mes",
+   "alto_px": 1604,
+   "pantallas": 1.9,
+   "palabras": 151,
+   "numeros": 23,
+   "frase": "En noviembre perdiste USD 144 (−1,6% de tu plata)"
+  },
+  {
+   "vista": "mes · Año",
+   "deshabilitado": true,
+   "nota_antes_de_tocar": false,
+   "nota_al_tocar": "Tus datos empiezan el 02/03/2026: Año y Desde el inicio miden lo mismo, así que se muestra Desde el inicio."
+  },
+  {
+   "vista": "mes · Desde el inicio",
+   "alto_px": 1604,
+   "pantallas": 1.9,
+   "palabras": 147,
+   "numeros": 24,
+   "frase": "Desde el 02/03/2026 ganaste USD 228 (+2,7% de tu plata)"
+  },
+  {
+   "vista": "radar · Tu cartera",
+   "alto_px": 1634,
+   "pantallas": 1.94,
+   "palabras": 235,
+   "numeros": 19,
+   "esta_semana_fin_px": 575,
+   "directivos_filas": 1,
+   "directivos_etiquetas_por_fila": [
+    1
+   ],
+   "directivos_compra_fuerte": false
+  },
+  {
+   "vista": "radar · Ideas",
+   "alto_px": 1226,
+   "pantallas": 1.45,
+   "palabras": 161,
+   "numeros": 8,
+   "ideas_tarjetas": 2,
+   "ideas_avisos_de_bloqueo": 1,
+   "ideas_motivo_en_tarjetas": 0,
+   "ideas_botones_abrir": 2,
+   "ideas_pie_antes_de_abrir": false,
+   "ideas_pie": [
+    "Noticias de otras empresas que seguís",
+    "Seguidas sin comprar · 2",
+    "Cuánto cabe y cuándo"
+   ]
+  }
+ ],
+ "errores": []
+}

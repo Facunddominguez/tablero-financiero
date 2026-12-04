@@ -1,5 +1,17 @@
 # Plan de trabajo por etapas
 
+## Ronda 8.1 · Saltos falsos por feriados (rama `ronda-8-1`, 04/12/2026)
+
+Con datos reales, el detector marcó dos saltos falsos que se compensaban: el 23/11 (feriado argentino, registro con los precios y el MEP del viernes) y el 24/11 (los precios en pesos se pusieron al día de golpe). Era un solo tramo, del 20/11 al 24/11. Además el texto decía "bajó USD 434" cuando ese número es la diferencia contra lo que explican los precios, no cuánto bajó el valor.
+
+| Etapa | Estado | Qué hace |
+|---|---|---|
+| 1 · Días sin bolsa argentina | Hecha | Un registro de fin de semana o feriado argentino no es punta de un tramo; dos saltos seguidos de signo contrario que juntos no pasan el umbral no se avisan. |
+| 2 · Textos que dicen lo que miden | Hecha | "Entre el 20/11 y el 24/11, tu cartera quedó USD 434 por debajo de lo que explican los precios", su hoja con la cuenta y una línea sobre la inflación de EE.UU. en la hoja de SPY. |
+| 3 · Pruebas y cierre | Hecha | Pruebas en `js/pruebas_ronda8.js`, capturas `docs/capturas/ronda8-1-*`, notas y PR. |
+
+Mes después de la ronda: 1,90 pantallas · 151 palabras · 23 números (la línea de revisar es un poco más larga; metas 2,5 · 250 · 30). Ningún resultado de Mes cambia.
+
 ## Ronda 8 · Rendimiento por período, Radar nuevo y arreglos chicos (rama `ronda-8`, 04/12/2026)
 
 Mes pasa a medir todo en el período elegido y a sumar exacto (puente, por bloque con "reserva, caja y otros", SPY desde tu mismo valor inicial); Radar se parte en **Tu cartera** e **Ideas** con "Esta semana" arriba; más tres arreglos chicos.

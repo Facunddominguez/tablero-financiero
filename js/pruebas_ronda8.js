@@ -420,7 +420,7 @@ function etapa8() {
     }],
     ['Medidas de las pantallas (390×844, datos de ejemplo): Mes en 2,5 pantallas, 250 palabras y 30 números; cada parte del Radar en 2 pantallas; "Esta semana" en la primera', async () => {
       let fs; try { fs = await import('node:fs'); } catch { return; }
-      const archivo = new URL('../docs/capturas/ronda8-ajustes-medidas.json', import.meta.url);
+      const archivo = new URL('../docs/capturas/ronda8-1-cierre-medidas.json', import.meta.url);
       if (!fs.existsSync(archivo)) return; // lo escribe tools/capturas_ronda8.mjs al sacar las capturas (necesita un navegador)
       const M = JSON.parse(fs.readFileSync(archivo, 'utf8'));
       igual(M.errores, [], 'sin errores de consola');
@@ -501,6 +501,12 @@ function etapa10() {
       igual(sinRuedaByma(con.feriados, '2026-11-24'), false, 'un día hábil');
       // sin ningún salto de verdad, el feriado con la puesta al día del martes no deja ningún aviso
       igual(saltosDeHistoria(mundoFeriado()), [], 'sin salto');
+    }],
+    ['Saltos: con el calendario real de data/feriados_ar.json, el 23/11/2026 (Día de la Soberanía) y los fines de semana no tienen rueda', async () => {
+      let fs; try { fs = await import('node:fs'); } catch { return; }
+      const ar = JSON.parse(fs.readFileSync(new URL('../data/feriados_ar.json', import.meta.url), 'utf8')), cal = { argentina: ar };
+      igual([sinRuedaByma(cal, '2026-11-23'), sinRuedaByma(cal, '2026-11-20'), sinRuedaByma(cal, '2026-11-24'), sinRuedaByma(cal, '2026-11-28')], [true, false, false, true], 'feriado, viernes, martes y sábado');
+      igual(sinRuedaByma(cal, '2026-12-07'), false, 'un día puente sí tiene rueda (no liquida, pero opera)');
     }],
     ['Saltos: uno de verdad en un día hábil se sigue marcando, con o sin feriados cerca', async () => {
       const e = mundoFeriado({ repetido: false, saltos: [0, 0, 0, 0, -480, 0] });
