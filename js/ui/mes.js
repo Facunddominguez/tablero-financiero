@@ -195,6 +195,7 @@ function pasoEnQue(ctx) {
     r.salteados.map(s => aviso(s.motivo, 'alerta')),
     r.compras.length ? [tablaCompras(r.compras), notaPrecios(ctx)]
       : aviso(r.salteados.length ? 'Hoy no conviene comprar con ese monto: queda en caja.' : 'Con ese monto no alcanza para una unidad de ningún ETF del núcleo: queda en caja hasta el próximo aporte.', 'alerta'),
+    r.sin_objetivo?.length ? h('p.nota', `${r.sin_objetivo.join(', ')} no ${r.sin_objetivo.length > 1 ? 'tienen' : 'tiene'} objetivo cargado y por eso no ${r.sin_objetivo.length > 1 ? 'reciben' : 'recibe'} aportes. Cargalo en `, h('a', { href: '#informes/trimestral' }, 'Informes → Trimestral → Satélites'), '.') : null,
     h('p.nota', `${r.texto} Costo estimado ${fmt.usd(r.costo_usd, 2)}; sobran ${fmt.usd(r.sobrante_usd, 2)}. Precios ${e.precios.origen === 'mercado' ? 'actualizados ' + fmt.hace(e.precios.generado) : 'del último resumen'} (data912.com).`),
     h('p.nota', 'Al guardar, en Hoy te queda el paso "Aportá" con estas compras para marcar cuando las hagas.'),
   ];

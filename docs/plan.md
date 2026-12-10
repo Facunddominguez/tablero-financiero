@@ -1,5 +1,15 @@
 # Plan de trabajo por etapas
 
+## Ronda 8.2 · El reparto del aporte mide los pesos después de aportar
+
+Con USD 400.000 en Aportar, todo iba al núcleo: `cascadaAporte` medía con el largo plazo de antes del aporte (el freno `abajo` y las condiciones de cada satélite, de R5 y de R4/R4B). Ahora todo se mide con la cartera de después. Con los aportes de siempre (unos USD 500) y el núcleo lejos de su objetivo, el resultado no cambia; las medianas de la proyección con los datos de ejemplo tampoco.
+
+| Etapa | Estado | Qué hace |
+|---|---|---|
+| 1 · La cascada mide después del aporte | Hecha | Sin el freno `abajo`: el núcleo toma `min(usd, objetivo × (LP + usd) − núcleo)`; cada satélite, R5 y R6B se miden sobre `LP + usd`. `estado` solo para los textos. La proyección usa la misma función. |
+| 2 · Textos | Hecha | "Con este monto, el núcleo llega a su objetivo…", el satélite sin objetivo con el enlace a Informes → Trimestral → Satélites y el aviso "Es mucho de una vez" pasada la mitad del largo plazo. |
+| 3 · Pruebas y cierre | Hecha | `js/pruebas_ronda8.js` (etapa 11), notas y PR. |
+
 ## Ronda 8.1 · Saltos falsos por feriados (rama `ronda-8-1`, 04/12/2026)
 
 Con datos reales, el detector marcó dos saltos falsos que se compensaban: el 23/11 (feriado argentino, registro con los precios y el MEP del viernes) y el 24/11 (los precios en pesos se pusieron al día de golpe). Era un solo tramo, del 20/11 al 24/11. Además el texto decía "bajó USD 434" cuando ese número es la diferencia contra lo que explican los precios, no cuánto bajó el valor.
