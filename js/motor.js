@@ -349,7 +349,7 @@ export function cascadaAporte({ usd, lp, nucleo, objNucleo, satTotal, objSatTota
     if (monto < minimo - TOL && satLeft < minimo - TOL) { sale(s, () => `los satélites ya casi están en su objetivo total (R5: quedan USD ${fmt.num(Math.max(0, satLeft), 0)} de lugar; objetivo ${fmt.pct(objSatTotal, 0)} de LP, menos del mínimo de USD ${fmt.num(minimo, 0)} por satélite)`); continue; }
     if (monto < minimo - TOL) { sale(s, () => `le tocarían USD ${fmt.num(Math.max(0, monto), 0)}, menos del mínimo de USD ${fmt.num(minimo, 0)} por satélite`); continue; }
     if (s.unidadUsd > 0 && monto < s.unidadUsd - TOL) { sale(s, () => `con USD ${fmt.num(monto, 0)} no alcanza para una unidad`); continue; }
-    out.satelites.push({ ticker: s.ticker, usd: monto, pct: lp > 0 ? s.valor / lp : 0, objetivo: s.objetivo });
+    out.satelites.push({ ticker: s.ticker, usd: monto, pct: lp > 0 ? s.valor / lp : 0, pct_despues: pct(s.valor + monto), objetivo: s.objetivo });
     resto -= monto; satLeft -= monto; if (s.argentino) argLeft -= monto;
   }
   out.sostener = sostener;
@@ -422,16 +422,29 @@ function motivoSinSatelites(c) {
   return x.map(m => m.caro ? `${m.ticker} está caro hoy` : `${m.ticker} ${m.motivo}`).join('; ');
 }
 
-// Por qué el aporte se reparte como se reparte, en una o dos oraciones.
+// Por qué el aporte se reparte como se reparte, en una o dos oraciones. Si el aporte es más de la mitad del largo plazo, agrega el aviso.
+export const MUCHO_DE_UNA_VEZ = 'Es mucho de una vez: cambia bastante los pesos de tu cartera. Revisá el reparto antes de comprar.';
 function textoCascada(e, usd, c) {
-  const d = e.datos, obj = fmt.pct(d.nucleo.peso_en_LP_objetivo, 0);
-  if (c.estado === 'abajo') return `El núcleo es ${fmt.pct(e.nucleo_lp)} de LP, abajo de su objetivo (${obj}): todo el aporte va al núcleo, primero a lo que está más lejos de su peso.`;
+  const t = textoReparto(e, usd, c);
+  return e.lp_usd > 0 && usd > e.lp_usd / 2 ? `${t} ${MUCHO_DE_UNA_VEZ}` : t;
+}
+function textoReparto(e, usd, c) {
+  const d = e.datos, obj = fmt.pct(d.nucleo.peso_en_LP_objetivo, 0), resto = c.nucleo - c.sostener;
+  if (c.estado === 'abajo') {
+    const base = `El núcleo es ${fmt.pct(e.nucleo_lp)} de LP, abajo de su objetivo (${obj})`;
+    if (c.sostener >= usd - 0.5) return `${base}: todo el aporte va al núcleo, primero a lo que está más lejos de su peso.`;
+    // el aporte alcanza para llevar el núcleo a su objetivo y todavía sobra
+    if (!c.satelites.length) return `${base}, pero con este monto llega a su objetivo y todavía sobra. Ningún satélite recibe: ${motivoSinSatelites(c)}. Todo el aporte va al núcleo.`;
+    const mismo = c.satelites.every(s => Math.abs(s.objetivo - c.satelites[0].objetivo) < TOL && s.pct_despues >= s.objetivo - 1e-6);
+    const quedan = mismo ? `que quedan en su ${fmt.pct(c.satelites[0].objetivo, 0)}`
+      : `que quedan en ${unidos(c.satelites.map(s => `${s.ticker} ${fmt.pct(s.pct_despues)}`))}`;
+    return `Con este monto, el núcleo llega a su objetivo (${obj}) con ${fmt.usd(c.sostener)}; ${fmt.usd(c.satelites.reduce((a, s) => a + s.usd, 0))} van a ${unidos(c.satelites.map(s => s.ticker))}, ${quedan}${resto >= 0.5 ? `; los otros ${fmt.usd(resto)} vuelven al núcleo` : ''}.`;
+  }
   const arriba = e.nucleo_lp > d.nucleo.peso_en_LP_objetivo + 0.005;
   const estado = arriba ? `El núcleo está arriba de su objetivo (${fmt.pct(e.nucleo_lp)}; objetivo ${obj})` : `El núcleo está en su objetivo (${obj})`;
   if (!c.satelites.length) return `${estado}: todo el aporte va al núcleo para sostenerlo. Ningún satélite recibe: ${motivoSinSatelites(c)}.`;
   const nombre = s => `${s.ticker}${c.satelites.length > 1 ? ` (${puntos(s.objetivo - s.pct)} puntos abajo del suyo)` : `, que está ${puntos(s.objetivo - s.pct)} puntos abajo del suyo`}`;
   const sats = c.satelites.map(s => `${fmt.usd(s.usd)} a ${nombre(s)}`);
-  const resto = c.nucleo - c.sostener;
   return `${estado}: ${c.sostener >= 0.5 ? `${fmt.usd(c.sostener)} van al núcleo para sostenerlo y ` : ''}${unidos(sats)}.${resto >= 0.5 ? ` Los otros ${fmt.usd(resto)} vuelven al núcleo: ningún otro satélite puede recibirlos hoy.` : ''}`;
 }
 
@@ -467,6 +480,9 @@ export function repartirAporteTotal(e, usd) {
     ...nuc, usd, compras, salteados, invertido_usd: invertido, costo_usd: hay ? invertido * c1 : nuc.costo_usd, sobrante_usd: sobrante,
     reparto: { estado: c.estado, nucleo_usd: c.nucleo, sostener_usd: c.sostener, satelites_usd: suma(c.satelites, s => s.usd) },
     satelites, excluidos: c.excluidos, satelites_habilitados: c.habilitados, texto: textoCascada(e, usd, c),
+    // los que no reciben por no tener objetivo (solo si hay plata para los satélites): la pantalla dice una vez dónde cargarlo
+    sin_objetivo: c.sostener < usd - 0.5 ? c.excluidos.filter(x => x.motivo === 'no tiene objetivo cargado').map(x => x.ticker) : [],
+    mucho_de_una_vez: e.lp_usd > 0 && usd > e.lp_usd / 2,
   };
 }
 
@@ -505,8 +521,12 @@ export function lineaVenta(e, p, cantidad) {
 // Por qué cada satélite que no recibe (solo cuando el núcleo ya está en su objetivo; antes no hay nada que explicar).
 // El bloque YPF no es un satélite que "no recibe": tiene su propio bloque y nunca entra en el reparto, así que no se lista. Un satélite caro ya está
 // explicado arriba, en lo salteado por precio: no se explica dos veces.
-const detalleSatelites = rep => rep.reparto?.estado === 'objetivo'
-  ? (rep.excluidos || []).filter(x => !/^es del bloque YPF/.test(x.motivo) && !(rep.salteados || []).some(s => s.ticker === x.ticker)).map(x => `${x.ticker}: no recibe, ${x.motivo}`) : [];
+const detalleSatelites = rep => {
+  const sin = rep.sin_objetivo || [];
+  const lista = (rep.reparto?.estado === 'objetivo' || rep.satelites?.length)
+    ? (rep.excluidos || []).filter(x => !/^es del bloque YPF/.test(x.motivo) && !sin.includes(x.ticker) && !(rep.salteados || []).some(s => s.ticker === x.ticker)).map(x => `${x.ticker}: no recibe, ${x.motivo}`) : [];
+  return sin.length ? [...lista, `${unidos(sin)} no ${sin.length > 1 ? 'tienen' : 'tiene'} objetivo cargado: cargalo en Informes → Trimestral → Satélites para que ${sin.length > 1 ? 'reciban' : 'reciba'} aportes`] : lista;
+};
 const comoComprar = (e, hoy, rep) => [textoVentana(e.feriados, hoy), ...rep.compras.map(textoCompra), ...(rep.salteados || []).map(s => s.motivo), avisoPrecioJusto(e)].filter(Boolean);
 
 // Cierre del mes anterior (extracto cargado y monto elegido), si existe.

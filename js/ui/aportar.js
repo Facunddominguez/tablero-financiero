@@ -18,6 +18,7 @@ export function vistaAportar(ctx, sub) {
   const bMoneda = m => h('button', { type: 'button', 'aria-pressed': String(moneda === m), onclick: () => { moneda = m; pintar(); poner(conm, bMoneda('USD'), bMoneda('ARS')); } }, m === 'USD' ? 'USD' : '$');
   const conm = h('div.conmutador', { role: 'group', 'aria-label': 'Moneda' }, bMoneda('USD'), bMoneda('ARS'));
 
+const sinObjetivo = r => r.sin_objetivo?.length ? h('p.nota', `${r.sin_objetivo.join(', ')} no ${r.sin_objetivo.length > 1 ? 'tienen' : 'tiene'} objetivo cargado y por eso no ${r.sin_objetivo.length > 1 ? 'reciben' : 'recibe'} aportes. Cargalo en `, h('a', { href: '#informes/trimestral' }, 'Informes → Trimestral → Satélites'), '.') : null;
   function pintar() {
     texto = fMonto.value;
     const monto = aNumero(fMonto.value);
@@ -27,10 +28,11 @@ export function vistaAportar(ctx, sub) {
     const base = deCaja ? repartirAporte(e, usd) : repartirAporteTotal(e, usd);
     const r = deCaja ? conDolares(e, base, dolaresEnCaja(e)) : base;
     const salteados = r.salteados.map(s => aviso(s.motivo, 'alerta'));
-    if (!r.compras.length) { poner(salida, r.texto ? h('p.nota.porque', r.texto) : null, salteados, aviso(salteados.length ? 'Hoy no conviene comprar nada con ese monto: queda en caja.' : `Con ${fmt.usd(usd, 2)} no alcanza para una unidad de ningún ETF del núcleo. Queda en caja hasta el próximo aporte.`, 'alerta')); return; }
+    if (!r.compras.length) { poner(salida, r.texto ? h('p.nota.porque', r.texto) : null, sinObjetivo(r), salteados, aviso(salteados.length ? 'Hoy no conviene comprar nada con ese monto: queda en caja.' : `Con ${fmt.usd(usd, 2)} no alcanza para una unidad de ningún ETF del núcleo. Queda en caja hasta el próximo aporte.`, 'alerta')); return; }
     const dato = (etq, valor, sub) => h('div', h('p.dato-etq', etq), h('p.dato-valor', valor), sub ? h('p.dato-sub', sub) : null);
     poner(salida,
       r.texto ? h('p.nota.porque', r.texto) : null,
+      sinObjetivo(r),
       h('p.nota.ventana', [textoVentana(e.feriados, e.hoy), avisoPrecioJusto(e)].filter(Boolean).join(' ')),
       tablaCompras(r.compras),
       notaPrecios(ctx),
