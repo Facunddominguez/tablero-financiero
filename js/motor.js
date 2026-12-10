@@ -294,11 +294,13 @@ export function repartirAporte(e, usd) {
 }
 
 // ---------- Aporte en cascada ----------
-// El aporte del mes se reparte en este orden:
+// El aporte del mes se reparte en este orden, midiendo todo con la cartera de DESPUÉS del aporte (largo plazo + aporte):
 //   1. el núcleo, hasta su objetivo (`peso_en_LP_objetivo`) después del aporte;
-//   2. los satélites habilitados, el más lejos de su objetivo primero, cada uno hasta su objetivo;
+//   2. los satélites habilitados, el más lejos de su objetivo primero, cada uno hasta su objetivo, su alerta (R4 o R4B),
+//      el lugar que queda en R5 y, si es argentino, en R6B;
 //   3. lo que sobre vuelve al núcleo.
-// Con el núcleo abajo de su objetivo no hay nada que repartir: todo va al núcleo, como siempre (R3).
+// Con un aporte chico y el núcleo lejos de su objetivo, el núcleo se lleva todo (R3), como siempre. Con un aporte grande,
+// lo que el núcleo no necesita para llegar a su objetivo les toca a los satélites aunque el núcleo hoy esté debajo.
 export const APORTE_MINIMO_SATELITE_USD = 100;
 const TOL = 1e-9;
 const puntos = x => fmt.num(x * 100, 1);
@@ -310,13 +312,14 @@ const puntos = x => fmt.num(x * 100, 1);
 //   sats: [{ ticker, valor, objetivo, alerta, regla, argentino, excluir, caro, motivoCaro, unidadUsd }]
 //   minimo, apagado                  monto mínimo por satélite; interruptor general
 // Devuelve { estado: 'abajo' | 'objetivo', nucleo, sostener, satelites: [{ ticker, usd, pct, objetivo }], excluidos: [{ ticker, motivo }], habilitados }.
-// `habilitados` son los que cumplen todo antes de mirar montos, precio del día y mínimo.
+// `estado` dice si el núcleo estaba debajo de su objetivo ANTES de aportar (es para los textos). `pct` de cada satélite es su
+// peso de hoy (antes de aportar), para los textos. `habilitados` son los que cumplen todo antes de mirar montos, precio del día y mínimo.
 export function cascadaAporte({ usd, lp, nucleo, objNucleo, satTotal, objSatTotal = null, arg = null, sats, minimo = APORTE_MINIMO_SATELITE_USD, apagado = false, explicar = true }) {
   usd = Math.max(0, usd || 0);
-  const L = lp + usd, pct = v => lp > 0 ? v / lp : 0;
+  const L = lp + usd, pct = v => L > 0 ? v / L : 0;
   const abajo = nucleo < objNucleo * lp - TOL;
-  const r5Lleno = objSatTotal != null && satTotal >= objSatTotal * lp - TOL;
-  const argEnAlerta = !!arg && arg.invertible > 0 && arg.usd > arg.alerta * arg.invertible + TOL;
+  const r5Lleno = objSatTotal != null && satTotal >= objSatTotal * L - TOL;
+  const argEnAlerta = !!arg && arg.invertible + usd > 0 && arg.usd > arg.alerta * (arg.invertible + usd) + TOL;
   const argTope = arg ? arg.objetivo * (arg.invertible + usd) - arg.usd : Infinity;
   const excluidos = [], habilitados = [];
   // los motivos son frases: la proyección corre esto miles de veces y no las necesita (explicar: false)
@@ -329,23 +332,24 @@ export function cascadaAporte({ usd, lp, nucleo, objNucleo, satTotal, objSatTota
     else if (x >= s.objetivo - TOL) sale(s, () => `ya está en su objetivo (${fmt.pct(x)} de LP; objetivo ${fmt.pct(s.objetivo, 0)})`);
     else if (s.alerta != null && x > s.alerta + TOL) sale(s, () => `está en alerta de ${s.regla} (${fmt.pct(x)} de LP; alerta desde ${fmt.pct(s.alerta, 0)})`);
     else if (r5Lleno) sale(s, () => `los satélites ya están en su objetivo total (R5: ${fmt.pct(pct(satTotal))} de LP; objetivo ${fmt.pct(objSatTotal, 0)})`);
-    else if (s.argentino && argEnAlerta) sale(s, () => `R6B no está en orden (riesgo argentino ${fmt.pct(arg.usd / arg.invertible)} del patrimonio invertible)`);
-    else if (s.argentino && argTope <= TOL) sale(s, () => `pasaría el objetivo de R6B (riesgo argentino ${fmt.pct(arg.usd / arg.invertible)}; objetivo ${fmt.pct(arg.objetivo, 0)})`);
+    else if (s.argentino && argEnAlerta) sale(s, () => `R6B no está en orden (riesgo argentino ${fmt.pct(arg.usd / (arg.invertible + usd))} del patrimonio invertible)`);
+    else if (s.argentino && argTope <= TOL) sale(s, () => `pasaría el objetivo de R6B (riesgo argentino ${fmt.pct(arg.usd / (arg.invertible + usd))}; objetivo ${fmt.pct(arg.objetivo, 0)})`);
     else habilitados.push(s);
   }
-  const out = { estado: abajo ? 'abajo' : 'objetivo', nucleo: usd, sostener: usd, satelites: [], excluidos, habilitados: habilitados.map(s => s.ticker) };
-  if (abajo || !(usd > 0)) return out;
-
   const sostener = Math.min(usd, Math.max(0, objNucleo * L - nucleo));
+  const out = { estado: abajo ? 'abajo' : 'objetivo', nucleo: usd, sostener: usd, satelites: [], excluidos, habilitados: habilitados.map(s => s.ticker) };
+  if (!(usd > 0) || sostener >= usd - TOL) return out; // el núcleo se lleva todo el aporte
+
   let resto = usd - sostener, satLeft = objSatTotal != null ? objSatTotal * L - satTotal : Infinity, argLeft = argTope;
   const orden = habilitados.slice().sort((a, b) => (b.objetivo - pct(b.valor)) - (a.objetivo - pct(a.valor)));
   for (const s of orden) {
     if (s.caro) { sale(s, s.motivoCaro || 'está caro contra su precio justo', { caro: true }); continue; }
     const tope = Math.min(s.objetivo * L - s.valor, s.alerta != null ? s.alerta * L - s.valor : Infinity, satLeft, s.argentino ? argLeft : Infinity);
     const monto = Math.min(resto, tope);
+    if (monto < minimo - TOL && satLeft < minimo - TOL) { sale(s, () => `los satélites ya casi están en su objetivo total (R5: quedan USD ${fmt.num(Math.max(0, satLeft), 0)} de lugar; objetivo ${fmt.pct(objSatTotal, 0)} de LP, menos del mínimo de USD ${fmt.num(minimo, 0)} por satélite)`); continue; }
     if (monto < minimo - TOL) { sale(s, () => `le tocarían USD ${fmt.num(Math.max(0, monto), 0)}, menos del mínimo de USD ${fmt.num(minimo, 0)} por satélite`); continue; }
     if (s.unidadUsd > 0 && monto < s.unidadUsd - TOL) { sale(s, () => `con USD ${fmt.num(monto, 0)} no alcanza para una unidad`); continue; }
-    out.satelites.push({ ticker: s.ticker, usd: monto, pct: pct(s.valor), objetivo: s.objetivo });
+    out.satelites.push({ ticker: s.ticker, usd: monto, pct: lp > 0 ? s.valor / lp : 0, objetivo: s.objetivo });
     resto -= monto; satLeft -= monto; if (s.argentino) argLeft -= monto;
   }
   out.sostener = sostener;
