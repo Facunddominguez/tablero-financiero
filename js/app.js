@@ -191,7 +191,9 @@ const ctx = {
   // Guarda uno o más eventos en este dispositivo, vuelve a calcular todo y los sube si hay permiso.
   async registrar(...eventos) {
     const ts = new Date().toISOString();
-    eventos.forEach((e, i) => S.eventos.push({ id: uid(), ts: ts.slice(0, -1) + String(i).padStart(3, '0') + 'Z', ...e }));
+    // `de: n` (un número) liga un evento al que va en la posición n de esta misma tanda: si ese se anula, este no cuenta.
+    const ids = eventos.map(() => uid());
+    eventos.forEach((e, i) => S.eventos.push({ id: ids[i], ts: ts.slice(0, -1) + String(i).padStart(3, '0') + 'Z', ...e, ...(typeof e.de === 'number' ? { de: ids[e.de] } : {}) }));
     await guardarCifrado('eventos', S.eventos, S.clave, S.sobre.salt);
     recalcular(); await guardarSnapshot(); pintar();
     programarSync();

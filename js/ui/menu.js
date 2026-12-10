@@ -2,7 +2,8 @@
 import { h, poner, fmt, aNumero } from '../util.js';
 import { fortaleza, generarFrase, bloqueo } from '../seguridad.js';
 import { enlacePermiso, enlacePermisoCron, LISTA_PERMISOS, urlDisparo, cuerpoDisparo, WORKFLOW_RESUMEN } from '../sync.js';
-import { dialogo, campo, entrada, boton, aviso, chip, cargarScript, CDN, botonPrecios, notaPrecios } from './comun.js';
+import { dialogo, dialogoCompras, campo, entrada, boton, aviso, chip, cargarScript, CDN, botonPrecios, notaPrecios } from './comun.js';
+import { ultimosMovimientos, resumenDe, ligadosAlEditar } from '../movimientos.js';
 import { paraVender, textoPrima, textoVentana, avisoPrecioJusto } from '../precios.js';
 import { esSobreCifrado } from '../cripto.js';
 import { esRespaldoPlano } from '../estado.js';
@@ -138,68 +139,108 @@ function importarExcel(ctx) {
 }
 
 // ---------- Registrar cobro, venta, retiro o aporte histórico ----------
-// `inicial`: el tipo ('dividendo', 'cupon', 'venta', 'retiro', 'aporte_historico') o { tipo, fecha, usd, descontar } para abrirlo ya completado (el aviso de salto de Mes).
+// `inicial`: el tipo ('dividendo', 'cupon', 'venta', 'retiro', 'aporte_historico') o { tipo, fecha, usd, descontar } para abrirlo ya completado (el aviso de salto de Mes);
+// con `editar` (un evento ya cargado) se abre con sus valores y al guardar lo anula y registra el nuevo.
 const TIPOS_MOVIMIENTO = { dividendo: 'Cobré un dividendo', cupon: 'Cobré un cupón', venta: 'Vendí', retiro: 'Saqué plata', aporte_historico: 'Falta cargar un aporte viejo' };
 const DE_DONDE = { caja: 'De la caja', reserva: 'De la reserva de emergencia', inversiones: 'De mis inversiones (ya vendidas)' };
+
+// Lo que se dice antes de vender: el precio justo de lo elegido, con la misma vara que en las compras.
+function notaDeVenta(ctx, ticker, repintar) {
+  const e = ctx.estado, p = e.posiciones.find(x => x.ticker === ticker);
+  if (!p) return null;
+  const j = paraVender(e, p.ticker);
+  return j ? [
+    j.revisar ? aviso(`Revisá el ratio de ${p.ticker}: los precios no cierran y no hay precio justo.`, 'alerta')
+      : h('p.nota', `${textoVentana(e.feriados, e.hoy, { vender: true })} Precio justo de ${p.ticker}: ${fmt.ars(j.justo_ars)}; en pantalla ${fmt.ars(j.precio_ars)} (${textoPrima(j.prima)}). Límite sugerido para vender: ${fmt.ars(j.limite)}.`),
+    j.barato ? aviso(`Hoy ${p.ticker} está ${textoPrima(j.prima)} contra su precio justo: conviene esperar antes de vender.`, 'alerta') : null,
+    notaPrecios(ctx, repintar),
+  ] : h('p.nota', `${textoVentana(e.feriados, e.hoy, { vender: true })} ${p.tipo === 'cedear' ? avisoPrecioJusto(e) || `Sin precio justo para ${p.ticker}.` : 'El precio justo es solo para CEDEARs.'}`);
+}
+
+// Ventas: la misma tabla que las compras, con "Cobraste". Una venta por fila.
+function abrirVenta(ctx, editar) {
+  return dialogoCompras(ctx, {
+    titulo: editar ? 'Editar la venta' : 'Registrar una venta', venta: true, evento: editar, fecha: editar?.fecha, mep: editar?.mep,
+    compras: editar ? [{ ticker: editar.ticker, cantidad: editar.cantidad, precio: editar.precio, gastos: -(editar.gastos || 0) }] : [],
+    notaVenta: (t, repintar) => notaDeVenta(ctx, t, repintar),
+  });
+}
+
 function registrarMovimiento(ctx, inicial = 'dividendo') {
-  const e = ctx.estado, pre = typeof inicial === 'object' ? inicial : { tipo: inicial };
+  const e = ctx.estado, pre = typeof inicial === 'object' ? inicial : { tipo: inicial }, editar = pre.editar;
   inicial = pre.tipo;
-  const fTipo = h('select', Object.entries(TIPOS_MOVIMIENTO).map(([t, texto]) => h('option', { value: t, selected: t === inicial }, texto)));
-  const fTicker = h('select', e.posiciones.map(p => h('option', { value: p.ticker }, p.ticker)));
+  if (inicial === 'venta') return abrirVenta(ctx, editar);
+  const tipos = editar && !TIPOS_MOVIMIENTO[inicial] ? { ...TIPOS_MOVIMIENTO, [inicial]: 'Cobré una amortización' } : TIPOS_MOVIMIENTO;
+  const fTipo = h('select', Object.entries(tipos).map(([t, texto]) => h('option', { value: t, selected: t === inicial }, texto)));
+  const fTicker = h('select', e.posiciones.map(p => h('option', { value: p.ticker, selected: p.ticker === pre.ticker }, p.ticker)));
   const fFecha = entrada({ type: 'date', inputmode: null, value: pre.fecha || e.hoy, max: e.hoy });
-  const fUsd = entrada({ placeholder: '0,00', value: pre.usd > 0 ? fmt.num(pre.usd, 2) : '' }), fCant = entrada({ inputmode: 'numeric' }), fPrecio = entrada(), fGastos = entrada({ value: '0' }), fMep = entrada({ value: fmt.num(e.mep, 2) });
+  const fUsd = entrada({ placeholder: '0,00', value: pre.usd > 0 ? fmt.num(pre.usd, 2) : '', dec: 2 });
   const cTicker = campo('Activo', fTicker), cUsd = campo('Monto (USD)', fUsd);
   // Saqué plata: de dónde salió, y si todavía hay que restarla de los saldos (si ya bajaron, el retiro solo explica la baja)
-  const fDe = h('select', Object.entries(DE_DONDE).map(([k, texto]) => h('option', { value: k }, texto)));
+  const fDe = h('select', Object.entries(DE_DONDE).map(([k, texto]) => h('option', { value: k, selected: k === pre.de }, texto)));
   const fDescontar = h('input', { type: 'checkbox', checked: pre.descontar !== false });
   const retiro = h('div', campo('De dónde salió', fDe),
     h('label.casilla', fDescontar, h('span', 'Restarla ahora de mis saldos'), h('small', 'Dejala marcada si tu caja o tu reserva todavía muestran esa plata. Si ya bajaron, desmarcala: el retiro solo explica la baja. Cuenta igual que un aporte, con el signo cambiado: no es una pérdida.')));
-  const justo = h('div.nota-precios');
-  const venta = h('div', justo, h('div.fila-campos', campo('Cantidad', fCant), campo('Precio $ por unidad', fPrecio)), h('div.fila-campos', campo('Gastos $', fGastos), campo('Dólar MEP', fMep)),
-    h('p.nota', 'Antes de vender: la ida y vuelta no debería costar más de lo que fija la regla C2.'));
   const error = h('p.error', { role: 'alert' });
-  // El precio justo de lo elegido, con la misma vara que en las compras.
-  const pintarJusto = () => {
-    const e = ctx.estado, p = e.posiciones.find(x => x.ticker === fTicker.value);
-    const j = p ? paraVender(e, p.ticker) : null;
-    poner(justo, !p ? null : j ? [
-      j.revisar ? aviso(`Revisá el ratio de ${p.ticker}: los precios no cierran y no hay precio justo.`, 'alerta')
-        : h('p.nota', `${textoVentana(e.feriados, e.hoy, { vender: true })} Precio justo de ${p.ticker}: ${fmt.ars(j.justo_ars)}; en pantalla ${fmt.ars(j.precio_ars)} (${textoPrima(j.prima)}). Límite sugerido para vender: ${fmt.ars(j.limite)}.`),
-      j.barato ? aviso(`Hoy ${p.ticker} está ${textoPrima(j.prima)} contra su precio justo: conviene esperar antes de vender.`, 'alerta') : null,
-      notaPrecios(ctx, pintarJusto),
-    ] : h('p.nota', `${textoVentana(e.feriados, e.hoy, { vender: true })} ${p.tipo === 'cedear' ? avisoPrecioJusto(e) || `Sin precio justo para ${p.ticker}.` : 'El precio justo es solo para CEDEARs.'}`));
-  };
-  const ver = () => { const t = fTipo.value; venta.hidden = t !== 'venta'; retiro.hidden = t !== 'retiro'; cUsd.hidden = t === 'venta'; cTicker.hidden = t === 'aporte_historico' || t === 'retiro'; if (t === 'venta') pintarJusto(); };
-  fTipo.addEventListener('change', ver); fTicker.addEventListener('change', ver); ver();
-  const d = dialogo('Registrar un movimiento', h('form.formulario', {
+  const ver = () => { const t = fTipo.value; retiro.hidden = t !== 'retiro'; cTicker.hidden = t === 'aporte_historico' || t === 'retiro'; };
+  // "Vendí" tiene su propia tabla: se abre en lugar de este formulario
+  fTipo.addEventListener('change', () => { if (fTipo.value === 'venta') { d.close(); abrirVenta(ctx); } else ver(); });
+  ver();
+  const lista = editar ? null : listaMovimientos(ctx, () => d.close());
+  const d = dialogo(editar ? 'Editar el movimiento' : 'Registrar un movimiento', h('div.formulario', lista, h('form.formulario', {
     onsubmit: async ev => {
       ev.preventDefault();
       const t = fTipo.value, fecha = fFecha.value;
+      const usd = aNumero(fUsd.value);
+      if (!(usd > 0)) { error.textContent = 'Completá el monto en dólares.'; return; }
       let evento, texto;
-      if (t === 'venta') {
-        const cantidad = aNumero(fCant.value), precio = aNumero(fPrecio.value), mep = aNumero(fMep.value);
-        const pos = e.posiciones.find(p => p.ticker === fTicker.value);
-        if (!(cantidad > 0) || !(precio > 0) || !(mep > 0)) { error.textContent = 'Completá cantidad, precio y MEP.'; return; }
-        if (cantidad > pos.cantidad + 1e-9) { error.textContent = `Tenés ${fmt.cant(pos.cantidad)} ${pos.ticker}: no podés vender ${fmt.cant(cantidad)}.`; return; }
-        evento = { tipo: 'venta', fecha, ticker: pos.ticker, cantidad, precio, gastos: aNumero(fGastos.value) || 0, mep };
-        texto = `Venta de ${fmt.cant(cantidad)} ${pos.ticker} a ${fmt.ars(precio)}`;
+      if (t === 'retiro') {
+        evento = { tipo: 'retiro', fecha, usd, de: fDe.value, descontar: fDescontar.checked, mep: editar?.mep || e.mep };
+        texto = `Retiro de ${fmt.usd(usd, 2)} ${DE_DONDE[fDe.value].toLowerCase()} el ${fmt.fecha(fecha)}`;
       } else {
-        const usd = aNumero(fUsd.value);
-        if (!(usd > 0)) { error.textContent = 'Completá el monto en dólares.'; return; }
-        if (t === 'retiro') {
-          evento = { tipo: 'retiro', fecha, usd, de: fDe.value, descontar: fDescontar.checked, mep: e.mep };
-          texto = `Retiro de ${fmt.usd(usd, 2)} ${DE_DONDE[fDe.value].toLowerCase()} el ${fmt.fecha(fecha)}`;
-        } else {
-          evento = t === 'aporte_historico' ? { tipo: 'aporte_historico', fecha, usd } : { tipo: 'cobro', fecha, ticker: fTicker.value, clase: t, usd };
-          texto = t === 'aporte_historico' ? `Aporte histórico cargado: ${fmt.usd(usd, 2)} del ${fmt.fecha(fecha)}` : `Cobro de ${t === 'cupon' ? 'cupón' : 'dividendo'} de ${fTicker.value}: ${fmt.usd(usd, 2)}`;
-        }
+        evento = t === 'aporte_historico' ? { tipo: 'aporte_historico', fecha, usd } : { tipo: 'cobro', fecha, ticker: fTicker.value, clase: editar ? editar.clase : t, usd, ...(editar?.ref ? { ref: editar.ref } : {}) };
+        texto = t === 'aporte_historico' ? `Aporte histórico cargado: ${fmt.usd(usd, 2)} del ${fmt.fecha(fecha)}` : `Cobro de ${(editar?.clase || t) === 'cupon' ? 'cupón' : 'dividendo'} de ${fTicker.value}: ${fmt.usd(usd, 2)}`;
       }
-      await ctx.registrar(evento, { tipo: 'decision', fecha: e.hoy, texto });
+      const ligados = ligadosAlEditar(e.datos, editar, [texto], e.hoy);
+      await ctx.registrar(...(editar ? [{ tipo: 'anular', ref: editar.id }] : []), evento, ...ligados.map(x => ({ ...x, de: x.de + (editar ? 1 : 0) })));
       d.close();
     },
-  }, campo('Qué pasó', fTipo), h('div.fila-campos', cTicker, campo('Fecha', fFecha)), cUsd, retiro, venta, error,
-    h('div.acciones', boton('Cancelar', () => d.close(), 'fantasma'), h('button.boton.primario', { type: 'submit' }, 'Registrar'))), { ancho: '30rem' });
+  }, editar ? null : campo('Qué pasó', fTipo), h('div.fila-campos', cTicker, campo('Fecha', fFecha)), cUsd, retiro, error,
+    h('div.acciones', boton('Cancelar', () => d.close(), 'fantasma'), h('button.boton.primario', { type: 'submit' }, editar ? 'Guardar' : 'Registrar')))), { ancho: '30rem' });
   return d;
+}
+
+// ---------- Los últimos movimientos de plata: tocar uno para editarlo o borrarlo ----------
+const montoDe = m => (m.usd < 0 ? '−' : '') + fmt.usd(Math.abs(m.usd), 2);
+const corta = f => `${f.slice(8, 10)}/${f.slice(5, 7)}/${f.slice(2, 4)}`;
+function listaMovimientos(ctx, cerrar) {
+  const movs = ultimosMovimientos(ctx.estado.datos);
+  if (!movs.length) return null;
+  return h('ul.movimientos', { 'aria-label': 'Últimos movimientos' }, movs.map(m => h('li',
+    h('button', { type: 'button', onclick: () => detalleMovimiento(ctx, m, cerrar) },
+      h('span.mov-fecha', corta(m.ev.fecha)), h('span.mov-tipo', m.etiqueta),
+      h('span.mov-monto', montoDe(m))))));
+}
+
+// Qué fue el movimiento y dos opciones: editarlo (el mismo diálogo, ya completo) o borrarlo (se anula, no se pierde nada).
+function detalleMovimiento(ctx, m, cerrarLista) {
+  const { ev } = m, resumen = resumenDe(ev);
+  const acciones = h('div.acciones');
+  const pintar = confirmar => poner(acciones, confirmar
+    ? [h('p.confirmar', `¿Borrar ${m.etiqueta.toLowerCase()} de ${fmt.usd(Math.abs(m.usd), 2)} del ${fmt.fecha(ev.fecha)}?`),
+      boton('No', () => pintar(false), 'fantasma'), boton('Sí, borrar', async () => { await ctx.registrar({ tipo: 'anular', ref: ev.id }); d.close(); cerrarLista?.(); }, 'primario')]
+    : [boton('Borrar', () => pintar(true), 'fantasma'), boton('Editar', () => { d.close(); cerrarLista?.(); editarMovimiento(ctx, ev); }, 'primario')]);
+  const d = dialogo(`${m.etiqueta} del ${fmt.fecha(ev.fecha)}`, h('div.formulario',
+    h('p.mov-detalle', h('strong', montoDe(m)), resumen ? ` · ${resumen}` : ''), acciones), { ancho: '24rem' });
+  pintar(false);
+  return d;
+}
+
+function editarMovimiento(ctx, ev) {
+  if (ev.tipo === 'aporte' || ev.tipo === 'compra')
+    return dialogoCompras(ctx, { titulo: ev.tipo === 'aporte' ? 'Editar el aporte' : 'Editar la compra', compras: ev.compras || [], usd: ev.usd, externo: ev.tipo === 'aporte', evento: ev, mep: ev.mep, fecha: ev.fecha });
+  if (ev.tipo === 'venta') return abrirVenta(ctx, ev);
+  return registrarMovimiento(ctx, { tipo: ev.tipo === 'cobro' ? ev.clase : ev.tipo, fecha: ev.fecha, usd: Math.abs(ev.usd), descontar: ev.descontar, de: ev.de, ticker: ev.ticker, editar: ev });
 }
 
 // ---------- Registro de decisiones ----------
@@ -286,7 +327,7 @@ function formularioRadar(ctx, cerrar) {
 
 function configuracion(ctx) {
   const e = ctx.estado, p = e.datos.perfil;
-  const fDia = entrada({ value: String(e.datos.config.dia_cobro), inputmode: 'numeric' });
+  const fDia = entrada({ value: fmt.num(e.datos.config.dia_cobro), inputmode: 'numeric' });
   const fIngreso = entrada({ value: fmt.num(p.ingreso_mensual_usd) }), fGasto = entrada({ value: fmt.num(p.gasto_habitual_mensual_usd) });
   const temaActual = document.documentElement.dataset.tema || '';
   const fTema = h('select', { onchange: () => ctx.aplicarTema(fTema.value || null) }, [['', 'Según el dispositivo'], ['claro', 'Claro'], ['oscuro', 'Oscuro']].map(([v, t]) => h('option', { value: v, selected: v === temaActual }, t)));
@@ -368,7 +409,7 @@ function editarSupuestos(ctx) {
 
 // Propuesta de umbrales con la historia guardada: dos percentiles editables y qué daría cada uno.
 function panelUmbrales(e, usar) {
-  const fAtencion = entrada({ inputmode: 'numeric', value: fmt.num(PERCENTILES.atencion * 100) }), fAlarma = entrada({ inputmode: 'numeric', value: fmt.num(PERCENTILES.alarma * 100) });
+  const fAtencion = entrada({ value: fmt.num(PERCENTILES.atencion * 100) }), fAlarma = entrada({ value: fmt.num(PERCENTILES.alarma * 100) });
   const salida = h('div.propuesta');
   const calcular = () => {
     const a = aNumero(fAtencion.value) / 100, b = aNumero(fAlarma.value) / 100;
@@ -560,7 +601,7 @@ function respaldo(ctx) {
 
 const SECCIONES = {
   importar: ['Excel de Balanz', 'Actualiza lotes y cantidades', importarExcel],
-  movimiento: ['Registrar un movimiento', 'Dividendo, cupón, venta, retiro o un aporte viejo', registrarMovimiento],
+  movimiento: ['Movimientos', 'Cargar uno nuevo, editar o borrar los últimos', registrarMovimiento],
   decisiones: ['Anotar una decisión', 'Qué hiciste y por qué', decisiones],
   prediccion: ['Anotar una predicción', 'Qué esperás, con qué probabilidad y hasta cuándo', nuevaPrediccion],
   sincronizar: ['Sincronizar', 'Ver tus cambios en otros dispositivos', sincronizar],

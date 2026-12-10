@@ -70,7 +70,7 @@ function descontarRetiro(d, usd, de, mep) {
   if (falta > 1e-9) tomarDeCaja(d, falta, mep); // de la caja (o lo que la reserva no cubrió)
 }
 
-const arsDe = (c, mep) => c.cantidad * c.precio * (c.moneda === 'USD' ? mep : 1) + (c.gastos || 0);
+export const arsDe = (c, mep) => c.cantidad * c.precio * (c.moneda === 'USD' ? mep : 1) + (c.gastos || 0);
 
 function sumarCompra(d, c, fecha, mep, nota) {
   let pos = d.posiciones.find(p => p.ticker === c.ticker);
@@ -94,10 +94,16 @@ export function aplicarEventos(base, eventosLocales = []) {
   d.saltos_descartados = d.saltos_descartados || []; // fechas de saltos del valor que dijiste que no eran un retiro ni un aporte
   d.objetivos_por_activo = d.objetivos_por_activo || {};
   const vistos = new Set();
-  const todos = [...(base.eventos || []), ...eventosLocales]
+  const cronologicos = [...(base.eventos || []), ...eventosLocales]
     .filter(e => !eventoRetirado(e) && !vistos.has(e.id) && vistos.add(e.id))
     .sort((a, b) => (a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0));
+  // `anular` { ref }: el evento no se borra, se saltea (y lo que depende de él, `de`: el paso hecho o la decisión anotada con él).
+  // Un `anular` también se puede anular (vuelve el evento): se miran del último al primero.
+  const anulados = new Set();
+  for (const a of cronologicos.filter(x => x.tipo === 'anular').reverse()) if (!anulados.has(a.id)) anulados.add(a.ref);
+  const todos = cronologicos.filter(e => !anulados.has(e.id) && !(e.de && anulados.has(e.de)));
   d.eventos = todos;
+  d.eventos_anulados = cronologicos.length - todos.length;
 
   for (const e of todos) {
     switch (e.tipo) {

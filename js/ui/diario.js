@@ -12,7 +12,7 @@ const tickers = f => [...new Set(f.value.toUpperCase().split(/[\s,;]+/).filter(B
 export function nuevaPrediccion(ctx, ticker = '', existente = null) {
   const e = ctx.estado, x = existente, resuelta = typeof x?.cumplio === 'boolean';
   const fTexto = texto('Ej.: NVDA sube más que SMH en los próximos 6 meses', 2, x?.texto || '');
-  const fProb = entrada({ inputmode: 'numeric', placeholder: '70', value: x ? fmt.num(x.probabilidad * 100) : '', disabled: resuelta });
+  const fProb = entrada({ placeholder: '70', value: x ? fmt.num(x.probabilidad * 100) : '', disabled: resuelta });
   const fVence = entrada({ type: 'date', inputmode: null, value: x?.vence || fechas.sumarMeses(e.hoy, 3), min: x ? null : fechas.sumar(e.hoy, 1) });
   const fCambio = texto('Ej.: si dos trimestres seguidos caen las ventas', 2, x?.cambio || '');
   const fTicker = entrada({ inputmode: 'text', value: x ? x.ticker || '' : ticker, autocapitalize: 'characters', placeholder: 'Opcional' });

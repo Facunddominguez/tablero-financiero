@@ -2,7 +2,7 @@
 import { h, poner, fmt, fechas, aNumero } from '../util.js';
 import { repartirAporte, repartirAporteTotal, aporteDelMes, situacionAporte } from '../motor.js';
 import { conDolares, dolaresEnCaja, textoVentana, avisoPrecioJusto } from '../precios.js';
-import { dialogoCompras, boton, aviso, tablaCompras, notaPrecios, explicable } from './comun.js';
+import { dialogoCompras, entrada, boton, aviso, tablaCompras, notaPrecios, explicable } from './comun.js';
 import { tasaDeAhorro } from '../informe_mes.js';
 import { vistaMes, entradaMes } from './mes.js';
 
@@ -13,7 +13,7 @@ export function vistaAportar(ctx, sub) {
   const e = ctx.estado, d = e.datos;
   const delMes = aporteDelMes(e, fechas.mes(e.hoy)), ahorro = tasaDeAhorro(e);
   if (texto == null || delMes !== sugerido) { texto = fmt.num(delMes); sugerido = delMes; }
-  const fMonto = h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', value: texto, 'aria-label': 'Monto a aportar' });
+  const fMonto = entrada({ value: texto, 'aria-label': 'Monto a aportar' });
   const salida = h('div');
   const bMoneda = m => h('button', { type: 'button', 'aria-pressed': String(moneda === m), onclick: () => { moneda = m; pintar(); poner(conm, bMoneda('USD'), bMoneda('ARS')); } }, m === 'USD' ? 'USD' : '$');
   const conm = h('div.conmutador', { role: 'group', 'aria-label': 'Moneda' }, bMoneda('USD'), bMoneda('ARS'));

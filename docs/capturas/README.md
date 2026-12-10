@@ -84,3 +84,9 @@ Se sacan con `NODE_PATH=$(npm root -g) node tools/capturas_ronda7.mjs docs/captu
 | `ronda7-despues-caso-salto-formulario-retiro.png` | "Cargar retiro" abre "Saqué plata" ya completado |
 | `ronda7-despues-caso-salto-formulario-saque-plata.png` | "Saqué plata" abierto desde el menú |
 | `ronda7-despues-caso-salto-mes-despues-del-retiro.png` | Mes después de cargar el retiro: queda un solo aviso |
+| `ronda8-3-antes-dialogo-aporte.png` | El diálogo de aporte antes de la ronda 8.3 (precio y gastos en columnas cortadas, párrafo de explicación) |
+| `ronda8-3-antes-movimientos.png` | Registrar un movimiento antes: solo el formulario |
+| `ronda8-3-despues-dialogo-aporte.png` | El diálogo nuevo: fecha, MEP, Aportaste en $ y USD y una fila por compra |
+| `ronda8-3-despues-movimientos.png` | Los últimos movimientos arriba del formulario |
+| `ronda8-3-despues-detalle.png` / `ronda8-3-despues-borrar.png` | El detalle de un movimiento y la confirmación de borrar |
+| `ronda8-3-despues-venta.png` | Las ventas con la misma tabla ("Cobraste") |

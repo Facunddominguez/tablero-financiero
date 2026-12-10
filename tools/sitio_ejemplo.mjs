@@ -3,6 +3,7 @@
 // Variables: REALES=1 (noticias, formularios 4, agenda y uso de la IA reales y públicos), SIN_RESUMEN=1 (sin resumen del sábado),
 // NUCLEO_EN_OBJETIVO=1 (el núcleo en su 75% de LP y los satélites abajo de su objetivo: el aporte se reparte con ellos),
 // CASO_REAL=1 (ronda 7: el mes sube 6% con poca plata y baja 3% con más plata después de un aporte: ganancia en porcentaje, pérdida en dólares),
+// CON_MOVIMIENTOS=1 (ronda 8.3: cinco movimientos ya cargados para ver la lista de Cargar),
 // CASO_SALTO=1 (ronda 7: un registro baja USD 480 y otro sube USD 350 sin que los precios lo expliquen y sin retiro ni aporte cargado).
 import { createServer } from 'node:http';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -29,6 +30,15 @@ export async function abrirApp() {
   if (process.env.NUCLEO_EN_OBJETIVO) ajustarSatelites({ datos, ext }, { hoy: HOY });
   if (process.env.CASO_REAL) casoReal({ datos, ext }, { hoy: HOY });
   if (process.env.CASO_SALTO) casoSalto({ datos, ext }, { hoy: HOY });
+  if (process.env.CON_MOVIMIENTOS) {
+    const ev = (n, o) => ({ id: 'ej' + n, ts: `2026-11-${String(10 + n).padStart(2, '0')}T15:00:00.000Z`, ...o });
+    datos.eventos = [...(datos.eventos || []),
+      ev(1, { tipo: 'aporte', fecha: '2026-11-12', usd: 500, mep: 1000, compras: [{ ticker: 'EEM', cantidad: 4, precio: 60000, gastos: 1200 }, { ticker: 'IWM', cantidad: 2, precio: 120000, gastos: 1800 }] }),
+      ev(2, { tipo: 'cobro', fecha: '2026-11-15', ticker: 'SPY', clase: 'dividendo', usd: 18.4 }),
+      ev(3, { tipo: 'retiro', fecha: '2026-11-20', usd: 300, de: 'caja', descontar: true, mep: 1000 }),
+      ev(4, { tipo: 'compra', fecha: '2026-11-24', mep: 1000, compras: [{ ticker: 'EFA', cantidad: 1, precio: 85000, gastos: 700 }] }),
+      ev(5, { tipo: 'venta', fecha: '2026-11-27', ticker: 'NVDA', cantidad: 1, precio: 200000, gastos: 900, mep: 1000 })];
+  }
   for (const [k, n] of Object.entries(ARCHIVOS)) if (ext[k]) writeFileSync(join(sitio, 'data', n + '.json'), JSON.stringify(ext[k]));
   const publico = n => join(raiz, 'data', n);
   if (process.env.REALES) for (const n of ['noticias.json', 'directivos.json', 'ia_uso.json', 'agenda.json']) if (existsSync(publico(n))) cpSync(publico(n), join(sitio, 'data', n));
