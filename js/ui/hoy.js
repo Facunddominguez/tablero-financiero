@@ -50,7 +50,7 @@ function hecho(ctx, paso) {
         const evento = a.tipo === 'cobro' ? { tipo: 'cobro', fecha, ticker: a.ticker, clase: a.clase, usd, ref: a.ref }
           : a.tipo === 'suscripcion' ? { tipo: 'aporte', fecha, usd, mep: e.mep, compras: [{ ticker: a.ticker, cantidad: usd / pos.precio, precio: pos.precio, moneda: pos.moneda, gastos: 0 }] }
             : { tipo: 'fecha_aporte', indice: a.indice, fecha, usd: a.usd, fecha_original: a.fecha };
-        await ctx.registrar(evento, { tipo: 'paso', paso_id: paso.id, estado: 'hecho', titulo: paso.titulo, fecha: e.hoy });
+        await ctx.registrar(evento, { tipo: 'paso', paso_id: paso.id, estado: 'hecho', titulo: paso.titulo, fecha: e.hoy, de: 0 });
         d.close();
       },
     },
