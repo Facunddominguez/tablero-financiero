@@ -7,7 +7,8 @@ import { casoSalto } from './pruebas_ronda7.js';
 import { valuar, aplicarEventos, snapshotDe } from './estado.js';
 import { ejemplo } from './ejemplo.js';
 import { mundoSatelites } from './pruebas_ronda5.js';
-import { planificador } from './motor.js';
+import { planificador, repartirAporteTotal, repartirAporte, MUCHO_DE_UNA_VEZ } from './motor.js';
+import { modelo, baseReparto, repartoSimulado } from './simulacion.js';
 import { historiaCartera, rendimientoPorBloque, rendimientoPorActivo, saltosDeHistoria, sinRuedaByma, explicadoPorPrecios } from './finanzas.js';
 import { resolverCuenta, cuentaCierra } from './cuenta.js';
 import { fmt } from './util.js';
@@ -572,6 +573,96 @@ function etapa10() {
   ];
 }
 
+// ---------- Etapa 11 · el reparto del aporte mide los pesos después de aportar ----------
+const despues = (e, r, t) => { const p = e.posiciones.find(x => x.ticker === t); return ((p?.valor_usd || 0) + r.compras.filter(c => c.ticker === t).reduce((a, c) => a + c.monto_usd, 0)) / (e.lp_usd + r.usd); };
+const objetivos5 = x => { x.datos.objetivos_por_activo.NVDA.objetivo = 0.05; x.datos.objetivos_por_activo.PAMP.objetivo = 0.05; };
+
+function etapa11() {
+  return [
+    ['Aporte grande: con el núcleo en su objetivo y los satélites en el suyo hoy, NVDA y PAMP reciben hasta su 5% de después y el resto va al núcleo', async () => {
+      // largo plazo 8.000: núcleo 76,25%, NVDA 5% y PAMP 3,75% (hoy NVDA ya está en su objetivo)
+      const { e } = mundoSatelites({ lp: 8000, nucleo: 0.7625, nvda: 0.05, pamp: 0.0375, ypf: 0.06, ajustar: objetivos5 });
+      cerca(e.lp_usd, 8000, 5, 'largo plazo de partida');
+      const r = repartirAporteTotal(e, 400000);
+      igual(r.satelites.map(s => s.ticker).sort(), ['NVDA', 'PAMP'], 'reciben los dos');
+      for (const t of ['NVDA', 'PAMP']) cerca(despues(e, r, t), 0.05, 0.002, `${t} queda en su 5% del largo plazo de después`);
+      const sats = r.compras.filter(c => c.destino === 'satelite').reduce((a, c) => a + c.monto_usd, 0);
+      si(sats > 30000 && sats < 45000, `a los satélites va poco más de USD 40.000: ${sats}`);
+      // el reparto en dólares: el resto va al núcleo (que compre todo depende de la banda interna y de lo que esté caro, no de la cascada)
+      si(r.reparto.nucleo_usd > 350000 && Math.abs(r.reparto.nucleo_usd + r.reparto.satelites_usd - 400000) < 1e-6, `el resto va al núcleo: ${r.reparto.nucleo_usd}`);
+      igual(r.reparto.estado, 'objetivo', 'el núcleo ya estaba en su objetivo');
+    }],
+    ['Aporte grande: con el núcleo hoy debajo de su objetivo, los satélites con objetivo reciben y el texto dice cuánto lleva al núcleo', async () => {
+      const { e } = mundoSatelites({ nucleo: 0.7, nvda: 0.03, pamp: 0.03, ajustar: objetivos5 });
+      si(e.nucleo_lp < 0.75, 'el núcleo está abajo');
+      const r = repartirAporteTotal(e, 400000);
+      igual(r.reparto.estado, 'abajo', 'estaba abajo antes de aportar');
+      igual(r.satelites.map(s => s.ticker).sort(), ['NVDA', 'PAMP'], 'los satélites con objetivo reciben');
+      for (const t of ['NVDA', 'PAMP']) cerca(despues(e, r, t), 0.05, 0.002, `${t} en su 5% de después`);
+      cerca((e.nucleo_usd + r.reparto.sostener_usd) / (e.lp_usd + 400000), 0.75, 1e-9, 'sostener lleva el núcleo a su objetivo');
+      si(/^Con este monto, el núcleo llega a su objetivo \(75%\) con USD\s[\d.]+; USD\s[\d.]+ van a NVDA y PAMP, que quedan en su 5%; los otros USD\s[\d.]+ vuelven al núcleo\./.test(r.texto), r.texto);
+      si(r.texto.endsWith(MUCHO_DE_UNA_VEZ) && r.mucho_de_una_vez, 'aviso de monto grande: ' + r.texto);
+    }],
+    ['Aporte chico: con el núcleo debajo de su objetivo todo va al núcleo, igual que antes, y no hay aviso de monto grande', async () => {
+      for (const w of [mundo(), mundoSatelites({ nucleo: 0.7, nvda: 0.03, ajustar: objetivos5 }), mundoSatelites({ nucleo: 0.72, nvda: 0.03, pamp: 0.02, ajustar: objetivos5 })]) {
+        for (const usd of [150, 500]) {
+          const r = repartirAporteTotal(w.e, usd), antes = repartirAporte(w.e, usd);
+          igual(r.satelites, [], `sin satélites con USD ${usd}`);
+          igual(r.compras, antes.compras, `las compras de siempre con USD ${usd}`);
+          si(r.reparto.estado === 'abajo' && !r.mucho_de_una_vez && !r.texto.includes(MUCHO_DE_UNA_VEZ), r.texto);
+        }
+      }
+    }],
+    ['Aporte grande: R5 lleno hoy pero no después del aporte: los satélites reciben sin pasar R5 después', async () => {
+      const { e } = mundoSatelites({ nvda: 0.06, pamp: 0.05, ypf: 0.095, ajustar: x => { x.datos.objetivos_por_activo.NVDA.objetivo = 0.1; x.datos.objetivos_por_activo.PAMP.objetivo = 0.1; } });
+      si(e.satelites_lp >= 0.2, 'R5 lleno hoy: ' + e.satelites_lp);
+      igual(repartirAporteTotal(e, 600).satelites, [], 'con USD 600 sigue sin recibir nadie');
+      const usd = 20000, r = repartirAporteTotal(e, usd), L = e.lp_usd + usd;
+      si(r.satelites.length > 0, 'con un aporte grande quedan lugar y reciben: ' + r.excluidos.map(x => x.motivo).join(' | '));
+      const sats = ['NVDA', 'PAMP', 'ON1'].map(t => despues(e, r, t) * L).reduce((a, b) => a + b, 0);
+      si(sats / L <= 0.2 + 1e-6, `los satélites después: ${sats / L} (R5 es 20%)`);
+    }],
+    ['Aporte grande: ningún satélite pasa su objetivo ni su alerta (R4 o R4B) después del aporte', async () => {
+      const casos = [
+        mundoSatelites({ ajustar: objetivos5 }),
+        mundoSatelites({ nucleo: 0.7, nvda: 0.03, pamp: 0.03, ajustar: objetivos5 }),
+        mundoSatelites({ nvda: 0.03, ajustar: x => { x.datos.objetivos_por_activo.NVDA.objetivo = 0.3; x.datos.objetivos_por_activo.PAMP.objetivo = 0.3; } }), // objetivos altos: manda la alerta
+      ];
+      for (const [i, w] of casos.entries()) for (const usd of [500, 5000, 50000, 400000]) {
+        const r = repartirAporteTotal(w.e, usd);
+        for (const s of r.satelites) {
+          const p = w.e.posiciones.find(x => x.ticker === s.ticker), regla = w.e.datos.reglas.find(x => x.id === (p.bloque === 'satelite_volatil' ? 'R4B' : 'R4'));
+          const x = despues(w.e, r, s.ticker), obj = w.e.datos.objetivos_por_activo[s.ticker].objetivo;
+          si(x <= obj + 1e-6 && x <= regla.alerta + 1e-6, `caso ${i}, USD ${usd}: ${s.ticker} queda en ${x} (objetivo ${obj}, alerta ${regla.alerta})`);
+        }
+      }
+    }],
+    ['Aporte grande: el paso del mes y la proyección reparten igual el mismo monto', async () => {
+      const casos = {
+        'núcleo abajo': mundo(), 'núcleo en su objetivo': mundoSatelites(), 'núcleo abajo con satélites': mundoSatelites({ nucleo: 0.7, nvda: 0.03, pamp: 0.03, ajustar: objetivos5 }),
+        'R5 lleno': mundoSatelites({ nvda: 0.06, pamp: 0.05, ypf: 0.095, ajustar: x => { x.datos.objetivos_por_activo.NVDA.objetivo = 0.1; x.datos.objetivos_por_activo.PAMP.objetivo = 0.1; } }),
+        'sin objetivos': mundoSatelites({ ajustar: x => { x.datos.objetivos_por_activo = {}; } }),
+      };
+      const r6 = x => Math.round(x * 1e6) / 1e6, usdPor = l => Object.fromEntries(l.map(s => [s.ticker, r6(s.usd)]));
+      for (const [nombre, w] of Object.entries(casos)) for (const usd of [500, 5000, 50000, 400000]) {
+        const m = modelo(w.e), real = repartirAporteTotal(w.e, usd), sim = repartoSimulado(baseReparto(w.e, m.items), m.items.map(x => x.usd), usd);
+        igual({ estado: sim.estado, nucleo: r6(sim.nucleo), satelites: usdPor(sim.satelites) }, { estado: real.reparto.estado, nucleo: r6(real.reparto.nucleo_usd), satelites: usdPor(real.satelites) }, `${nombre} con USD ${usd}`);
+      }
+    }],
+    ['Textos: el satélite sin objetivo se dice una vez con dónde cargarlo, y el aviso de monto grande solo aparece pasada la mitad del largo plazo', async () => {
+      const { e } = mundoSatelites({ nucleo: 0.7, nvda: 0.03, pamp: 0.03, ajustar: x => { delete x.datos.objetivos_por_activo.PAMP.objetivo; x.datos.objetivos_por_activo.NVDA.objetivo = 0.05; } });
+      const r = repartirAporteTotal(e, 400000);
+      igual(r.satelites.map(s => s.ticker), ['NVDA'], 'solo NVDA tiene objetivo');
+      igual(r.sin_objetivo, ['PAMP'], 'PAMP sin objetivo, dicho una vez');
+      igual(repartirAporteTotal(e, 500).sin_objetivo, [], 'con un aporte chico no hay plata para satélites: no se menciona');
+      si(r.texto.includes(MUCHO_DE_UNA_VEZ), r.texto);
+      const justo = repartirAporteTotal(e, e.lp_usd / 2 - 1), pasado = repartirAporteTotal(e, e.lp_usd / 2 + 1);
+      si(!justo.texto.includes(MUCHO_DE_UNA_VEZ) && pasado.texto.includes(MUCHO_DE_UNA_VEZ), 'el aviso pasa la mitad del largo plazo');
+      igual(MUCHO_DE_UNA_VEZ, 'Es mucho de una vez: cambia bastante los pesos de tu cartera. Revisá el reparto antes de comprar.', 'la frase');
+    }],
+  ];
+}
+
 export function pruebasRonda8() {
-  return [...etapa1(), ...etapa2(), ...etapa3(), ...etapa4(), ...etapa5(), ...etapa6(), ...etapa7(), ...etapa8(), ...etapa9(), ...etapa10()];
+  return [...etapa1(), ...etapa2(), ...etapa3(), ...etapa4(), ...etapa5(), ...etapa6(), ...etapa7(), ...etapa8(), ...etapa9(), ...etapa10(), ...etapa11()];
 }
