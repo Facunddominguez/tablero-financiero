@@ -41,7 +41,10 @@ export const fmt = {
   num: (n, dec = 0) => ok(n) ? N(dec, dec).format(n).replace('-', '−') : '—',
   usd: (n, dec = 0) => ok(n) ? 'USD ' + fmt.num(n, dec) : '—',
   ars: (n, dec = 0) => ok(n) ? '$ ' + fmt.num(n, dec) : '—',
-  cant: n => ok(n) ? N(0, Number.isInteger(n) ? 0 : 2).format(n) : '—',
+  // Cantidades: todos sus decimales (cuotapartes de un fondo: 12,345), sin ceros de más.
+  cant: n => ok(n) ? N(0, 8).format(n).replace('-', '−') : '—',
+  // Lo que se escribe en un campo: coma decimal, punto de miles y todos los decimales que tenga (al menos `dec`).
+  campo: (n, dec = 0) => ok(n) ? N(dec, Math.max(dec, 8)).format(n).replace('-', '−') : '',
   // Un porcentaje que redondea a cero se escribe "0,0%", sin signo: nunca "−0,0%" ni "+0,0%".
   esCero: (x, dec = 1) => ok(x) && redondeaACero(x, dec),
   pct: (x, dec = 1) => ok(x) ? fmt.num(redondeaACero(x, dec) ? 0 : x * 100, dec) + '%' : '—',
@@ -64,8 +67,10 @@ export const fmt = {
   },
 };
 
-// Acepta "1.234,56", "1.234", "1234.56" o "1234,56". Un punto seguido de tres cifras separa miles, como se escribe
-// acá y como lo muestran los campos ya completados ("1.200" es mil doscientos).
+// Una sola regla en toda la app: coma decimal y punto de miles ("1.234,56"). Un punto seguido de tres cifras separa
+// miles, como se escribe acá y como lo muestran los campos ya completados ("1.500" es mil quinientos; 12,345 se escribe con coma).
+// Por eso todo campo se precarga con fmt (fmt.campo, fmt.num) y nunca con String(): String(12.345) daría "12.345", que se leería como 12345.
+// También acepta "1234.56" (un punto con otra cantidad de cifras) y "1234,56".
 export function aNumero(v) {
   if (typeof v === 'number') return v;
   let s = String(v ?? '').trim().replace(/−/g, '-').replace(/[^\d.,\-]/g, '');

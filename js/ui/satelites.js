@@ -2,7 +2,7 @@
 import { nombreRegla } from '../ideas.js';
 import { h, fmt, aNumero, poner } from '../util.js';
 import { cambiosDeObjetivos } from '../motor.js';
-import { tabla, boton, aviso, signoClase } from './comun.js';
+import { tabla, boton, aviso, signoClase, entrada } from './comun.js';
 
 const mostrar = v => { const x = Math.round(v * 1e4) / 100; return fmt.num(x, Number.isInteger(x) ? 0 : Number.isInteger(x * 10) ? 1 : 2); };
 const color = (n, txt) => h('span.' + (signoClase(n) || 'plano'), txt);
@@ -27,7 +27,7 @@ export function tablaSatelites(ctx) {
   const celdaObjetivo = p => {
     if (p.grupo === 'ypf') return d.reglas.find(r => r.id === 'R6')?.objetivo != null ? `${fmt.pct(d.reglas.find(r => r.id === 'R6').objetivo, 0)} (${nombreRegla(e, 'R6')})` : '—';
     const o = d.objetivos_por_activo?.[p.ticker]?.objetivo;
-    const f = h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', value: o > 0 ? mostrar(o) : '', placeholder: '—', 'aria-label': `Objetivo de ${p.ticker}, % de LP`, oninput: resumen });
+    const f = entrada({ value: o > 0 ? mostrar(o) : '', placeholder: '—', 'aria-label': `Objetivo de ${p.ticker}, % de LP`, oninput: resumen });
     return f;
   };
   const columnas = [

@@ -72,7 +72,17 @@ export function ayudaExplicable() {
 }
 
 export const campo = (etiqueta, control, ayuda) => h('label.campo', h('span.campo-etq', etiqueta), control, ayuda ? h('small', ayuda) : null);
-export const entrada = (attrs = {}) => h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', ...attrs });
+// Campo de texto. Los numéricos (inputmode decimal o numeric) se reescriben al salir con el formato de la app ("1.234,56"):
+// así se ve cómo se interpretó lo escrito. `dec`: decimales mínimos al reescribir (2 para montos); sin él, los que se escribieron.
+export function entrada({ dec = 0, ...attrs } = {}) {
+  const el = h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', ...attrs });
+  if (['decimal', 'numeric'].includes(el.getAttribute('inputmode'))) el.addEventListener('change', () => reescribir(el, dec));
+  return el;
+}
+export function reescribir(el, dec = 0) {
+  const n = aNumero(el.value);
+  if (el.value.trim() !== '' && Number.isFinite(n)) el.value = fmt.campo(n, dec);
+}
 export const boton = (texto, onclick, clase = '') => h('button.boton' + (clase ? '.' + clase : ''), { type: 'button', onclick }, texto);
 export const chip = (texto, clase = '') => h('span.chip' + (clase ? '.' + clase : ''), texto);
 export const NIVEL = { ok: ['En orden', 'ok'], alerta: ['Activa', 'alerta'], violada: ['Incumplida', 'mal'], sin_datos: ['Sin datos', 'neutro'], info: ['Informativa', 'neutro'] };
@@ -161,7 +171,7 @@ export function dialogoCompras(ctx, { titulo, compras, usd, externo, paso }) {
   const fMep = entrada({ value: fmt.num(e.mep, 2) });
   const filas = compras.map(c => ({
     ticker: c.ticker, moneda: c.moneda, especie: c.especie,
-    cant: entrada({ value: String(c.cantidad), inputmode: 'numeric' }),
+    cant: entrada({ value: fmt.campo(c.cantidad) }),
     precio: entrada({ value: fmt.num(c.precio, 2) }),
     gastos: entrada({ value: fmt.num(c.gastos, 2) }),
   }));

@@ -1,0 +1,8 @@
+{
+ "etiqueta": "ronda8-3-antes",
+ "comprobaciones": {
+  "dialogo": "Registrar el aporte × Cargá lo que realmente se ejecutó. Los precios son por unidad, en pesos; los gastos, en pesos: comisión más derechos e IVA. Fecha Aportaste (USD) Dólar MEP ACTIVO CANTIDAD PRECIO $ GASTOS $ EEM IWM Cancelar Registrar",
+  "movimientos": "Registrar un movimiento × Qué pasó Cobré un dividendo Cobré un cupón Vendí Saqué plata Falta cargar un aporte viejo Activo SPY EFA EEM IWM NVDA PAMP ON1 FCIP FCID Fecha Monto (USD) Cancelar Registrar"
+ },
+ "errores": []
+}

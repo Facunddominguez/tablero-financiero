@@ -147,7 +147,7 @@ function registrarMovimiento(ctx, inicial = 'dividendo') {
   const fTipo = h('select', Object.entries(TIPOS_MOVIMIENTO).map(([t, texto]) => h('option', { value: t, selected: t === inicial }, texto)));
   const fTicker = h('select', e.posiciones.map(p => h('option', { value: p.ticker }, p.ticker)));
   const fFecha = entrada({ type: 'date', inputmode: null, value: pre.fecha || e.hoy, max: e.hoy });
-  const fUsd = entrada({ placeholder: '0,00', value: pre.usd > 0 ? fmt.num(pre.usd, 2) : '' }), fCant = entrada({ inputmode: 'numeric' }), fPrecio = entrada(), fGastos = entrada({ value: '0' }), fMep = entrada({ value: fmt.num(e.mep, 2) });
+  const fUsd = entrada({ placeholder: '0,00', value: pre.usd > 0 ? fmt.num(pre.usd, 2) : '', dec: 2 }), fCant = entrada(), fPrecio = entrada(), fGastos = entrada({ value: fmt.num(0, 2), dec: 2 }), fMep = entrada({ value: fmt.num(e.mep, 2), dec: 2 });
   const cTicker = campo('Activo', fTicker), cUsd = campo('Monto (USD)', fUsd);
   // Saqué plata: de dónde salió, y si todavía hay que restarla de los saldos (si ya bajaron, el retiro solo explica la baja)
   const fDe = h('select', Object.entries(DE_DONDE).map(([k, texto]) => h('option', { value: k }, texto)));
@@ -286,7 +286,7 @@ function formularioRadar(ctx, cerrar) {
 
 function configuracion(ctx) {
   const e = ctx.estado, p = e.datos.perfil;
-  const fDia = entrada({ value: String(e.datos.config.dia_cobro), inputmode: 'numeric' });
+  const fDia = entrada({ value: fmt.num(e.datos.config.dia_cobro), inputmode: 'numeric' });
   const fIngreso = entrada({ value: fmt.num(p.ingreso_mensual_usd) }), fGasto = entrada({ value: fmt.num(p.gasto_habitual_mensual_usd) });
   const temaActual = document.documentElement.dataset.tema || '';
   const fTema = h('select', { onchange: () => ctx.aplicarTema(fTema.value || null) }, [['', 'Según el dispositivo'], ['claro', 'Claro'], ['oscuro', 'Oscuro']].map(([v, t]) => h('option', { value: v, selected: v === temaActual }, t)));
@@ -368,7 +368,7 @@ function editarSupuestos(ctx) {
 
 // Propuesta de umbrales con la historia guardada: dos percentiles editables y qué daría cada uno.
 function panelUmbrales(e, usar) {
-  const fAtencion = entrada({ inputmode: 'numeric', value: fmt.num(PERCENTILES.atencion * 100) }), fAlarma = entrada({ inputmode: 'numeric', value: fmt.num(PERCENTILES.alarma * 100) });
+  const fAtencion = entrada({ value: fmt.num(PERCENTILES.atencion * 100) }), fAlarma = entrada({ value: fmt.num(PERCENTILES.alarma * 100) });
   const salida = h('div.propuesta');
   const calcular = () => {
     const a = aNumero(fAtencion.value) / 100, b = aNumero(fAlarma.value) / 100;
