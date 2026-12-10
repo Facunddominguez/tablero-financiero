@@ -1,5 +1,28 @@
 # Plan de trabajo por etapas
 
+## Ronda 8.3 · Registrar aportes fácil, y editar o borrar movimientos
+
+Problemas que trajo el dueño, verificados en el código: en el diálogo de compras la columna "Precio" estaba en pesos o en dólares según la fila y los gastos siempre en pesos (se mezclaban monedas); solo se podían cargar las filas sugeridas; los campos se precargaban con `fmt.num` ("1.234,56") pero la cantidad con `String()` ("12.345"), y `aNumero` lee "12.345" como 12345, así que una cantidad con decimales se guardaba multiplicada por mil (probablemente lo que dejó mal su último aporte); y un aporte, retiro, compra, venta o cobro mal cargado no se podía editar ni borrar.
+
+| Etapa | Estado | Qué hace |
+|---|---|---|
+| 1 · Números sin ambigüedad | Hecha | Coma decimal y punto de miles en toda la app. Los campos se precargan con `fmt` (`fmt.campo`) y se reescriben al salir (`entrada`); las cantidades se ven con todos sus decimales; `inputmode="decimal"` en montos y cantidades. |
+| 2 · El diálogo de aporte, más simple | Hecha | Fecha, MEP tocable y "Aportaste" en $ y USD; una fila por compra con Activo, Cantidad, Pagaste $ y Pagaste USD (la otra moneda, en gris con el MEP); selector con tus posiciones y "Otro…"; "+ Agregar"; cantidad 0 saca la fila; total y aviso si pasa el aporte en más de 2%. Igual para compra desde caja y ventas ("Cobraste"). |
+| 3 · Editar y borrar movimientos | Hecha | Evento `anular` { ref } que `aplicarEventos` saltea con lo que depende de él; lista de los últimos 10 movimientos en ⋯ → Movimientos con su detalle (Editar / Borrar con confirmación). |
+| 4 · Pruebas y cierre | Hecha | `js/pruebas_ronda8.js` (etapa 12), capturas `docs/capturas/ronda8-3-*`, notas y PR. |
+
+### Decisiones tomadas (para confirmar)
+- **"Pagaste" es el total neto**: el precio por unidad es ese total ÷ cantidad y los gastos quedan en cero. Los costos y el patrimonio no cambian (el costo del lote es el mismo total); lo que se pierde es la separación entre precio y comisión de lo cargado desde ahora. Al editar un movimiento viejo que tenía gastos, se ve su total y se guarda así.
+- **Quién manda en cada fila**: la columna de la moneda en que se compró; si escribís en la gris, pasa a mandar esa y la otra se recalcula con el MEP. La moneda de la fila (especie en dólares, activo en dólares o en pesos) la fija la sugerencia o la posición, no la columna.
+- **Aviso del 2%**: se muestra en vivo y además no deja registrar (como antes), porque lo gastado por encima de lo aportado no tiene de dónde salir.
+- **Borrar es anular**: no se pierde nada, y un `anular` también se puede anular (no hay un botón para eso todavía: "no más botones"). El paso hecho o la decisión anotada con el movimiento se anulan con él, así el paso del mes vuelve a quedar pendiente; al editar, el paso se vuelve a registrar atado al movimiento nuevo.
+- **La lista** muestra los últimos 10 por fecha del movimiento (no por cuándo se cargó); incluye "aporte viejo" (`aporte_historico`) porque también es un flujo de plata.
+- **"Vendí" abre la tabla de ventas** en lugar del formulario viejo; se sacó la frase "Antes de vender: la ida y vuelta no debería costar más que la regla C2" (el precio justo y el límite siguen arriba de la tabla).
+- **Commits**: las etapas 2 y 3 comparten archivos (`comun.js`, `menu.js`, `styles.css`) y quedaron en un solo commit.
+
+### Medidas
+Diálogo de aporte en 390 × 844 con los datos de ejemplo: antes, un párrafo de explicación de monedas y gastos, tres campos arriba y tres columnas por fila (Cantidad, Precio, Gastos) con "Precio" y "Gastos" cortados ("10.558,", "789,74"); ahora, sin párrafo, fecha y MEP en una línea, "Aportaste" en $ y USD, y cuatro columnas con los montos completos, todo en una pantalla sin desplazarse. Capturas `ronda8-3-antes-*` y `ronda8-3-despues-*`.
+
 ## Ronda 8.2 · El reparto del aporte mide los pesos después de aportar
 
 Con USD 400.000 en Aportar, todo iba al núcleo: `cascadaAporte` medía con el largo plazo de antes del aporte (el freno `abajo` y las condiciones de cada satélite, de R5 y de R4/R4B). Ahora todo se mide con la cartera de después. Con los aportes de siempre (unos USD 500) y el núcleo lejos de su objetivo, el resultado no cambia; las medianas de la proyección con los datos de ejemplo tampoco.

@@ -11,7 +11,9 @@ import { planificador, repartirAporteTotal, repartirAporte, MUCHO_DE_UNA_VEZ } f
 import { modelo, baseReparto, repartoSimulado } from './simulacion.js';
 import { historiaCartera, rendimientoPorBloque, rendimientoPorActivo, saltosDeHistoria, sinRuedaByma, explicadoPorPrecios } from './finanzas.js';
 import { resolverCuenta, cuentaCierra } from './cuenta.js';
-import { fmt } from './util.js';
+import { fmt, aNumero } from './util.js';
+import { ultimosMovimientos, usdDe, ligadosAlEditar, conMep, compraDeFila, totalesDe, pagoDeCompra } from './movimientos.js';
+import { costoLoteUSD } from './finanzas.js';
 import { estaSemana, fechaRelativa, sinRepetir, MAX_LINEAS } from './semana.js';
 import { estadoPublico } from './resumen.js';
 import { ideas, nombreRegla, puedeAbrirHoy } from './ideas.js';
@@ -663,6 +665,140 @@ function etapa11() {
   ];
 }
 
+// ---------- Etapa 12 · Números sin ambigüedad, aporte simple, editar y borrar movimientos (ronda 8.3) ----------
+const ev83 = (n, resto) => ({ id: 'e' + n, ts: `2026-11-30T12:00:00.${String(n).padStart(3, '0')}Z`, ...resto });
+const base83 = () => ejemplo({ hoy: HOY }).datos;
+const estadoDe = (eventos, d = base83()) => aplicarEventos(d, eventos);
+// lo que se compara entre dos estados: flujos, caja, posiciones y lotes
+const huella = d => JSON.stringify({ f: d.cashflows_externos_usd, caja: d.caja, pos: d.posiciones.map(p => [p.ticker, p.cantidad]), lotes: d.lotes_costo.map(l => [l.ticker, l.cantidad, l.precio_compra]), real: d.realizados, cobros: d.cobros });
+const aporte83 = (n, usd, compras, fecha = '2026-11-20') => ev83(n, { tipo: 'aporte', fecha, usd, mep: 1000, compras });
+
+function etapa12() {
+  return [
+    ['Números: 1.234,56 es 1234,56; 12,5 es 12,5; 1.500 es 1500; y lo que se precarga con fmt se lee de vuelta igual', async () => {
+      cerca(aNumero('1.234,56'), 1234.56, 1e-9, '1.234,56'); cerca(aNumero('12,5'), 12.5, 1e-9, '12,5'); cerca(aNumero('1.500'), 1500, 1e-9, '1.500');
+      cerca(aNumero('1.234.567,5'), 1234567.5, 1e-9, 'varios miles'); cerca(aNumero('−300,25'), -300.25, 1e-9, 'signo menos');
+      for (const n of [12.345, 0.5, 1234.5, 1234567.891, 5, 1000, 0.000123, 2.675, 100.1, 0.1 + 0.2]) {
+        const t = fmt.campo(n, n === 1000 ? 2 : 0);
+        cerca(aNumero(t), n, 1e-9, `${t} se lee de vuelta`);
+        si(!/\.\d{1,2}$/.test(t) && !/\.\d{4,}/.test(t), `${t} usa la coma decimal y el punto solo para miles`);
+      }
+      igual(fmt.campo(12.345), '12,345', 'una cantidad con decimales se precarga con coma');
+      igual(fmt.campo(1234.5, 2), '1.234,50', 'un monto con dos decimales mínimos');
+      igual(fmt.cant(12.345), '12,345', 'las cantidades se ven con todos sus decimales');
+      igual(fmt.cant(0.123456), '0,123456', 'cuotapartes con seis decimales'); igual(fmt.cant(11), '11', 'las enteras, sin ceros');
+      // el error que dejó un aporte mal: String(12.345) → "12.345" se leía como 12345
+      cerca(aNumero(String(12.345)), 12345, 1e-9, 'así se leía antes');
+      cerca(aNumero(fmt.campo(12.345)), 12.345, 1e-9, 'así se lee ahora');
+    }],
+    ['Cantidad con decimales (cuotapartes): se guarda como 12,345 y no multiplicada por mil', async () => {
+      const cant = aNumero(fmt.campo(12.345));
+      const d = estadoDe([aporte83(1, 100, [compraDeFila({ ticker: 'FCIP', cantidad: cant, ars: 100000, usd: 100 })])]);
+      cerca(d.lotes_costo.filter(l => l.ticker === 'FCIP').at(-1).cantidad, 12.345, 1e-9, 'el lote guarda 12,345');
+      cerca(d.posiciones.find(p => p.ticker === 'FCIP').cantidad - base83().posiciones.find(p => p.ticker === 'FCIP').cantidad, 12.345, 1e-9, 'la posición suma 12,345');
+    }],
+    ['Un aporte con una compra en dólares y otra en pesos da el total correcto en las dos monedas', async () => {
+      const mep = 1000;
+      const usdFila = { ticker: 'SPY', moneda: 'USD', cantidad: 2, ...conMep('usd', 100, mep) };      // pagaste USD 100 (se ve $ 100.000 en gris)
+      const arsFila = { ticker: 'EEM', cantidad: 3, ...conMep('ars', 60000, mep) };                   // pagaste $ 60.000 (se ve USD 60 en gris)
+      cerca(usdFila.ars, 100000, 1e-6, 'la gris en pesos'); cerca(arsFila.usd, 60, 1e-9, 'la gris en dólares');
+      const t = totalesDe([usdFila, arsFila]);
+      cerca(t.ars, 160000, 1e-6, 'total en pesos'); cerca(t.usd, 160, 1e-9, 'total en dólares');
+      const compras = [usdFila, arsFila].map(compraDeFila);
+      igual(compras.map(c => [c.ticker, c.moneda || null, c.cantidad, c.precio, c.gastos]), [['SPY', 'USD', 2, 50, 0], ['EEM', null, 3, 20000, 0]], 'el precio por unidad se deriva del total');
+      const antes = base83(), d = estadoDe([aporte83(1, t.usd, compras)]);
+      cerca(d.caja.ARS - antes.caja.ARS, 0, 1e-6, 'lo aportado es lo que se pagó: la caja no se mueve');
+      const lotes = d.lotes_costo.filter(l => l.fecha_compra === '2026-11-20');
+      cerca(lotes.reduce((a, l) => a + costoLoteUSD(l), 0), 160, 1e-6, 'el costo de los lotes en USD');
+      // editar el MEP recalcula lo que se ve en gris pero no lo que escribiste
+      const otro = conMep('usd', 100, 1250); cerca(otro.ars, 125000, 1e-6, 'con otro MEP'); cerca(conMep('ars', 125000, 1250).usd, 100, 1e-9, 'al revés');
+      // lo que ya venía con precio y gastos se ve como el total del boleto
+      const p = pagoDeCompra({ cantidad: 11, precio: 10558, gastos: 789.74 }, 1000); cerca(p.ars, 11 * 10558 + 789.74, 1e-6, 'pesos'); cerca(p.usd, p.ars / 1000, 1e-9, 'dólares');
+      const q = pagoDeCompra({ cantidad: 2, precio: 50, moneda: 'USD', gastos: 500 }, 1000); cerca(q.ars, 100500, 1e-6, 'USD con gastos en pesos'); cerca(q.usd, 100.5, 1e-9, 'su total en dólares');
+    }],
+    ['Un activo cambiado a "Otro…" crea la posición, con su lote y su caja', async () => {
+      const antes = base83(); si(!antes.posiciones.some(p => p.ticker === 'XYZ'), 'XYZ no existe');
+      const d = estadoDe([aporte83(1, 50, [compraDeFila({ ticker: 'XYZ', cantidad: 3, ...conMep('usd', 50, 1000) })])]);
+      const p = d.posiciones.find(x => x.ticker === 'XYZ');
+      si(p && p.cantidad === 3, 'la posición nueva tiene 3'); igual(d.lotes_costo.filter(l => l.ticker === 'XYZ').map(l => l.cantidad), [3], 'un lote');
+      cerca(valuar(d, ejemplo({ hoy: HOY }).ext, HOY).posiciones.find(x => x.ticker === 'XYZ').cantidad, 3, 1e-9, 'y se valúa');
+    }],
+    ['Anular un aporte saca su flujo, sus compras y su efecto en la caja; lo que dependía de él (paso, decisión) también', async () => {
+      const antes = base83(), a = aporte83(1, 400, [{ ticker: 'EEM', cantidad: 2, precio: 100000, gastos: 500 }, { ticker: 'NVDA', cantidad: 1, precio: 100000, gastos: 0 }]);
+      const dec = ev83(2, { tipo: 'decision', fecha: '2026-11-20', texto: 'Aporte de USD 400', de: 'e1' });
+      const paso = ev83(3, { tipo: 'paso', paso_id: 'aporte-2026-11', estado: 'hecho', titulo: 'Aportá', fecha: '2026-11-20', de: 'e1' });
+      const con = estadoDe([a, dec, paso]);
+      si(con.cashflows_externos_usd.some(f => f.evento === 'e1') && con.pasos['aporte-2026-11'] && con.decisiones.some(x => x.texto === 'Aporte de USD 400'), 'sin anular, está todo');
+      const anular = ev83(4, { tipo: 'anular', ref: 'e1' });
+      const sin = estadoDe([a, dec, paso, anular]);
+      igual(huella(sin), huella(estadoDe([])), 'anulado: igual que sin el aporte (flujos, caja, posiciones y lotes)');
+      si(!sin.pasos['aporte-2026-11'], 'el paso vuelve a estar pendiente'); si(!sin.decisiones.some(x => x.texto === 'Aporte de USD 400'), 'la decisión no cuenta');
+      si(!sin.eventos.some(x => x.id === 'e1' || x.id === 'e2' || x.id === 'e3'), 'no figura entre los movimientos activos');
+      // nada se borra: anular el anular lo trae de vuelta
+      const vuelve = estadoDe([a, dec, paso, anular, ev83(5, { tipo: 'anular', ref: 'e4' })]);
+      igual(huella(vuelve), huella(con), 'anular la anulación vuelve atrás'); si(vuelve.pasos['aporte-2026-11'], 'y el paso también');
+      // con el mismo valor total de la cartera
+      const ext = ejemplo({ hoy: HOY }).ext;
+      cerca(valuar(sin, ext, HOY).total_usd, valuar(estadoDe([]), ext, HOY).total_usd, 1e-9, 'el patrimonio es el de antes');
+      // la tanda se puede aplicar en cualquier orden de llegada (otro dispositivo): se ordena por momento
+      igual(huella(estadoDe([anular, paso, dec, a])), huella(sin), 'el orden en que llegan no importa');
+    }],
+    ['Editar un aporte deja solo los valores nuevos: se anula el viejo y se registra el nuevo con sus pasos', async () => {
+      const viejo = aporte83(1, 400, [{ ticker: 'EEM', cantidad: 2, precio: 100000, gastos: 0 }]);
+      const paso = ev83(2, { tipo: 'paso', paso_id: 'aporte-2026-11', estado: 'hecho', titulo: 'Aportá', fecha: '2026-11-20', de: 'e1' });
+      const nuevo = ev83(4, { tipo: 'aporte', fecha: '2026-11-21', usd: 300, mep: 1000, compras: [compraDeFila({ ticker: 'IWM', cantidad: 1, ...conMep('usd', 300, 1000) })] });
+      const datos = estadoDe([viejo, paso]);
+      // lo que registra el diálogo al guardar: anular, el nuevo y el paso copiado atado al nuevo
+      const ligados = ligadosAlEditar(datos, viejo, ['Aporte de USD 300'], '2026-11-30');
+      igual(ligados.map(x => [x.tipo, x.paso_id, x.de]), [['paso', 'aporte-2026-11', 0]], 'el paso se copia atado al movimiento nuevo (posición 0)');
+      const tanda = [ev83(3, { tipo: 'anular', ref: 'e1' }), nuevo, ...ligados.map((x, i) => ev83(5 + i, { ...x, de: 'e4' }))];
+      const d = estadoDe([viejo, paso, ...tanda]);
+      igual(huella(d), huella(estadoDe([nuevo])), 'solo cuentan los valores nuevos');
+      si(d.cashflows_externos_usd.some(f => f.usd === 300) && !d.cashflows_externos_usd.some(f => f.usd === 400), 'el flujo es el nuevo');
+      si(d.pasos['aporte-2026-11']?.estado === 'hecho', 'el paso sigue hecho');
+      igual(ligadosAlEditar(datos, null, ['x', 'y'], 'h').map(x => [x.tipo, x.de]), [['decision', 0], ['decision', 1]], 'sin paso, una decisión por movimiento');
+    }],
+    ['Anular una venta, un retiro, un cobro y una compra desde caja los deshace', async () => {
+      const compra = ev83(1, { tipo: 'compra', fecha: '2026-11-18', mep: 1000, compras: [{ ticker: 'SPY', cantidad: 1, precio: 10000, gastos: 100 }] });
+      const venta = ev83(2, { tipo: 'venta', fecha: '2026-11-19', ticker: 'NVDA', cantidad: 5, precio: 6500, gastos: 100, mep: 1000 });
+      const retiro = ev83(3, { tipo: 'retiro', fecha: '2026-11-20', usd: 200, de: 'caja', descontar: true, mep: 1000 });
+      const cobro = ev83(4, { tipo: 'cobro', fecha: '2026-11-21', ticker: 'SPY', clase: 'dividendo', usd: 12 });
+      const todos = [compra, venta, retiro, cobro];
+      si(huella(estadoDe(todos)) !== huella(estadoDe([])), 'los cuatro mueven algo');
+      igual(huella(estadoDe([...todos, ...todos.map((x, i) => ev83(10 + i, { tipo: 'anular', ref: x.id }))])), huella(estadoDe([])), 'anulados los cuatro, todo vuelve');
+      for (const x of todos) igual(huella(estadoDe([x, ev83(20, { tipo: 'anular', ref: x.id })])), huella(estadoDe([])), `anular ${x.tipo}`);
+    }],
+    ['Editar una venta: lo vendido vuelve a estar disponible y solo cuenta la venta nueva', async () => {
+      const venta = ev83(1, { tipo: 'venta', fecha: '2026-11-19', ticker: 'NVDA', cantidad: 5, precio: 6500, gastos: 100, mep: 1000 });
+      const nueva = ev83(3, { tipo: 'venta', fecha: '2026-11-19', ticker: 'NVDA', cantidad: 2, precio: 7000, gastos: 0, mep: 1000 });
+      const d = estadoDe([venta, ev83(2, { tipo: 'anular', ref: 'e1' }), nueva]);
+      igual(huella(d), huella(estadoDe([nueva])), 'solo la venta nueva'); igual(d.realizados.length, 1, 'una sola venta realizada');
+      cerca(d.posiciones.find(p => p.ticker === 'NVDA').cantidad, base83().posiciones.find(p => p.ticker === 'NVDA').cantidad - 2, 1e-9, 'quedan las que no se vendieron');
+    }],
+    ['La lista de Cargar: los últimos 10 movimientos de plata, el más nuevo primero, sin los anulados, con su monto en USD', async () => {
+      const evs = [];
+      for (let i = 1; i <= 12; i++) evs.push(aporte83(i, 100 + i, [], `2026-11-${String(i).padStart(2, '0')}`));
+      evs.push(ev83(20, { tipo: 'retiro', fecha: '2026-11-13', usd: 50, de: 'caja', descontar: false, mep: 1000 }), ev83(21, { tipo: 'decision', fecha: '2026-11-14', texto: 'no es un movimiento' }),
+        ev83(22, { tipo: 'cobro', fecha: '2026-11-15', ticker: 'SPY', clase: 'cupon', usd: 9 }), ev83(23, { tipo: 'venta', fecha: '2026-11-16', ticker: 'NVDA', cantidad: 1, precio: 6500, gastos: 500, mep: 1000 }),
+        ev83(24, { tipo: 'compra', fecha: '2026-11-17', mep: 1000, compras: [{ ticker: 'SPY', cantidad: 1, precio: 10000, gastos: 200 }] }), ev83(25, { tipo: 'anular', ref: 'e24' }));
+      const lista = ultimosMovimientos(estadoDe(evs));
+      igual(lista.length, 10, 'diez'); igual(lista.map(m => m.ev.id).slice(0, 3), ['e23', 'e22', 'e20'], 'el más nuevo primero; la compra anulada y la decisión no están');
+      igual(lista.slice(0, 3).map(m => [m.etiqueta, Math.round(m.usd * 100) / 100]), [['Venta', 6], ['Cupón', 9], ['Retiro', -50]], 'tipo y monto en USD (un retiro es negativo)');
+      cerca(usdDe(ev83(1, { tipo: 'compra', mep: 1000, compras: [{ ticker: 'SPY', cantidad: 2, precio: 50, moneda: 'USD', gastos: 1000 }, { ticker: 'EEM', cantidad: 1, precio: 5000, gastos: 0 }] })), 106, 1e-9, 'una compra en dólares y otra en pesos');
+    }],
+    ['Mes: sin el aporte anulado, la historia, los flujos y el patrimonio son los de antes', async () => {
+      const x = ejemplo({ hoy: HOY });
+      const a = aporte83(1, 400, [{ ticker: 'EEM', cantidad: 2, precio: 100000, gastos: 0 }], '2026-11-25');
+      const e0 = valuar(estadoDe([]), x.ext, HOY), e1 = valuar(estadoDe([a]), x.ext, HOY), e2 = valuar(estadoDe([a, ev83(2, { tipo: 'anular', ref: 'e1' })]), x.ext, HOY);
+      si(e1.datos.cashflows_externos_usd.length === e0.datos.cashflows_externos_usd.length + 1, 'el flujo está');
+      const puntos = e => historiaCartera(e).puntos.map(p => [p.f, Math.round(p.v * 100) / 100]);
+      si(puntos(e0).length > 0, 'hay historia'); igual(puntos(e2), puntos(e0), 'la historia de Mes es la de antes');
+      igual(e2.datos.cashflows_externos_usd, e0.datos.cashflows_externos_usd, 'los flujos son los de antes');
+      igual(saltosDeHistoria(e2), saltosDeHistoria(e0), 'los saltos que se avisan, también');
+    }],
+  ];
+}
+
 export function pruebasRonda8() {
-  return [...etapa1(), ...etapa2(), ...etapa3(), ...etapa4(), ...etapa5(), ...etapa6(), ...etapa7(), ...etapa8(), ...etapa9(), ...etapa10(), ...etapa11()];
+  return [...etapa1(), ...etapa2(), ...etapa3(), ...etapa4(), ...etapa5(), ...etapa6(), ...etapa7(), ...etapa8(), ...etapa9(), ...etapa10(), ...etapa11(), ...etapa12()];
 }
