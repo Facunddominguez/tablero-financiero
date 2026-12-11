@@ -1,0 +1,20 @@
+{
+ "reporte": {
+  "preguntas": "18/11 · SPY, EFA · USD 133 Plata nueva De la caja Aportaste USD ≈ $ 132.800",
+  "opcion_elegida": "nueva",
+  "aportaste_precargado": "132,80",
+  "movimientos": "18/11/26 Aporte USD 300,00",
+  "mes": "Informes Mes Proyección Trimestral Calendario Contador Imprimir o guardar como PDF Tocá un número subrayado para ver de dónde sale × Mes Año Desde el inicio En noviembre perdiste USD 160 (−1,7% de tu plata) Tenías USD 9.275 → pusiste USD 300 → desapareció −USD 518 → resultado −USD 160 → tenés USD 8.898 En SPY, con lo mismo que tenías y tus mismos aportes, habrías ganado USD 397: USD 556 mejor que tu cartera 2 cosas por revisar: ≈ USD 518 que desaparecieron y ≈ USD 347 por debajo de lo que explican los precios (02/11 al 30/11) Revisar EVOLUCIÓN Tu cartera SPY Núcleo ideal 50/30/10/10 estimado USD % POR BLOQUE Núcleo +USD 92 Satélites +USD 51 YPF +USD 2 Reserva, caja y otros −USD 304 Total −USD 160 QUÉ SE HIZO 30/11/2026 · Importado el reporte de Balanz: 11 lotes, 2 activos con cambios 30/11/2026 · Hecho: Aportá USD 500 Riesgo argentino arriba del techo, núcleo debajo de su rango y 5 más Ver Costos del último año: USD 34,39 (0,39%)",
+  "cartera": "Cartera Largo plazo USD 4.330 · emergencia USD 4.568 · caja USD 292,20 No se pudo cargar el gráfico; la tabla de al lado tiene los mismos datos. LARGO PLAZO USD 4.330 Núcleo USD 2.779 31,2% Satélites USD 741 8,3% YPF USD 518 5,8% Emergencia USD 4.568 51,3% Caja USD 292 3,3% ACTIVO VALOR USD ↓ % LP % DEL RIESGO RESULTADO % FCID Fondo en dólares de ejemplo 2.753 — — +4,9% FCIP Fondo en pesos de ejemplo 1.815 — — +8,3% SPY SPY de ejemplo 1.678 38,8% 42,6% −5,4% EFA EFA de ejemplo 572 13,2% 3,5% −7,4% ON1 Obligación negociable de ejemplo 518 12,0% 4,9% +2,9% PAMP Acción local de ejemplo 410 9,5% 32,4% +10,6% NVDA NVDA de ejemplo 331 7,6% 20,8% +25,1% IWM IWM de ejemplo 265 6,1% −0,5% −5,1% EEM E",
+  "errores": []
+ },
+ "a_mano": {
+  "movimientos": "18/11/26 Aporte USD 300,00",
+  "mes": "Informes Mes Proyección Trimestral Calendario Contador Imprimir o guardar como PDF Tocá un número subrayado para ver de dónde sale × Mes Año Desde el inicio En noviembre perdiste USD 160 (−1,7% de tu plata) Tenías USD 9.275 → pusiste USD 300 → desapareció −USD 518 → resultado −USD 160 → tenés USD 8.898 En SPY, con lo mismo que tenías y tus mismos aportes, habrías ganado USD 397: USD 556 mejor que tu cartera 2 cosas por revisar: ≈ USD 518 que desaparecieron y ≈ USD 347 por debajo de lo que explican los precios (02/11 al 30/11) Revisar EVOLUCIÓN Tu cartera SPY Núcleo ideal 50/30/10/10 estimado USD % POR BLOQUE Núcleo +USD 92 Satélites +USD 51 YPF +USD 2 Reserva, caja y otros −USD 304 Total −USD 160 Riesgo argentino arriba del techo, núcleo debajo de su rango y 5 más Ver Costos del último año: USD 34,39 (0,39%)",
+  "cartera": "Cartera Largo plazo USD 4.330 · emergencia USD 4.568 · caja USD 292,20 No se pudo cargar el gráfico; la tabla de al lado tiene los mismos datos. LARGO PLAZO USD 4.330 Núcleo USD 2.779 31,2% Satélites USD 741 8,3% YPF USD 518 5,8% Emergencia USD 4.568 51,3% Caja USD 292 3,3% ACTIVO VALOR USD ↓ % LP % DEL RIESGO RESULTADO % FCID Fondo en dólares de ejemplo 2.753 — — +4,9% FCIP Fondo en pesos de ejemplo 1.815 — — +8,3% SPY SPY de ejemplo 1.678 38,8% 42,6% −5,4% EFA EFA de ejemplo 572 13,2% 3,5% −7,4% ON1 Obligación negociable de ejemplo 518 12,0% 4,9% +2,9% PAMP Acción local de ejemplo 410 9,5% 32,4% +10,6% NVDA NVDA de ejemplo 331 7,6% 20,8% +25,1% IWM IWM de ejemplo 265 6,1% −0,5% −5,1% EEM E",
+  "errores": []
+ },
+ "mes_igual": true,
+ "movimientos_igual": true,
+ "cartera_igual": true
+}

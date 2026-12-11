@@ -4,6 +4,7 @@
 // NUCLEO_EN_OBJETIVO=1 (el núcleo en su 75% de LP y los satélites abajo de su objetivo: el aporte se reparte con ellos),
 // CASO_REAL=1 (ronda 7: el mes sube 6% con poca plata y baja 3% con más plata después de un aporte: ganancia en porcentaje, pérdida en dólares),
 // CON_MOVIMIENTOS=1 (ronda 8.3: cinco movimientos ya cargados para ver la lista de Cargar),
+// APORTE_A_MANO=1 (ronda 8.7: el aporte del 18/11 cargado a mano, para compararlo con el que deja el reporte de Balanz),
 // CASO_SALTO=1 (ronda 7: un registro baja USD 480 y otro sube USD 350 sin que los precios lo expliquen y sin retiro ni aporte cargado).
 import { createServer } from 'node:http';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -38,6 +39,10 @@ export async function abrirApp() {
       ev(3, { tipo: 'retiro', fecha: '2026-11-20', usd: 300, de: 'caja', descontar: true, mep: 1000 }),
       ev(4, { tipo: 'compra', fecha: '2026-11-24', mep: 1000, compras: [{ ticker: 'EFA', cantidad: 1, precio: 85000, gastos: 700 }] }),
       ev(5, { tipo: 'venta', fecha: '2026-11-27', ticker: 'NVDA', cantidad: 1, precio: 200000, gastos: 900, mep: 1000 })];
+  }
+  if (process.env.APORTE_A_MANO) {
+    datos.eventos = [...(datos.eventos || []), { id: 'mano1', ts: '2026-11-30T18:00:00.000Z', tipo: 'aporte', fecha: '2026-11-18', usd: 300, mep: 1000,
+      compras: [{ ticker: 'SPY', cantidad: 8, precio: 12000, gastos: 580 }, { ticker: 'EFA', cantidad: 6, precio: 6000, gastos: 220 }] }];
   }
   for (const [k, n] of Object.entries(ARCHIVOS)) if (ext[k]) writeFileSync(join(sitio, 'data', n + '.json'), JSON.stringify(ext[k]));
   const publico = n => join(raiz, 'data', n);
