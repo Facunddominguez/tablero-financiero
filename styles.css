@@ -637,6 +637,7 @@ dialog.dialogo.hoja-abajo { margin: auto auto 0; width: 100%; max-width: 34rem; 
 .op-r1 > .op-campo > input, .op-r1 > .op-campo > select { width: 100%; }
 .op select { font-family: var(--f-num); font-weight: 600; }
 .op .ticker-otro { margin-top: .3rem; text-transform: uppercase; }
+.op-eq { min-height: 1em; font-family: var(--f-num); font-size: .68rem; line-height: 1; text-align: right; color: var(--tinta-3); font-variant-numeric: tabular-nums; }
 .op-total { display: flex; align-items: center; justify-content: flex-end; min-height: 2.3rem; font-family: var(--f-num); font-size: .82rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .op-suma { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; font-size: .9rem; }
 .op-suma .num { font-family: var(--f-num); font-size: .85rem; }

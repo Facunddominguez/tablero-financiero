@@ -2,7 +2,7 @@
 import { h, fmt, fechas, aNumero, suma, poner } from '../util.js';
 import { frescuraPrecios, avisoPrecioJusto } from '../precios.js';
 import { textoValor } from '../cuenta.js';
-import { ligadosAlEditar, conMep, compraDeFila, ventaDeFila, filaDeCompra, filaDeVenta, totalDeFila, totalesDe } from '../movimientos.js';
+import { ligadosAlEditar, conMep, compraDeFila, ventaDeFila, filaDeCompra, filaDeVenta, totalDeFila, totalesDe, equivalenteEnPesos } from '../movimientos.js';
 
 export function dialogo(titulo, cuerpo, { ancho, clase } = {}) {
   const d = h('dialog.dialogo' + (clase ? '.' + clase : ''), ancho ? { style: `max-width:${ancho}` } : null,
@@ -232,6 +232,8 @@ export function dialogoCompras(ctx, { titulo, compras = [], usd, externo, paso, 
     f.precio = entrada({ value: op.precio > 0 ? fmt.campo(op.precio, 2) : '', dec: 2 });
     f.gastos = entrada({ value: fmt.campo(op.gastos > 0 ? op.gastos : 0, 2), dec: 2 });
     f.total = h('output.op-total', '—');
+    // en una fila en dólares, lo que vale en pesos el precio y los gastos (con el MEP del diálogo)
+    f.eq = [0, 1].map(() => h('small.op-eq', { 'aria-live': 'polite' }));
     // el prefijo dice la moneda; con "Otro…" se toca para cambiar entre $ y USD (en los demás activos la fija el activo)
     f.pref = [0, 1].map(() => h('button.prefijo', { type: 'button', onclick: () => { f.moneda = f.moneda === 'USD' ? 'ARS' : 'USD'; moneda(); alCambiar(); } }));
     const moneda = () => {
@@ -244,6 +246,7 @@ export function dialogoCompras(ctx, { titulo, compras = [], usd, externo, paso, 
       const x = f.leer(), ok = x.cantidad > 0 && x.precio > 0 && x.gastos >= 0;
       f.t = ok ? totalDeFila(x, mep, venta) : { ars: NaN, usd: NaN };
       f.total.textContent = Number.isFinite(f.t.ars) ? textoTotal(f.t) : '—';
+      f.eq[0].textContent = equivalenteEnPesos(x.precio, f.moneda, mep); f.eq[1].textContent = equivalenteEnPesos(x.gastos, f.moneda, mep);
     };
     let autoPrecio = null; // el precio que se precargó solo, para cambiarlo si cambia el activo
     const elegir = () => {
@@ -259,8 +262,8 @@ export function dialogoCompras(ctx, { titulo, compras = [], usd, externo, paso, 
     for (const c of [f.cant, f.precio, f.gastos]) c.addEventListener('input', alCambiar);
     const etq = (txt, ...hijos) => h('label.op-campo', h('span.campo-etq', txt), ...hijos);
     f.div = h('div.op',
-      h('div.op-r1', etq('Activo', f.sel, f.otro), etq('Cantidad', f.cant), etq('Precio por unidad', conPrefijo(f.pref[0], f.precio))),
-      h('div.op-r2', etq('Gastos', conPrefijo(f.pref[1], f.gastos)), h('div.op-campo', h('span.campo-etq', 'Total'), f.total)));
+      h('div.op-r1', etq('Activo', f.sel, f.otro), etq('Cantidad', f.cant), etq('Precio por unidad', conPrefijo(f.pref[0], f.precio), f.eq[0])),
+      h('div.op-r2', etq('Gastos', conPrefijo(f.pref[1], f.gastos), f.eq[1]), h('div.op-campo', h('span.campo-etq', 'Total'), f.total)));
     filas.push(f); lista.append(f.div);
     moneda(); f.actualizar();
     if (ticker && venta) poner(justo, notaVenta?.(ticker, () => elegir()));

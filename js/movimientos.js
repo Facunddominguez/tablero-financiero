@@ -57,6 +57,8 @@ export function totalDeFila({ cantidad, precio, gastos, moneda }, mep, venta = f
   const g = gastos || 0, total = cantidad * precio + (venta ? -g : g);
   return moneda === 'USD' ? { usd: total, ars: total * mep } : { ars: total, usd: total / mep };
 }
+// Lo que vale en pesos un precio o unos gastos en dólares, para leerlo sin hacer la cuenta: "≈ $ 10.630,00". En pesos, o sin monto, no dice nada.
+export const equivalenteEnPesos = (valor, moneda, mep) => moneda === 'USD' && valor > 0 && mep > 0 ? `≈ ${fmt.ars(valor * mep, 2)}` : '';
 const aPesos = (x, moneda, mep) => moneda === 'USD' ? x * mep : x;
 const enMoneda = (x, moneda, mep) => moneda === 'USD' ? x / mep : x;
 // La fila → la compra que se guarda: el precio por unidad como se cargó (en dólares si la compra fue en dólares) y los gastos en pesos, como espera estado.js.
