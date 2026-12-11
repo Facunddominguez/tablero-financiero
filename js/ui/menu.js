@@ -1,4 +1,4 @@
-// Menú "⋯": sincronizar, importar el Excel de Balanz, movimientos, decisiones, fuentes, configuración, seguridad y respaldo.
+// Menú "⋯": sincronizar, el reporte de Balanz, movimientos, decisiones, fuentes, configuración, seguridad y respaldo.
 import { h, poner, fmt, aNumero } from '../util.js';
 import { fortaleza, generarFrase, bloqueo } from '../seguridad.js';
 import { enlacePermiso, enlacePermisoCron, LISTA_PERMISOS, urlDisparo, cuerpoDisparo, WORKFLOW_RESUMEN } from '../sync.js';
@@ -13,7 +13,7 @@ import { proponerUmbrales, PERCENTILES } from '../calibrar.js';
 import { ajustesAporteExtra } from '../clima.js';
 import { ajustesRadar } from '../ideas.js';
 import { APORTE_MINIMO_SATELITE_USD } from '../motor.js';
-import { norm, textoDeCsv, lotesDesdeFilas, contarMonedas, lotesAbsurdos } from '../balanz.js';
+import { norm, textoDeCsv, lotesDesdeFilas, contarMonedas, lotesAbsurdos, comprasNuevas, opcionInicial, eventosDeImportacion, OPCIONES } from '../balanz.js';
 
 const descargar = (nombre, texto, tipo = 'application/json') => {
   const a = h('a', { href: URL.createObjectURL(new Blob([texto], { type: tipo })), download: nombre });
@@ -79,13 +79,15 @@ function sincronizar(ctx) {
   return d;
 }
 
-// ---------- Importar Excel de Balanz ----------
+// ---------- Reporte de Balanz ----------
+// Resultados del período → Posición final. Reemplaza los lotes y, por cada fecha con compras nuevas, pregunta una vez de dónde salió la plata.
 export { lotesDesdeFilas };
+const diaMes = f => `${f.slice(8, 10)}/${f.slice(5, 7)}`;
 function importarExcel(ctx) {
   const e = ctx.estado;
   const salida = h('div');
   const archivo = h('input', {
-    type: 'file', accept: '.xlsx,.xls,.csv',
+    type: 'file', accept: '.csv,.xlsx,.xls',
     onchange: async () => {
       const f = archivo.files[0]; if (!f) return;
       poner(salida, h('p.nota', 'Leyendo…'));
@@ -96,21 +98,30 @@ function importarExcel(ctx) {
         const wb = /\.csv$/i.test(f.name) ? XLSX.read(textoDeCsv(await f.arrayBuffer()), { type: 'string', raw: true }) : XLSX.read(await f.arrayBuffer(), { cellDates: true });
         const hoja = wb.Sheets.resultados_por_lotes_finales || wb.Sheets[wb.SheetNames.find(n => norm(n).includes('lotes')) || wb.SheetNames[0]];
         const { lotes, errores } = lotesDesdeFilas(XLSX.utils.sheet_to_json(hoja, { defval: null }));
-        if (!lotes.length) throw new Error('No encontré lotes. La hoja tiene que tener las columnas Cantidad, Ticker, Fecha, Precio Compra, Moneda, Gastos y DolarMEP.');
+        if (!lotes.length) throw new Error('No encontré lotes. El reporte tiene que traer las columnas Cantidad, Ticker, Fecha, Precio de compra, Moneda, Gastos y Dolar MEP.');
         const antes = Object.fromEntries(e.posiciones.map(p => [p.ticker, p.cantidad])), despues = {};
         for (const l of lotes) despues[l.ticker] = (despues[l.ticker] || 0) + l.cantidad;
         const tickers = [...new Set([...Object.keys(antes), ...Object.keys(despues)])].sort();
         const cambios = tickers.filter(t => Math.abs((antes[t] || 0) - (despues[t] || 0)) > 0.005);
         const { ars, usd } = contarMonedas(lotes), absurdos = lotesAbsurdos(lotes, e.posiciones);
+        // una pregunta por fecha con compras nuevas; lo que ya estaba cargado a mano con el mismo monto no se pregunta
+        const preguntas = comprasNuevas(lotes, { lotesPrevios: e.datos.lotes_costo, eventos: e.datos.eventos, flujos: e.datos.cashflows_externos_usd }).fechas.filter(g => g.estado !== 'coincide');
+        const elecciones = Object.fromEntries(preguntas.map(g => [g.fecha, { opcion: opcionInicial(g), usd: g.usd }]));
+        const error = h('p.error', { role: 'alert' });
         const revisado = h('input', { type: 'checkbox', onchange: () => { confirmar.disabled = !revisado.checked; } });
         const confirmar = boton('Confirmar y reemplazar', async () => {
-          await ctx.registrar({ tipo: 'importar_lotes', fecha: e.hoy, lotes }, { tipo: 'decision', fecha: e.hoy, texto: `Importado el Excel de Balanz: ${lotes.length} lotes, ${cambios.length} activos con cambios` });
+          error.textContent = '';
+          const texto = `Importado el reporte de Balanz: ${lotes.length} lotes, ${cambios.length} activos con cambios`;
+          const r = eventosDeImportacion({ hoy: e.hoy, lotes, grupos: preguntas, elecciones, textoDecision: texto, pasos: ctx.plan?.pasos || [] });
+          if (r.error) { error.textContent = r.error; return; }
+          await ctx.registrar(...r.eventos);
           d.close();
         }, 'primario');
         confirmar.disabled = absurdos.length > 0;
-        poner(salida, 
-          h('p', `${lotes.length} lotes de ${Object.keys(despues).length} activos. ${cambios.length ? `Cambian ${cambios.length}:` : 'Las cantidades coinciden con lo que ya había.'}`),
-          h('p', `${ars} ${ars === 1 ? 'lote' : 'lotes'} en pesos y ${usd} en dólares.`),
+        poner(salida,
+          h('p.una-linea', `${lotes.length} lotes de ${Object.keys(despues).length} activos · ${cambios.length ? `cambian ${cambios.length}` : 'las cantidades coinciden'}`),
+          h('p.una-linea', `${ars} ${ars === 1 ? 'lote' : 'lotes'} en pesos y ${usd} en dólares.`),
+          preguntas.length ? h('div.compras-nuevas', preguntas.map(g => renglonCompra(g, elecciones[g.fecha]))) : null,
           cambios.length ? h('div.tabla-caja', h('table.tabla.compacta', h('thead', h('tr', h('th', 'Activo'), h('th.num', 'Antes'), h('th.num', 'Después'), h('th.num', 'Diferencia'))),
             h('tbody', cambios.map(t => h('tr', h('td', h('strong', t), !(t in antes) ? ' (nuevo)' : !(t in despues) ? ' (ya no está)' : ''), h('td.num', fmt.cant(antes[t] || 0)), h('td.num', fmt.cant(despues[t] || 0)), h('td.num', fmt.signo((despues[t] || 0) - (antes[t] || 0), 2))))))) : null,
           errores.length ? aviso(`Se saltearon ${errores.length} filas: ${errores.slice(0, 3).join('; ')}${errores.length > 3 ? '…' : ''}`, 'alerta') : null,
@@ -118,15 +129,38 @@ function importarExcel(ctx) {
             aviso(`Revisá antes de confirmar: ${absurdos.map(x => x.texto).join('; ')}.`, 'alerta'),
             h('label.casilla', revisado, h('span', 'Revisé y está bien')),
           ] : null,
-          h('p.nota', 'Al confirmar se reemplazan todos los lotes y las cantidades. La caja no cambia.'),
+          h('p.nota.una-linea', 'Al confirmar se reemplazan lotes y cantidades.'),
+          error,
           h('div.acciones', boton('Cancelar', () => d.close(), 'fantasma'), confirmar));
       } catch (err) { poner(salida, aviso(err.message, 'mal')); }
     },
   });
-  const d = dialogo('Excel de Balanz', h('div.formulario',
-    h('ol.pasos-ayuda', h('li', 'En Balanz web, entrá a Resultados del período → Posición final, poné el período terminando hoy y descargá el reporte (Excel o CSV).'), h('li', 'Tiene que traer las columnas Cantidad, Ticker, Fecha, Precio de compra, Moneda, Gastos y Dolar MEP.'), h('li', 'Elegilo acá abajo. Vas a ver las diferencias antes de confirmar.')),
-    campo('Archivo de resultados por lotes (.xlsx o .csv)', archivo), salida), { ancho: '36rem' });
+  const d = dialogo('Reporte de Balanz', h('div.formulario',
+    h('ol.pasos-ayuda', h('li', 'En Balanz, "Resultados del período".'), h('li', 'Período hasta hoy y "Posición final".'), h('li', 'Descargá el CSV y elegilo acá.')),
+    campo('Reporte de Balanz (.csv)', archivo), salida), { ancho: '36rem' });
   return d;
+}
+
+// Una fecha con compras nuevas: qué fue, de dónde salió la plata (elegido de entrada lo más común) y, si fue plata nueva, cuánto aportaste.
+function renglonCompra(g, el) {
+  const opciones = g.estado === 'registrada' ? ['reporte', 'mano'] : ['nueva', 'caja'];
+  const sel = h('select', { 'aria-label': `Compras del ${diaMes(g.fecha)}` }, opciones.map(o => h('option', { value: o }, OPCIONES[o])));
+  sel.value = el.opcion;
+  const fUsd = entrada({ dec: 2, value: fmt.campo(g.usd, 2), 'aria-label': `Aportaste en dólares el ${diaMes(g.fecha)}` });
+  const eq = h('small.op-eq', { 'aria-live': 'polite' });
+  const aporte = h('label.aporta', h('span', 'Aportaste USD'), fUsd, eq);
+  const pintar = () => {
+    el.opcion = sel.value;
+    aporte.hidden = !(sel.value === 'nueva' || (sel.value === 'reporte' && g.manual?.tipo === 'aporte'));
+    const v = aNumero(fUsd.value); el.usd = v;
+    eq.textContent = v > 0 ? `≈ ${fmt.ars(v * g.mep)}` : '';
+  };
+  sel.addEventListener('change', pintar); fUsd.addEventListener('input', pintar);
+  pintar();
+  return h('div.compra-nueva',
+    h('p.cn-titulo', h('strong', diaMes(g.fecha)), ` · ${g.tickers.join(', ')} · ${fmt.usd(g.usd)}`),
+    g.estado === 'registrada' ? h('p.cn-mano', `Cargado a mano: ${fmt.usd(g.manual.usd)} · reporte: ${fmt.usd(g.usd)}`) : null,
+    sel, aporte);
 }
 
 // ---------- Registrar cobro, venta, retiro o aporte histórico ----------
@@ -591,7 +625,7 @@ function respaldo(ctx) {
 }
 
 const SECCIONES = {
-  importar: ['Excel de Balanz', 'Actualiza lotes y cantidades', importarExcel],
+  importar: ['Reporte de Balanz', 'Registra tus compras y actualiza los lotes', importarExcel],
   movimiento: ['Movimientos', 'Cargar uno nuevo, editar o borrar los últimos', registrarMovimiento],
   decisiones: ['Anotar una decisión', 'Qué hiciste y por qué', decisiones],
   prediccion: ['Anotar una predicción', 'Qué esperás, con qué probabilidad y hasta cuándo', nuevaPrediccion],

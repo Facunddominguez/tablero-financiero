@@ -345,7 +345,9 @@ export function dialogoCompras(ctx, { titulo, compras = [], usd, externo, paso, 
         }
       } else {
         const compras = items.map(c => compraDeFila(c.op, mep));
-        eventos.push(externo ? { tipo: 'aporte', fecha: fechaOp, usd: aporte.usd, mep, compras } : { tipo: 'compra', fecha: fechaOp, mep, compras });
+        // un movimiento que dejó el reporte de Balanz (`en_lotes`) sigue sin sumar lotes: ya vienen del reporte
+        const enLotes = evento?.en_lotes ? { en_lotes: true } : {};
+        eventos.push(externo ? { tipo: 'aporte', fecha: fechaOp, usd: aporte.usd, mep, compras, ...enLotes } : { tipo: 'compra', fecha: fechaOp, mep, compras, ...enLotes });
         texto.push(`${externo ? 'Aporte' : 'Compra desde caja'} de ${fmt.usd(externo ? aporte.usd : gastado, 2)}: ${items.map(c => `${fmt.cant(c.op.cantidad)} ${c.op.ticker}`).join(', ')}`);
       }
       // Lo que depende de cada movimiento (el paso hecho o la decisión anotada) se anula con él; `de` es la posición del movimiento en esta tanda.
