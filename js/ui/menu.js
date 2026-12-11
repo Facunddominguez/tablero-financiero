@@ -13,6 +13,7 @@ import { proponerUmbrales, PERCENTILES } from '../calibrar.js';
 import { ajustesAporteExtra } from '../clima.js';
 import { ajustesRadar } from '../ideas.js';
 import { APORTE_MINIMO_SATELITE_USD } from '../motor.js';
+import { norm, textoDeCsv, lotesDesdeFilas } from '../balanz.js';
 
 const descargar = (nombre, texto, tipo = 'application/json') => {
   const a = h('a', { href: URL.createObjectURL(new Blob([texto], { type: tipo })), download: nombre });
@@ -79,28 +80,7 @@ function sincronizar(ctx) {
 }
 
 // ---------- Importar Excel de Balanz ----------
-const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
-function fechaExcel(v) {
-  if (v instanceof Date) return new Date(Date.UTC(v.getFullYear(), v.getMonth(), v.getDate())).toISOString().slice(0, 10);
-  if (typeof v === 'number') return new Date(Math.round((v - 25569) * 86400000)).toISOString().slice(0, 10);
-  const s = String(v ?? '').trim();
-  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return `${m[1]}-${m[2]}-${m[3]}`;
-  m = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})/);
-  return m ? `${m[3].length === 2 ? '20' + m[3] : m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : null;
-}
-export function lotesDesdeFilas(filas) {
-  const lotes = [], errores = [];
-  filas.forEach((f, i) => {
-    const c = Object.fromEntries(Object.entries(f).map(([k, v]) => [norm(k), v]));
-    const ticker = String(c.ticker ?? '').trim().toUpperCase();
-    if (!ticker) return;
-    const moneda = /usd|u\$s|dolar|d[oó]lar/i.test(String(c.moneda ?? '')) ? 'USD' : 'ARS';
-    const l = { ticker, cantidad: aNumero(c.cantidad), fecha_compra: fechaExcel(c.fecha), precio_compra: aNumero(c.preciocompra ?? c.preciodecompra), moneda, gastos: aNumero(c.gastos) || 0, operacion: c.operacion ? String(c.operacion) : 'Excel de Balanz', mep_dia: aNumero(c.dolarmep) };
-    if (!(l.cantidad > 0) || !l.fecha_compra || !(l.precio_compra >= 0) || !(l.mep_dia > 0)) errores.push(`Fila ${i + 2} (${ticker}): faltan datos`);
-    else lotes.push(l);
-  });
-  return { lotes, errores };
-}
+export { lotesDesdeFilas };
 function importarExcel(ctx) {
   const e = ctx.estado;
   const salida = h('div');
@@ -111,7 +91,9 @@ function importarExcel(ctx) {
       poner(salida, h('p.nota', 'Leyendo…'));
       try {
         await cargarScript(CDN.xlsx);
-        const wb = XLSX.read(await f.arrayBuffer(), { cellDates: true });
+        // un .csv se decodifica como texto (UTF-8, o windows-1252 si no lo es; con los bytes, XLSX los lee como windows-1252) y se deja en texto
+        // (raw): ni números ni fechas inferidos, así el punto decimal y el día no dependen de la zona horaria; balanz.js los lee
+        const wb = /\.csv$/i.test(f.name) ? XLSX.read(textoDeCsv(await f.arrayBuffer()), { type: 'string', raw: true }) : XLSX.read(await f.arrayBuffer(), { cellDates: true });
         const hoja = wb.Sheets.resultados_por_lotes_finales || wb.Sheets[wb.SheetNames.find(n => norm(n).includes('lotes')) || wb.SheetNames[0]];
         const { lotes, errores } = lotesDesdeFilas(XLSX.utils.sheet_to_json(hoja, { defval: null }));
         if (!lotes.length) throw new Error('No encontré lotes. La hoja tiene que tener las columnas Cantidad, Ticker, Fecha, Precio Compra, Moneda, Gastos y DolarMEP.');
@@ -133,7 +115,7 @@ function importarExcel(ctx) {
     },
   });
   const d = dialogo('Excel de Balanz', h('div.formulario',
-    h('ol.pasos-ayuda', h('li', 'En Balanz web, descargá el reporte de resultados por lotes (Excel o CSV).'), h('li', 'Tiene que traer las columnas Cantidad, Ticker, Fecha, Precio de compra, Moneda, Gastos y Dolar MEP.'), h('li', 'Elegilo acá abajo. Vas a ver las diferencias antes de confirmar.')),
+    h('ol.pasos-ayuda', h('li', 'En Balanz web, entrá a Resultados del período → Posición final, poné el período terminando hoy y descargá el reporte (Excel o CSV).'), h('li', 'Tiene que traer las columnas Cantidad, Ticker, Fecha, Precio de compra, Moneda, Gastos y Dolar MEP.'), h('li', 'Elegilo acá abajo. Vas a ver las diferencias antes de confirmar.')),
     campo('Archivo de resultados por lotes (.xlsx o .csv)', archivo), salida), { ancho: '36rem' });
   return d;
 }
