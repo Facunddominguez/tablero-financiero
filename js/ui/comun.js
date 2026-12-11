@@ -2,7 +2,7 @@
 import { h, fmt, fechas, aNumero, suma, poner } from '../util.js';
 import { frescuraPrecios, avisoPrecioJusto } from '../precios.js';
 import { textoValor } from '../cuenta.js';
-import { ligadosAlEditar, conMep, compraDeFila, totalesDe, pagoDeCompra } from '../movimientos.js';
+import { ligadosAlEditar, conMep, compraDeFila, ventaDeFila, filaDeCompra, filaDeVenta, totalDeFila, totalesDe } from '../movimientos.js';
 
 export function dialogo(titulo, cuerpo, { ancho, clase } = {}) {
   const d = h('dialog.dialogo' + (clase ? '.' + clase : ''), ancho ? { style: `max-width:${ancho}` } : null,
@@ -164,10 +164,10 @@ export const signoClase = n => n > 0 ? 'sube' : n < 0 ? 'baja' : '';
 export const parteRiesgo = x => fmt.pct(Math.abs(x) < 5e-4 ? 0 : x); // que no se lea "−0,0%"
 
 // Diálogo para registrar lo que se ejecutó: un aporte (con sus compras), una compra desde caja o una venta.
-// Una fila por operación: Activo, Cantidad y lo que pagaste (o cobraste) en pesos y en dólares. "Pagaste" es el total neto de esa
-// operación, comisiones incluidas, como figura en el boleto: el precio por unidad y los gastos se derivan, no se piden.
-// Se completa la columna de la moneda en que se operó; la otra se calcula con el MEP y se ve en gris (si escribís en la gris, pasa a ser la que manda).
-//   compras: lo sugerido o, al editar, lo del evento ({ ticker, moneda?, especie?, cantidad, precio, gastos? }); usd: lo aportado.
+// Una fila por operación, en dos renglones: Activo · Cantidad · Precio por unidad, y Gastos · Total.
+// Precio y gastos van en la moneda de la operación (el prefijo "$" o "USD" está adentro del campo); el total se calcula y se ve en pesos y en dólares:
+// cantidad × precio + gastos en una compra, cantidad × precio − gastos en una venta.
+//   compras: lo sugerido o, al editar, lo del evento ({ ticker, moneda?, especie?, cantidad, precio, gastos? }, con los gastos en pesos); usd: lo aportado.
 //   externo: aporte nuevo; venta: ventas (una por fila); evento: el movimiento que se edita (al guardar, se anula y se registra el nuevo).
 //   notaVenta(ticker, repintar): lo que se dice antes de vender (precio justo y límite).
 const OTRO = '__otro';
@@ -180,14 +180,22 @@ export function dialogoCompras(ctx, { titulo, compras = [], usd, externo, paso, 
   const exceso = h('p.aviso.alerta', { hidden: true });
   const justo = h('div.nota-precios');
   const tickersPropios = e.posiciones.map(p => p.ticker);
+  // La moneda la define el activo: la especie en dólares de un CEDEAR (o un activo que cotiza en dólares) va en USD; el resto, en pesos.
+  const sugerida = t => compras.find(x => x.ticker === t);
   const monedaDe = t => {
-    const c = compras.find(x => x.ticker === t), p = e.posiciones.find(x => x.ticker === t);
-    return c ? { moneda: c.moneda, especie: c.especie } : { moneda: p?.moneda === 'USD' ? 'USD' : undefined, especie: undefined };
+    const c = sugerida(t), p = e.posiciones.find(x => x.ticker === t);
+    return c ? { moneda: c.moneda === 'USD' ? 'USD' : 'ARS', especie: c.especie } : { moneda: p?.moneda === 'USD' ? 'USD' : 'ARS', especie: undefined };
+  };
+  // el precio que se precarga: el sugerido y, si no hay, el de pantalla, en la moneda de la fila
+  const precioDe = (t, moneda) => {
+    const c = sugerida(t), p = e.posiciones.find(x => x.ticker === t);
+    if (c && !evento && (c.moneda === 'USD' ? 'USD' : 'ARS') === moneda) return c.precio;
+    return p ? (moneda === 'USD' ? p.precio_ars / mep : p.precio_ars) : NaN;
   };
 
-  // Un par de campos ($ y USD) en que uno manda y el otro se calcula con el MEP.
+  // "Aportaste": un par de campos ($ y USD) en que uno manda y el otro se calcula con el MEP.
   const pares = [];
-  function par(fuente, etqA, etqU, clase) {
+  function par(fuente, etqA, etqU) {
     const A = entrada({ dec: 2, 'aria-label': etqA }), U = entrada({ dec: 2, 'aria-label': etqU });
     const p = { A, U, fuente, ars: NaN, usd: NaN };
     p.calcular = () => {
@@ -202,17 +210,17 @@ export function dialogoCompras(ctx, { titulo, compras = [], usd, externo, paso, 
     pares.push(p);
     return p;
   }
-  const conPrefijo = (txt, input) => h('div.con-prefijo', h('span', txt), input);
+  const conPrefijo = (pref, input) => h('div.con-prefijo', pref instanceof Node ? pref : h('span', pref), input);
 
   const aporte = externo ? par('usd', 'Aportaste en pesos', 'Aportaste en dólares') : null;
   if (aporte) aporte.poner(usd * mep, usd);
 
   // Una fila por operación
-  const filas = [], cuerpo = h('tbody');
-  const totA = h('td.num'), totU = h('td.num');
-  const monedaDeFila = f => f.moneda === 'USD' ? f.p.usd : f.p.ars;
-  function fila({ ticker, moneda, especie, cantidad, ars, usd: dolares } = {}) {
-    const f = { moneda, especie };
+  const filas = [], lista = h('div.ops');
+  const totTexto = h('strong.num');
+  const textoTotal = t => `${fmt.ars(t.ars, 2)} · ${fmt.usd(t.usd, 2)}`;
+  function fila(op = {}) {
+    const ticker = op.ticker, f = { moneda: op.moneda === 'USD' ? 'USD' : 'ARS', especie: op.especie };
     const opciones = [...tickersPropios, ...(ticker && !tickersPropios.includes(ticker) ? [ticker] : [])];
     f.sel = h('select', { 'aria-label': 'Activo' },
       ticker ? null : h('option', { value: '' }, 'Elegí…'),
@@ -220,33 +228,57 @@ export function dialogoCompras(ctx, { titulo, compras = [], usd, externo, paso, 
       venta ? null : h('option', { value: OTRO }, 'Otro…'));
     f.sel.value = ticker || '';
     f.otro = h('input', { type: 'text', class: 'ticker-otro', placeholder: 'Ticker', autocapitalize: 'characters', autocomplete: 'off', 'aria-label': 'Ticker', hidden: true });
-    f.cant = entrada({ value: cantidad > 0 ? fmt.campo(cantidad) : '', 'aria-label': 'Cantidad' });
-    f.p = par(moneda === 'USD' ? 'usd' : 'ars', 'Pagaste en pesos', 'Pagaste en dólares');
-    f.p.A.setAttribute('aria-label', `${venta ? 'Cobraste' : 'Pagaste'} en pesos`); f.p.U.setAttribute('aria-label', `${venta ? 'Cobraste' : 'Pagaste'} en dólares`);
-    if (ars != null) f.p.poner(ars, dolares);
+    f.cant = entrada({ value: op.cantidad > 0 ? fmt.campo(op.cantidad) : '', 'aria-label': 'Cantidad' });
+    f.precio = entrada({ value: op.precio > 0 ? fmt.campo(op.precio, 2) : '', dec: 2 });
+    f.gastos = entrada({ value: fmt.campo(op.gastos > 0 ? op.gastos : 0, 2), dec: 2 });
+    f.total = h('output.op-total', '—');
+    // el prefijo dice la moneda; con "Otro…" se toca para cambiar entre $ y USD (en los demás activos la fija el activo)
+    f.pref = [0, 1].map(() => h('button.prefijo', { type: 'button', onclick: () => { f.moneda = f.moneda === 'USD' ? 'ARS' : 'USD'; moneda(); alCambiar(); } }));
+    const moneda = () => {
+      const usdOp = f.moneda === 'USD', nombre = usdOp ? 'en dólares' : 'en pesos';
+      f.pref.forEach(b => { b.textContent = usdOp ? 'USD' : '$'; b.disabled = f.sel.value !== OTRO; b.title = f.sel.value === OTRO ? 'Tocá para cambiar entre $ y USD' : ''; });
+      f.precio.setAttribute('aria-label', `Precio por unidad ${nombre}`); f.gastos.setAttribute('aria-label', `Gastos ${nombre}`);
+    };
+    f.leer = () => ({ cantidad: aNumero(f.cant.value), precio: aNumero(f.precio.value), gastos: f.gastos.value.trim() === '' ? 0 : aNumero(f.gastos.value), moneda: f.moneda, especie: f.especie });
+    f.actualizar = () => {
+      const x = f.leer(), ok = x.cantidad > 0 && x.precio > 0 && x.gastos >= 0;
+      f.t = ok ? totalDeFila(x, mep, venta) : { ars: NaN, usd: NaN };
+      f.total.textContent = Number.isFinite(f.t.ars) ? textoTotal(f.t) : '—';
+    };
+    let autoPrecio = null; // el precio que se precargó solo, para cambiarlo si cambia el activo
     const elegir = () => {
       f.otro.hidden = f.sel.value !== OTRO;
-      if (f.sel.value !== OTRO) Object.assign(f, monedaDe(f.sel.value)); else Object.assign(f, { moneda: undefined, especie: undefined });
+      if (f.sel.value !== OTRO) Object.assign(f, monedaDe(f.sel.value)); else Object.assign(f, { moneda: 'ARS', especie: undefined });
+      moneda();
+      const p = f.sel.value === OTRO ? NaN : precioDe(f.sel.value, f.moneda);
+      if (f.precio.value.trim() === '' || f.precio.value === autoPrecio) { autoPrecio = p > 0 ? fmt.campo(p, 2) : ''; f.precio.value = autoPrecio; }
       if (venta && f.sel.value) poner(justo, notaVenta?.(f.sel.value, () => elegir()));
     };
     f.sel.addEventListener('change', () => { elegir(); alCambiar(); });
     f.cant.addEventListener('change', () => { if (f.cant.value.trim() !== '' && aNumero(f.cant.value) === 0) quitar(f); });
-    f.tr = h('tr', h('td', f.sel, f.otro), h('td.num', f.cant), h('td.num', f.p.A), h('td.num', f.p.U));
-    filas.push(f); cuerpo.append(f.tr);
-    if (!ticker) return f;
-    if (venta && ticker) poner(justo, notaVenta?.(ticker, () => elegir()));
+    for (const c of [f.cant, f.precio, f.gastos]) c.addEventListener('input', alCambiar);
+    const etq = (txt, ...hijos) => h('label.op-campo', h('span.campo-etq', txt), ...hijos);
+    f.div = h('div.op',
+      h('div.op-r1', etq('Activo', f.sel, f.otro), etq('Cantidad', f.cant), etq('Precio por unidad', conPrefijo(f.pref[0], f.precio))),
+      h('div.op-r2', etq('Gastos', conPrefijo(f.pref[1], f.gastos)), h('div.op-campo', h('span.campo-etq', 'Total'), f.total)));
+    filas.push(f); lista.append(f.div);
+    moneda(); f.actualizar();
+    if (ticker && venta) poner(justo, notaVenta?.(ticker, () => elegir()));
     return f;
   }
-  const quitar = f => { filas.splice(filas.indexOf(f), 1); pares.splice(pares.indexOf(f.p), 1); f.tr.remove(); alCambiar(); };
+  const quitar = f => { filas.splice(filas.indexOf(f), 1); f.div.remove(); alCambiar(); };
+  const conCantidad = () => filas.filter(f => aNumero(f.cant.value) > 0);
+  // al editar se ve lo guardado; lo sugerido llega con los gastos en cero
   for (const c of compras) {
-    const pago = pagoDeCompra(c, mep);
-    fila({ ticker: c.ticker, moneda: c.moneda, especie: c.especie, cantidad: c.cantidad, ars: pago.ars, usd: pago.usd });
+    if (venta) { const m = monedaDe(c.ticker).moneda; fila(filaDeVenta(c, mep, m)); }
+    else fila(evento ? filaDeCompra(c, mep) : { ...filaDeCompra(c, mep), gastos: 0 });
   }
   if (venta && !filas.length) fila();
 
   function alCambiar() {
-    const tot = totalesDe(filas.filter(f => aNumero(f.cant.value) > 0).map(f => f.p));
-    totA.textContent = fmt.num(tot.ars, 2); totU.textContent = fmt.num(tot.usd, 2);
+    filas.forEach(f => f.actualizar());
+    const tot = totalesDe(conCantidad().map(f => f.t));
+    totTexto.textContent = textoTotal(tot);
     const gastado = tot.usd, monto = aporte?.usd;
     exceso.hidden = !(aporte && monto > 0 && gastado > monto * 1.02);
     exceso.textContent = exceso.hidden ? '' : `Las compras suman ${fmt.usd(gastado, 2)} y el aporte es de ${fmt.usd(monto, 2)}.`;
@@ -262,32 +294,34 @@ export function dialogoCompras(ctx, { titulo, compras = [], usd, externo, paso, 
       if (!fechaOp) { error.textContent = 'Falta la fecha.'; return; }
       if (!(mep > 0)) { error.textContent = 'Revisá el dólar MEP.'; return; }
       if (aporte && !(aporte.usd > 0)) { error.textContent = 'Escribí cuánto aportaste.'; return; }
-      const usadas = filas.filter(f => aNumero(f.cant.value) > 0), lista = [];
+      const usadas = conCantidad(), items = [];
       for (const f of usadas) {
-        const ticker = f.sel.value === OTRO ? f.otro.value.trim().toUpperCase() : f.sel.value, cantidad = aNumero(f.cant.value), total = monedaDeFila(f);
+        const ticker = f.sel.value === OTRO ? f.otro.value.trim().toUpperCase() : f.sel.value, x = f.leer();
         if (!ticker) { error.textContent = 'Elegí el activo de cada fila.'; return; }
-        if (!(total > 0)) { error.textContent = `Falta lo que ${verbo} por ${ticker}.`; return; }
+        if (!(x.precio > 0)) { error.textContent = `Falta el precio por unidad de ${ticker}.`; return; }
+        if (!(x.gastos >= 0)) { error.textContent = `Revisá los gastos de ${ticker}.`; return; }
+        if (!(f.t.ars > 0)) { error.textContent = `Los gastos de ${ticker} son más que lo que ${verbo}.`; return; }
         if (venta) {
           // al editar una venta, lo que ya había vendido vuelve a estar disponible
           const tenes = (e.posiciones.find(p => p.ticker === ticker)?.cantidad || 0) + (evento?.tipo === 'venta' && evento.ticker === ticker ? evento.cantidad : 0);
-          if (cantidad > tenes + 1e-9) { error.textContent = `Tenés ${fmt.cant(tenes)} ${ticker}: no podés vender ${fmt.cant(cantidad)}.`; return; }
+          if (x.cantidad > tenes + 1e-9) { error.textContent = `Tenés ${fmt.cant(tenes)} ${ticker}: no podés vender ${fmt.cant(x.cantidad)}.`; return; }
         }
-        lista.push({ f, ticker, cantidad, total });
+        items.push({ f, op: { ...x, ticker } });
       }
-      if (!lista.length && (venta || !externo)) { error.textContent = 'Cargá al menos una fila con su cantidad.'; return; }
-      const gastado = suma(lista, c => c.f.p.usd);
+      if (!items.length && (venta || !externo)) { error.textContent = 'Cargá al menos una fila con su cantidad.'; return; }
+      const gastado = suma(items, c => c.f.t.usd);
       if (aporte && gastado > aporte.usd * 1.02) { error.textContent = `Las compras suman ${fmt.usd(gastado, 2)} y el aporte es de ${fmt.usd(aporte.usd, 2)}. Corregí el monto aportado.`; return; }
 
       const eventos = [], texto = [];
       if (venta) {
-        for (const c of lista) {
-          eventos.push({ tipo: 'venta', fecha: fechaOp, ticker: c.ticker, cantidad: c.cantidad, precio: c.f.p.ars / c.cantidad, gastos: 0, mep });
-          texto.push(`Venta de ${fmt.cant(c.cantidad)} ${c.ticker} por ${fmt.ars(c.f.p.ars)}`);
+        for (const c of items) {
+          eventos.push({ tipo: 'venta', fecha: fechaOp, ...ventaDeFila(c.op, mep), mep });
+          texto.push(`Venta de ${fmt.cant(c.op.cantidad)} ${c.op.ticker} por ${fmt.ars(c.f.t.ars)}`);
         }
       } else {
-        const items = lista.map(c => compraDeFila({ ticker: c.ticker, moneda: c.f.moneda, especie: c.f.especie, cantidad: c.cantidad, ars: c.f.p.ars, usd: c.f.p.usd }));
-        eventos.push(externo ? { tipo: 'aporte', fecha: fechaOp, usd: aporte.usd, mep, compras: items } : { tipo: 'compra', fecha: fechaOp, mep, compras: items });
-        texto.push(`${externo ? 'Aporte' : 'Compra desde caja'} de ${fmt.usd(externo ? aporte.usd : gastado, 2)}: ${lista.map(c => `${fmt.cant(c.cantidad)} ${c.ticker}`).join(', ')}`);
+        const compras = items.map(c => compraDeFila(c.op, mep));
+        eventos.push(externo ? { tipo: 'aporte', fecha: fechaOp, usd: aporte.usd, mep, compras } : { tipo: 'compra', fecha: fechaOp, mep, compras });
+        texto.push(`${externo ? 'Aporte' : 'Compra desde caja'} de ${fmt.usd(externo ? aporte.usd : gastado, 2)}: ${items.map(c => `${fmt.cant(c.op.cantidad)} ${c.op.ticker}`).join(', ')}`);
       }
       // Lo que depende de cada movimiento (el paso hecho o la decisión anotada) se anula con él; `de` es la posición del movimiento en esta tanda.
       const dependientes = paso ? [{ tipo: 'paso', paso_id: paso.id, estado: 'hecho', titulo: paso.titulo, fecha: e.hoy, de: 0 }] : ligadosAlEditar(e.datos, evento, texto, e.hoy);
@@ -299,11 +333,9 @@ export function dialogoCompras(ctx, { titulo, compras = [], usd, externo, paso, 
     h('div.fila-fecha', campo('Fecha', fFecha), h('label.mep', h('span.campo-etq', 'Dólar MEP'), fMep)),
     aporte ? h('div.campo', h('span.campo-etq', 'Aportaste'), h('div.par-moneda', conPrefijo('$', aporte.A), conPrefijo('USD', aporte.U))) : null,
     venta ? justo : null,
-    h('div.tabla-caja', h('table.tabla.compacta.tabla-compras',
-      h('thead', h('tr', h('th', 'Activo'), h('th.num', 'Cantidad'), h('th.num', `${venta ? 'Cobraste' : 'Pagaste'} $`), h('th.num', `${venta ? 'Cobraste' : 'Pagaste'} USD`))),
-      cuerpo,
-      h('tfoot', h('tr', h('td', 'Total'), h('td'), totA, totU)))),
+    lista,
     h('p.agregar', h('button.enlace', { type: 'button', onclick: () => { const f = fila(); f.sel.focus(); } }, '+ Agregar')),
+    h('div.op-suma', h('span', 'Total'), totTexto),
     exceso, error,
     h('div.acciones', boton('Cancelar', () => d.close(), 'fantasma'), h('button.boton.primario', { type: 'submit' }, evento ? 'Guardar' : 'Registrar')));
   alCambiar();

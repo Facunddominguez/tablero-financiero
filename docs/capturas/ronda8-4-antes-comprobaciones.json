@@ -1,0 +1,19 @@
+{
+ "etiqueta": "ronda8-4-antes",
+ "comprobaciones": {
+  "dialogo": "Registrar el aporte × Fecha Dólar MEP Aportaste $ USD ACTIVO CANTIDAD PAGASTE $ PAGASTE USD SPY EFA EEM IWM NVDA PAMP ON1 FCIP FCID Otro… SPY EFA EEM IWM NVDA PAMP ON1 FCIP FCID Otro… Total 154.527,69 154,53 + Agregar Cancelar Registrar",
+  "medidas_aporte": {
+   "ancho_dialogo": 366,
+   "alto_dialogo": 509,
+   "desborde_horizontal": 0,
+   "alto_pantalla": 844
+  },
+  "medidas_venta": {
+   "ancho_dialogo": 366,
+   "alto_dialogo": 715,
+   "desborde_horizontal": 0,
+   "alto_pantalla": 844
+  }
+ },
+ "errores": []
+}

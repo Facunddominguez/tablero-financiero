@@ -621,21 +621,25 @@ dialog.dialogo.hoja-abajo { margin: auto auto 0; width: 100%; max-width: 34rem; 
 .compras .mep input { width: 6.6rem; text-align: right; font-family: var(--f-num); border-style: dashed; }
 .par-moneda { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
 .con-prefijo { display: flex; align-items: center; gap: .35rem; min-width: 0; padding-left: .6rem; border: 1px solid var(--linea-fuerte); border-radius: 8px; background: var(--superficie); }
-.con-prefijo span { font-size: .75rem; font-weight: 600; color: var(--tinta-3); }
+.con-prefijo span, .con-prefijo .prefijo { font-size: .75rem; font-weight: 600; color: var(--tinta-3); }
+.con-prefijo .prefijo { border: 0; background: transparent; padding: 0; min-width: 0; font-family: inherit; cursor: default; }
+.con-prefijo .prefijo:not(:disabled) { cursor: pointer; color: var(--acento); text-decoration: underline dotted; text-underline-offset: 3px; }
 .con-prefijo input { border: 0; background: transparent; text-align: right; font-family: var(--f-num); min-width: 0; padding-left: 0; }
 .con-prefijo input:focus-visible { outline-offset: 0; }
 .formulario input.derivado { color: var(--tinta-3); }
-.tabla-compras { table-layout: fixed; }
-.tabla-compras th { white-space: normal; padding-inline: .25rem; font-size: .62rem; letter-spacing: .03em; }
-.tabla-compras td { padding-inline: .25rem; }
-.tabla-compras td:first-child, .tabla-compras th:first-child { padding-left: 0; width: 24%; }
-.tabla-compras td:last-child, .tabla-compras th:last-child { padding-right: 0; }
-.tabla-compras th:nth-child(2) { width: 21%; }
-.tabla-compras th:nth-child(3) { width: 30%; }
-.tabla.tabla-compras input, .tabla-compras select { min-width: 0; min-height: 2.3rem; padding: .3rem .3rem; font-size: .8rem; }
-.tabla-compras select { font-family: var(--f-num); font-weight: 600; padding-right: 0; }
-.tabla.tabla-compras .ticker-otro { margin-top: .3rem; text-transform: uppercase; text-align: left; }
-.tabla-compras tfoot td.num { font-size: .85rem; }
+.ops { display: grid; gap: .6rem; }
+.op { display: grid; gap: .4rem; padding-bottom: .6rem; border-bottom: 1px solid var(--linea); }
+.op-r1 { display: grid; grid-template-columns: 1fr .8fr 1.3fr; gap: .4rem; }
+.op-r2 { display: grid; grid-template-columns: 1fr 1.5fr; gap: .4rem; }
+.op-campo { display: grid; gap: .15rem; min-width: 0; align-content: start; }
+.op-campo .campo-etq { font-size: .68rem; }
+.op select, .op input { min-width: 0; min-height: 2.3rem; padding: .3rem .4rem; font-size: .85rem; }
+.op-r1 > .op-campo > input, .op-r1 > .op-campo > select { width: 100%; }
+.op select { font-family: var(--f-num); font-weight: 600; }
+.op .ticker-otro { margin-top: .3rem; text-transform: uppercase; }
+.op-total { display: flex; align-items: center; justify-content: flex-end; min-height: 2.3rem; font-family: var(--f-num); font-size: .82rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.op-suma { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; font-size: .9rem; }
+.op-suma .num { font-family: var(--f-num); font-size: .85rem; }
 .compras .agregar { margin: -.4rem 0 0; font-size: .9rem; }
 .compras .agregar .enlace { color: var(--acento); }
 

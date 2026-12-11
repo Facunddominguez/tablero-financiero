@@ -49,17 +49,27 @@ export function ligadosAlEditar(datos, viejo, textos, hoy) {
 }
 
 // ---------- La cuenta del diálogo de compras y ventas (sin DOM, para poder probarla) ----------
-// Escribís lo que pagaste en una moneda y la otra se calcula con el MEP.
+// Escribís el aporte en una moneda y la otra se calcula con el MEP.
 export const conMep = (fuente, valor, mep) => fuente === 'ars' ? { ars: valor, usd: valor / mep } : { usd: valor, ars: valor * mep };
-// Una fila { ticker, moneda?, especie?, cantidad, ars, usd } → la compra que se guarda: "pagaste" es el total neto (comisiones incluidas),
-// así que el precio por unidad es ese total en la moneda en que se compró dividido la cantidad y los gastos van en cero.
-export const compraDeFila = f => ({
-  ticker: f.ticker, ...(f.moneda ? { moneda: f.moneda, especie: f.especie } : {}),
-  cantidad: f.cantidad, precio: (f.moneda === 'USD' ? f.usd : f.ars) / f.cantidad, gastos: 0,
-});
-export const totalesDe = filas => ({ ars: filas.reduce((a, f) => a + (f.ars || 0), 0), usd: filas.reduce((a, f) => a + (f.usd || 0), 0) });
-// Lo que ya pagaste de una compra con precio por unidad y gastos (lo sugerido o un evento viejo), en las dos monedas.
-export function pagoDeCompra(c, mep) {
-  const bruto = c.cantidad * c.precio, gastos = c.gastos || 0, ars = c.moneda === 'USD' ? bruto * mep + gastos : bruto + gastos;
-  return { ars, usd: ars / mep };
+// Una fila { cantidad, precio, gastos, moneda } con el precio por unidad y los gastos en la moneda de la operación ('USD' o pesos).
+// El total es cantidad × precio + gastos en una compra y cantidad × precio − gastos en una venta; sale en pesos y en dólares con el MEP.
+export function totalDeFila({ cantidad, precio, gastos, moneda }, mep, venta = false) {
+  const g = gastos || 0, total = cantidad * precio + (venta ? -g : g);
+  return moneda === 'USD' ? { usd: total, ars: total * mep } : { ars: total, usd: total / mep };
 }
+const aPesos = (x, moneda, mep) => moneda === 'USD' ? x * mep : x;
+const enMoneda = (x, moneda, mep) => moneda === 'USD' ? x / mep : x;
+// La fila → la compra que se guarda: el precio por unidad como se cargó (en dólares si la compra fue en dólares) y los gastos en pesos, como espera estado.js.
+export const compraDeFila = (f, mep) => ({
+  ticker: f.ticker, ...(f.moneda === 'USD' ? { moneda: 'USD', especie: f.especie } : {}),
+  cantidad: f.cantidad, precio: f.precio, gastos: aPesos(f.gastos || 0, f.moneda, mep),
+});
+// La fila → lo que guarda una venta: precio por unidad y gastos en pesos (cobrar en dólares se pasa a pesos con el MEP).
+export const ventaDeFila = (f, mep) => ({ ticker: f.ticker, cantidad: f.cantidad, precio: aPesos(f.precio, f.moneda, mep), gastos: aPesos(f.gastos || 0, f.moneda, mep) });
+// Al revés, para abrir un movimiento guardado: su precio y sus gastos en la moneda de la operación (los gastos se guardan en pesos).
+export const filaDeCompra = (c, mep) => {
+  const moneda = c.moneda === 'USD' ? 'USD' : 'ARS';
+  return { ticker: c.ticker, moneda, especie: c.especie, cantidad: c.cantidad, precio: c.precio, gastos: enMoneda(c.gastos || 0, moneda, mep) };
+};
+export const filaDeVenta = (v, mep, moneda = 'ARS') => ({ ticker: v.ticker, moneda, cantidad: v.cantidad, precio: enMoneda(v.precio, moneda, mep), gastos: enMoneda(v.gastos || 0, moneda, mep) });
+export const totalesDe = filas => ({ ars: filas.reduce((a, f) => a + (f.ars || 0), 0), usd: filas.reduce((a, f) => a + (f.usd || 0), 0) });

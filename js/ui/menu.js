@@ -161,7 +161,7 @@ function notaDeVenta(ctx, ticker, repintar) {
 function abrirVenta(ctx, editar) {
   return dialogoCompras(ctx, {
     titulo: editar ? 'Editar la venta' : 'Registrar una venta', venta: true, evento: editar, fecha: editar?.fecha, mep: editar?.mep,
-    compras: editar ? [{ ticker: editar.ticker, cantidad: editar.cantidad, precio: editar.precio, gastos: -(editar.gastos || 0) }] : [],
+    compras: editar ? [{ ticker: editar.ticker, cantidad: editar.cantidad, precio: editar.precio, gastos: editar.gastos || 0 }] : [],
     notaVenta: (t, repintar) => notaDeVenta(ctx, t, repintar),
   });
 }
