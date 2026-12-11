@@ -51,7 +51,10 @@ const sinObjetivo = r => r.sin_objetivo?.length ? h('p.nota', `${r.sin_objetivo.
           h('span.peso-txt', `${fmt.pct(r.pesos_antes[t])} → ${fmt.pct(r.pesos_despues[t])} · obj. ${fmt.pct(obj, 0)}`));
       })),
       h('label.casilla', h('input', { type: 'checkbox', checked: deCaja, onchange: ev => { deCaja = ev.target.checked; pintar(); } }), h('span', 'Es plata que ya estaba en la cuenta'), h('small', 'Marcalo si reinvertís un cupón o dividendo: no cuenta como aporte nuevo. Si tenés dólares, te digo cuándo conviene pagar en dólares.')),
-      h('div.acciones.izq', { style: 'margin-top:1.25rem' }, boton('Registrar como ejecutado', () => dialogoCompras(ctx, { titulo: deCaja ? 'Registrar la compra' : 'Registrar el aporte', compras: r.compras, usd, externo: !deCaja }), 'primario')));
+      // Aportar planifica y el reporte de Balanz registra: se compra en Balanz, se carga el reporte y se confirma de dónde salió la plata
+      h('div.acciones.izq.apiladas-chico', { style: 'margin-top:1.25rem' },
+        boton('Ya compré: cargar el reporte de Balanz', () => ctx.menu('importar'), 'primario'),
+        h('button.enlace', { type: 'button', onclick: () => dialogoCompras(ctx, { titulo: deCaja ? 'Registrar la compra' : 'Registrar el aporte', compras: r.compras, usd, externo: !deCaja }) }, 'Registrar a mano')));
   }
   fMonto.addEventListener('input', pintar);
   pintar();

@@ -653,3 +653,17 @@ dialog.dialogo.hoja-abajo { margin: auto auto 0; width: 100%; max-width: 34rem; 
 .mov-monto { font-family: var(--f-num); font-variant-numeric: tabular-nums; }
 .mov-detalle { font-size: 1rem; }
 .confirmar { flex: 1 1 100%; margin: 0; font-weight: 550; }
+
+/* ---------- reporte de Balanz: una pregunta por fecha de compra (ronda 8.7) ---------- */
+.una-linea { margin: 0; font-size: .9rem; }
+.compras-nuevas { display: grid; gap: .5rem; margin: .25rem 0; }
+.compra-nueva { display: grid; gap: .35rem; padding: .6rem .7rem; border: 1px solid var(--linea); border-radius: var(--radio); background: var(--superficie); }
+.compra-nueva p { margin: 0; font-size: .9rem; }
+.compra-nueva .cn-mano { font-size: .8rem; color: var(--alerta); }
+.compra-nueva select { width: 100%; min-height: 2.3rem; font-size: .9rem; }
+.compra-nueva .aporta { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: .5rem; font-size: .88rem; }
+.compra-nueva .aporta[hidden] { display: none; }
+.compra-nueva .aporta input { width: 100%; min-width: 0; min-height: 2.3rem; text-align: right; font-family: var(--f-num); }
+.compra-nueva .aporta .op-eq { font-size: .72rem; white-space: nowrap; }
+.acciones.apiladas-chico { flex-direction: column; align-items: stretch; gap: .6rem; }
+.acciones.apiladas-chico .enlace { justify-self: center; text-align: center; font-size: .85rem; color: var(--tinta-2); }

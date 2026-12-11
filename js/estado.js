@@ -99,9 +99,13 @@ export function aplicarEventos(base, eventosLocales = []) {
     .sort((a, b) => (a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0));
   // `anular` { ref }: el evento no se borra, se saltea (y lo que depende de él, `de`: el paso hecho o la decisión anotada con él).
   // Un `anular` también se puede anular (vuelve el evento): se miran del último al primero.
+  // Un `anular` atado a algo que se anuló (`de`: lo que anula una importación al reemplazar un registro a mano) tampoco vale.
   const anulados = new Set();
-  for (const a of cronologicos.filter(x => x.tipo === 'anular').reverse()) if (!anulados.has(a.id)) anulados.add(a.ref);
-  const todos = cronologicos.filter(e => !anulados.has(e.id) && !(e.de && anulados.has(e.de)));
+  for (const a of cronologicos.filter(x => x.tipo === 'anular').reverse()) if (!anulados.has(a.id) && !(a.de && anulados.has(a.de))) anulados.add(a.ref);
+  // y lo que depende de algo anulado, de lo que depende de algo anulado… (un paso atado a un aporte atado a una importación)
+  const fuera = new Set(anulados);
+  for (let cambio = true; cambio;) { cambio = false; for (const e of cronologicos) if (e.de && fuera.has(e.de) && !fuera.has(e.id)) { fuera.add(e.id); cambio = true; } }
+  const todos = cronologicos.filter(e => !fuera.has(e.id));
   d.eventos = todos;
   d.eventos_anulados = cronologicos.length - todos.length;
 
@@ -110,7 +114,8 @@ export function aplicarEventos(base, eventosLocales = []) {
       case 'aporte': { // plata nueva desde afuera, con sus compras
         d.cashflows_externos_usd.push({ fecha: e.fecha, usd: e.usd, evento: e.id });
         let ars = e.usd * e.mep;
-        for (const c of e.compras || []) { sumarCompra(d, c, e.fecha, e.mep, 'Registrado en la app'); ars -= arsDe(c, e.mep); }
+        // `en_lotes`: las compras ya vienen en los lotes del reporte de Balanz (importar_lotes): acá solo mueven la caja
+        for (const c of e.compras || []) { if (!e.en_lotes) sumarCompra(d, c, e.fecha, e.mep, 'Registrado en la app'); ars -= arsDe(c, e.mep); }
         d.caja.ARS += ars;
         break;
       }
@@ -124,7 +129,7 @@ export function aplicarEventos(base, eventosLocales = []) {
       case 'aporte_historico': d.cashflows_externos_usd.push({ fecha: e.fecha, usd: e.usd, evento: e.id }); break; // aporte viejo que faltaba: no mueve la caja
       case 'compra': // con plata que ya estaba en caja
         for (const c of e.compras || []) {
-          sumarCompra(d, c, e.fecha, e.mep, 'Registrado en la app (desde caja)');
+          if (!e.en_lotes) sumarCompra(d, c, e.fecha, e.mep, 'Registrado en la app (desde caja)');
           if (c.moneda === 'USD') d.caja.USD_MEP -= arsDe(c, e.mep) / e.mep; // se pagó con los dólares de la cuenta
           else d.caja.ARS -= arsDe(c, e.mep);
         }

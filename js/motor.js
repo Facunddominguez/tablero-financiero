@@ -687,9 +687,9 @@ export function planificador(e, hoy = e.hoy) {
   // 6 · Datos viejos
   const antig = fechas.dias(e.fecha_resumen, hoy);
   if (antig > cfg.dias_resumen_viejo) agregar({
-    id: `excel-${e.fecha_resumen}`, tipo: 'datos', titulo: 'Subí el Excel de lotes de Balanz',
+    id: `excel-${e.fecha_resumen}`, tipo: 'datos', titulo: 'Cargá el reporte de Balanz',
     porque: `El último resumen cargado es del ${fmt.fecha(e.fecha_resumen)} (hace ${antig} días). Sin eso, cantidades y costos pueden estar desactualizados.`,
-    como: ['En Balanz web: Reportes → Resultados por lotes', 'Elegí la fecha de hoy y descargá en Excel', 'Acá: menú ⋯ → Cargar → Excel de Balanz y elegí el archivo'],
+    como: ['En Balanz: "Resultados del período"', 'Período hasta hoy y "Posición final"', 'Acá: menú ⋯ → Reporte de Balanz, y elegí el CSV'],
     accion: { tipo: 'importar' },
   });
 
@@ -796,7 +796,7 @@ export function proximaAccion(e, hoy = e.hoy) {
     if (f.fecha > hoy && e.posiciones.some(p => p.ticker === f.ticker)) { cand.push({ fecha: f.fecha, texto: `${f.tipo === 'cupon' ? 'cupón' : f.tipo} de ${f.ticker}` }); break; }
   }
   const vence = fechas.sumar(e.fecha_resumen, cfg.dias_resumen_viejo + 1);
-  if (vence > hoy) cand.push({ fecha: vence, texto: 'subir el Excel de Balanz' });
+  if (vence > hoy) cand.push({ fecha: vence, texto: 'cargar el reporte de Balanz' });
   for (const p of d.predicciones || []) if (typeof p.cumplio !== 'boolean' && p.vence > hoy) cand.push({ fecha: p.vence, texto: 'revisar una predicción' });
   for (let i = 1; i <= 12; i++) {
     const f = fechas.sumarMeses(fechas.diaDelMes(hoy, 1), i);

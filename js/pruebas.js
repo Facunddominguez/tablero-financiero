@@ -69,12 +69,12 @@ export function correrPruebas(base, ext = {}) {
     const dist = p => Object.entries(r.objetivo).reduce((a, [t, o]) => a + Math.abs((p[t] || 0) - o), 0);
     if (dist(r.pesos_despues) > dist(r.pesos_antes) + 1e-9) throw new Error('los pesos se alejan del objetivo');
   });
-  prueba('Con datos de hace 40 días aparece "Subí el Excel"', () => {
+  prueba('Con datos de hace 40 días aparece "Cargá el reporte"', () => {
     const hoy = fechas.sumar(fechaBase, 40);
     const p = planificador(valuar(aplicarEventos(limpio), {}, hoy), hoy).pasos;
-    if (!p.some(x => x.tipo === 'datos' && /Excel/.test(x.titulo))) throw new Error('no apareció');
+    if (!p.some(x => x.tipo === 'datos' && /reporte de Balanz/.test(x.titulo))) throw new Error('no apareció');
   });
-  prueba('Con datos de hace 20 días NO aparece "Subí el Excel"', () => {
+  prueba('Con datos de hace 20 días NO aparece "Cargá el reporte"', () => {
     const hoy = fechas.sumar(fechaBase, 20);
     if (planificador(valuar(aplicarEventos(limpio), {}, hoy), hoy).pasos.some(x => x.tipo === 'datos')) throw new Error('apareció antes de tiempo');
   });

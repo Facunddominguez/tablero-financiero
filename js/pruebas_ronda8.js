@@ -12,10 +12,10 @@ import { modelo, baseReparto, repartoSimulado } from './simulacion.js';
 import { historiaCartera, rendimientoPorBloque, rendimientoPorActivo, saltosDeHistoria, sinRuedaByma, explicadoPorPrecios } from './finanzas.js';
 import { resolverCuenta, cuentaCierra } from './cuenta.js';
 import { fmt, aNumero } from './util.js';
-import { ultimosMovimientos, usdDe, ligadosAlEditar, conMep, compraDeFila, ventaDeFila, filaDeCompra, filaDeVenta, totalDeFila, totalesDe, equivalenteEnPesos, pasarDeMoneda, especieEnDolares } from './movimientos.js';
+import { ultimosMovimientos, resumenDe, usdDe, ligadosAlEditar, conMep, compraDeFila, ventaDeFila, filaDeCompra, filaDeVenta, totalDeFila, totalesDe, equivalenteEnPesos, pasarDeMoneda, especieEnDolares } from './movimientos.js';
 import { especieD } from './precios.js';
 import { costoLoteUSD, costoEntradaLote } from './finanzas.js';
-import { textoDeCsv, lotesDesdeFilas, monedaDeFila, numeroDeCelda, contarMonedas, lotesAbsurdos } from './balanz.js';
+import { textoDeCsv, lotesDesdeFilas, monedaDeFila, numeroDeCelda, contarMonedas, lotesAbsurdos, refDeOperacion, esDividendoEnAcciones, comprasNuevas, eventosDeImportacion, opcionInicial } from './balanz.js';
 import { estaSemana, fechaRelativa, sinRepetir, MAX_LINEAS } from './semana.js';
 import { estadoPublico } from './resumen.js';
 import { ideas, nombreRegla, puedeAbrirHoy } from './ideas.js';
@@ -1045,5 +1045,223 @@ function etapa15() {
 }
 
 export function pruebasRonda8() {
-  return [...etapa1(), ...etapa2(), ...etapa3(), ...etapa4(), ...etapa5(), ...etapa6(), ...etapa7(), ...etapa8(), ...etapa9(), ...etapa10(), ...etapa11(), ...etapa12(), ...etapa13(), ...etapa14(), ...etapa15()];
+  return [...etapa1(), ...etapa2(), ...etapa3(), ...etapa4(), ...etapa5(), ...etapa6(), ...etapa7(), ...etapa8(), ...etapa9(), ...etapa10(), ...etapa11(), ...etapa12(), ...etapa13(), ...etapa14(), ...etapa15(), ...etapa16()];
+}
+
+// ---------- Etapa 16 (ronda 8.7) · El reporte de Balanz registra los aportes ----------
+// Reportes INVENTADOS: los lotes de la cartera de ejemplo con números de boleto falsos, y compras nuevas con montos redondos.
+const SIN_PASOS = [];
+const conBoletos = datos => { datos.lotes_costo.forEach((l, i) => { l.operacion = l.ticker.startsWith('FC') ? `Liquidacion Nro ${5000 + i}` : `Boleto / ${13700000 + i} / COMPRA / 1`; }); return datos; };
+const lote87 = (ticker, cantidad, fecha_compra, precio_compra, gastos, n, extra = {}) => ({ ticker, cantidad, fecha_compra, precio_compra, moneda: 'ARS', gastos, operacion: `Boleto / ${13799000 + n} / COMPRA / 1`, mep_dia: 1000, ...extra });
+// compras nuevas del 18/11: 3 SPY y 2 EFA = $ 48.288 = USD 48,288 al MEP del reporte
+const NUEVAS_1811 = () => [lote87('SPY', 3, '2026-11-18', 12000, 216, 1), lote87('EFA', 2, '2026-11-18', 6000, 72, 2)];
+const USD_1811 = (36000 + 216 + 12000 + 72) / 1000;
+// lo que hace ctx.registrar con una tanda: ids, momentos crecientes y `de: n` resuelto
+const tanda87 = (eventos, n = 500) => {
+  const ids = eventos.map((_, i) => 'x' + (n + i));
+  return eventos.map((ev, i) => ({ id: ids[i], ts: `2026-11-30T12:00:00.${String(n + i).padStart(3, '0')}Z`, ...ev, ...(typeof ev.de === 'number' ? { de: ids[ev.de] } : {}) }));
+};
+const base87 = () => conBoletos(base83());
+// el estado antes de importar: la cartera de ejemplo con boletos, más lo que se le agregue a mano
+const previo87 = (manuales = []) => estadoDe(manuales, base87());
+const reporte87 = (previo, nuevas) => [...previo.lotes_costo.filter(l => !/Registrado en la app/.test(l.operacion)).map(l => ({ ...l })), ...nuevas];
+const nuevas87 = (lotes, previo) => comprasNuevas(lotes, { lotesPrevios: previo.lotes_costo, eventos: previo.eventos, flujos: previo.cashflows_externos_usd });
+// importar: devuelve los eventos de la tanda y el estado resultante
+const importar87 = (previo, lotes, { elecciones = {}, manuales = [], pasos = SIN_PASOS } = {}) => {
+  const grupos = nuevas87(lotes, previo).fechas.filter(g => g.estado !== 'coincide');
+  const r = eventosDeImportacion({ hoy: HOY, lotes, grupos, elecciones, textoDecision: 'Importado el reporte de Balanz', pasos });
+  if (r.error) return { error: r.error, grupos };
+  const t = tanda87(r.eventos);
+  return { tanda: t, grupos, d: estadoDe([...manuales, ...t], base87()), r };
+};
+const redondear = o => JSON.parse(JSON.stringify(o, (k, v) => typeof v === 'number' ? Math.round(v * 1e6) / 1e6 : v));
+
+function etapa16() {
+  return [
+    ['El número de boleto o de liquidación sale de "Operación"; un dividendo en acciones no es una compra', async () => {
+      igual(refDeOperacion('Boleto / 13799490 / COMPRA / 1'), 'B13799490', 'boleto');
+      igual(refDeOperacion('Liquidacion Nro 4410'), 'L4410', 'liquidación');
+      igual(refDeOperacion('Liquidación Nro. 4410 / FCI'), 'L4410', 'con acento y punto');
+      igual(refDeOperacion('Dividendo en acciones / SPY'), null, 'un dividendo no tiene número');
+      igual(refDeOperacion('Compra / usd'), null, 'sin número'); igual(refDeOperacion(undefined), null, 'sin operación');
+      si(esDividendoEnAcciones({ operacion: 'Dividendo en acciones / SPY', precio_compra: 0 }), 'dividendo, precio 0');
+      si(esDividendoEnAcciones({ operacion: 'Compra', precio_compra: 0 }), 'precio 0');
+      si(!esDividendoEnAcciones({ operacion: 'Boleto / 13799490 / COMPRA', precio_compra: 10 }), 'una compra no lo es');
+      // el reporte inventado en CSV conserva la operación con su número
+      const { lotes } = lotesDe(aUtf8(COLUMNAS_BZ.join(',') + '\n' + '10,ETF,2026-03-02,2026-03-02,600,Pesos,Boleto / 13799490 / COMPRA / 1,10000,SPY,Cedears,1050,900,1000\n'.replace(/ \/ /g, ' / ')));
+      igual(lotes.map(l => refDeOperacion(l.operacion)), ['B13799490'], 'del CSV al número');
+    }],
+    ['Una segunda importación con compras nuevas del mismo día da un renglón con su total, en una sola fecha', async () => {
+      const previo = previo87(), lotes = reporte87(previo, NUEVAS_1811());
+      const r = nuevas87(lotes, previo);
+      igual(r.fechas.length, 1, 'un renglón'); const g = r.fechas[0];
+      igual([g.fecha, g.tickers, g.estado], ['2026-11-18', ['SPY', 'EFA'], 'nueva'], 'fecha, activos y estado');
+      cerca(g.usd, USD_1811, 1e-9, 'el total de esas compras'); cerca(g.mep, 1000, 1e-9, 'con el MEP del reporte');
+      igual(opcionInicial(g), 'nueva', 'la respuesta más común ya elegida: plata nueva');
+      igual(r.primera, false, 'ya había números de boleto');
+      // dos fechas, dos renglones
+      const dos = nuevas87([...lotes, lote87('IWM', 1, '2026-11-25', 28000, 168, 3)], previo).fechas;
+      igual(dos.map(x => x.fecha), ['2026-11-18', '2026-11-25'], 'una pregunta por fecha');
+    }],
+    ['Con Plata nueva se registra un aporte de ese monto y fecha, sin duplicar lotes ni cantidades', async () => {
+      const previo = previo87(), lotes = reporte87(previo, NUEVAS_1811());
+      const { d, tanda } = importar87(previo, lotes);
+      igual(tanda.map(x => x.tipo), ['importar_lotes', 'aporte', 'decision'], 'el reemplazo de lotes, el aporte y la decisión');
+      si(tanda.slice(1).every(x => x.de === tanda[0].id), 'todo atado a la importación');
+      const flujo = d.cashflows_externos_usd.find(f => f.fecha === '2026-11-18');
+      cerca(flujo.usd, USD_1811, 1e-9, 'el aporte suma al flujo con el monto de las compras');
+      igual(d.cashflows_externos_usd.length, previo.cashflows_externos_usd.length + 1, 'un flujo más');
+      const soloLotes = estadoDe(tanda.filter(x => x.tipo === 'importar_lotes'), base87());
+      igual(d.lotes_costo, soloLotes.lotes_costo, 'los lotes son los del reporte, ni uno más');
+      igual(d.posiciones.map(p => [p.ticker, p.cantidad]), soloLotes.posiciones.map(p => [p.ticker, p.cantidad]), 'las cantidades también');
+      cerca(d.posiciones.find(p => p.ticker === 'SPY').cantidad, 153, 1e-9, 'SPY: 150 + 3, no 156');
+      igual(d.caja, previo.caja, 'aportó lo mismo que compró: la caja no se mueve');
+      // depositó más de lo que compró: la diferencia queda en caja
+      const mas = importar87(previo, lotes, { elecciones: { '2026-11-18': { opcion: 'nueva', usd: 100 } } });
+      cerca(mas.d.cashflows_externos_usd.find(f => f.fecha === '2026-11-18').usd, 100, 1e-9, 'el flujo es lo que depositó');
+      cerca(mas.d.caja.ARS - previo.caja.ARS, (100 - USD_1811) * 1000, 1e-6, 'la caja sube solo por la diferencia');
+      igual(mas.d.lotes_costo, soloLotes.lotes_costo, 'y los lotes siguen siendo los del reporte');
+      // depositó menos que lo que compró: no se acepta
+      si(importar87(previo, lotes, { elecciones: { '2026-11-18': { opcion: 'nueva', usd: 20 } } }).error, 'menos que las compras: error');
+    }],
+    ['Con De la caja, la caja baja por el costo y no hay flujo', async () => {
+      const previo = previo87(), lotes = reporte87(previo, NUEVAS_1811());
+      const { d, tanda } = importar87(previo, lotes, { elecciones: { '2026-11-18': { opcion: 'caja' } } });
+      igual(tanda.map(x => x.tipo), ['importar_lotes', 'compra', 'decision'], 'la importación y una compra desde caja');
+      igual(d.cashflows_externos_usd, previo.cashflows_externos_usd, 'ningún flujo nuevo');
+      cerca(previo.caja.ARS - d.caja.ARS, USD_1811 * 1000, 1e-6, 'la caja baja por lo que costaron');
+      cerca(d.posiciones.find(p => p.ticker === 'SPY').cantidad, 153, 1e-9, 'sin duplicar cantidades');
+      igual(d.lotes_costo.length, lotes.length, 'ni lotes');
+    }],
+    ['Un dividendo en acciones entra como lote, sin pregunta ni flujo', async () => {
+      const previo = previo87();
+      const div = lote87('SPY', 2, '2026-11-20', 0, 0, 4, { operacion: 'Dividendo en acciones / SPY' });
+      const lotes = reporte87(previo, [div]);
+      igual(nuevas87(lotes, previo).fechas, [], 'no hay compras nuevas: nada que preguntar');
+      const { d, tanda } = importar87(previo, lotes);
+      igual(tanda.map(x => x.tipo), ['importar_lotes', 'decision'], 'solo el reemplazo de lotes');
+      igual(d.cashflows_externos_usd, previo.cashflows_externos_usd, 'sin flujo'); igual(d.caja, previo.caja, 'ni caja');
+      cerca(d.posiciones.find(p => p.ticker === 'SPY').cantidad, 152, 1e-9, 'pero las acciones están');
+      // junto a una compra del mismo día, el dividendo no suma plata
+      const junto = nuevas87(reporte87(previo, [...NUEVAS_1811(), lote87('SPY', 1, '2026-11-18', 0, 0, 5, { operacion: 'Dividendo en acciones / SPY' })]), previo).fechas;
+      cerca(junto[0].usd, USD_1811, 1e-9, 'el total no cuenta el dividendo');
+    }],
+    ['Importar dos veces el mismo reporte no pregunta nada la segunda vez', async () => {
+      const previo = previo87(), lotes = reporte87(previo, NUEVAS_1811());
+      const { d, tanda: tanda1 } = importar87(previo, lotes);
+      igual(nuevas87(lotes, d).fechas, [], 'todo conocido');
+      const otra = importar87(d, lotes, { manuales: tanda1 });
+      igual(otra.tanda.map(x => x.tipo), ['importar_lotes', 'decision'], 'solo reemplaza lotes');
+      igual(otra.d.cashflows_externos_usd, d.cashflows_externos_usd, 'ningún aporte de más');
+      igual(otra.d.caja, d.caja, 'ni caja');
+    }],
+    ['Una compra sin número cuenta como nueva si no hay un lote igual (ticker, fecha y cantidad)', async () => {
+      const previo = previo87();
+      const sinNumero = (t, c, f) => ({ ...lote87(t, c, f, 9, 100), operacion: 'Compra / usd' });
+      const conocido = { ...sinNumero('SPY', 3, '2026-11-18'), operacion: 'Compra' };
+      const prev = estadoDe([], (() => { const b = base87(); b.lotes_costo.push({ ...conocido }); return b; })());
+      igual(nuevas87([...reporte87(prev, []), conocido], prev).fechas, [], 'hay un lote igual: no es nueva');
+      igual(nuevas87([...reporte87(prev, []), sinNumero('SPY', 4, '2026-11-18')], prev).fechas.map(g => g.fecha), ['2026-11-18'], 'otra cantidad: es nueva');
+      igual(nuevas87([...reporte87(previo, []), sinNumero('EFA', 1, '2026-11-19')], previo).fechas.map(g => g.tickers), [['EFA']], 'otra fecha: es nueva');
+    }],
+    ['La primera importación con esta ronda pregunta solo por las compras posteriores al último aporte', async () => {
+      const sin = base83(); // los lotes de ejemplo no traen número de boleto; el último aporte es del 01/06
+      const previo = estadoDe([], sin);
+      const reporte = [...previo.lotes_costo.map(l => ({ ...l, operacion: 'Boleto / 12' + l.cantidad + ' / COMPRA' })),
+        lote87('EEM', 1, '2026-05-20', 12000, 72, 6), lote87('SPY', 3, '2026-11-18', 12000, 216, 7), lote87('EFA', 2, '2026-11-18', 6000, 72, 8)];
+      const r = nuevas87(reporte, previo);
+      igual(r.primera, true, 'es la primera vez'); igual(r.fechas.map(g => [g.fecha, g.tickers]), [['2026-11-18', ['SPY', 'EFA']]], 'ni la historia ni lo anterior al último aporte');
+      // ya con números cargados, la regla del último aporte no corre
+      const { d } = importar87(previo, reporte);
+      igual(nuevas87([...reporte, lote87('EEM', 1, '2026-05-21', 12000, 72, 10)], d).fechas.map(g => g.fecha), ['2026-05-21'], 'después, lo nuevo es nuevo aunque sea viejo');
+    }],
+    ['Una compra ya registrada a mano con el mismo monto no se vuelve a preguntar', async () => {
+      const mano = ev83(1, { tipo: 'aporte', fecha: '2026-11-18', usd: 50, mep: 1000, compras: [{ ticker: 'SPY', cantidad: 3, precio: 12000, gastos: 216 }, { ticker: 'EFA', cantidad: 2, precio: 6000, gastos: 72 }] });
+      const previo = previo87([mano]), lotes = reporte87(previo, NUEVAS_1811());
+      const g = nuevas87(lotes, previo).fechas[0];
+      igual(g.estado, 'coincide', 'lo cargado cubre las mismas compras: coincide (aunque se haya depositado un poco más)');
+      cerca(g.manual.compras_usd, USD_1811, 1e-9, 'sabe cuánto fue');
+      const { tanda, d } = importar87(previo, lotes, { manuales: [mano] });
+      igual(tanda.map(x => x.tipo), ['importar_lotes', 'decision'], 'no registra nada de más');
+      igual(d.cashflows_externos_usd.filter(f => f.fecha === '2026-11-18').length, 1, 'un solo flujo ese día: el de a mano');
+      // un monto a ±1% también coincide
+      const casi = ev83(1, { tipo: 'compra', fecha: '2026-11-17', mep: 1000, compras: [{ ticker: 'SPY', cantidad: 3, precio: 12000, gastos: 216 }, { ticker: 'EFA', cantidad: 2, precio: 6000, gastos: 400 }] });
+      igual(nuevas87(reporte87(previo87([casi]), NUEVAS_1811()), previo87([casi])).fechas[0].estado, 'coincide', '0,7% de diferencia y un día antes: coincide');
+    }],
+    ['Con otro monto, "Usar el del reporte" anula la de a mano y deja la del reporte; "Dejar el de a mano" no toca nada', async () => {
+      const mano = ev83(1, { tipo: 'aporte', fecha: '2026-11-16', usd: 30, mep: 1000, compras: [{ ticker: 'SPY', cantidad: 2, precio: 12000, gastos: 100 }] });
+      const previo = previo87([mano]), lotes = reporte87(previo, NUEVAS_1811());
+      const g = nuevas87(lotes, previo).fechas[0];
+      igual(g.estado, 'registrada', 'dos días antes, mismo activo y otro monto'); cerca(g.manual.usd, 30, 1e-9, 'el monto a mano'); cerca(g.usd, USD_1811, 1e-9, 'el del reporte');
+      igual(g.manual.ids, ['e1'], 'cuál es'); igual(opcionInicial(g), 'reporte', 'por defecto, el del reporte');
+      const { d, tanda } = importar87(previo, lotes, { manuales: [mano] });
+      igual(tanda.map(x => x.tipo), ['importar_lotes', 'anular', 'aporte', 'decision'], 'anula la de a mano y registra la del reporte');
+      igual(tanda[1].ref, 'e1', 'la que anula es la de a mano');
+      const limpio = importar87(previo87(), reporte87(previo87(), NUEVAS_1811()));
+      const sinId = x => huella(x).replace(/"evento":"[^"]*"/g, '');
+      igual(sinId(d), sinId(limpio.d), 'queda como si solo se hubiera cargado el reporte: un aporte, sin la mano');
+      cerca(d.cashflows_externos_usd.find(f => f.fecha === '2026-11-18').usd, USD_1811, 1e-9, 'con el monto del reporte');
+      si(!d.cashflows_externos_usd.some(f => f.fecha === '2026-11-16'), 'el de a mano ya no cuenta');
+      // dejar el de a mano
+      const deja = importar87(previo, lotes, { manuales: [mano], elecciones: { '2026-11-18': { opcion: 'mano' } } });
+      igual(deja.tanda.map(x => x.tipo), ['importar_lotes', 'decision'], 'no registra ni anula');
+      si(deja.d.cashflows_externos_usd.some(f => f.fecha === '2026-11-16' && f.usd === 30), 'sigue el de a mano');
+      // una compra a mano desde la caja con otro monto: usar el del reporte es una salida de caja, no un aporte
+      const compra = ev83(1, { tipo: 'compra', fecha: '2026-11-18', mep: 1000, compras: [{ ticker: 'SPY', cantidad: 1, precio: 12000, gastos: 50 }] });
+      const pc = previo87([compra]), r2 = importar87(pc, reporte87(pc, NUEVAS_1811()), { manuales: [compra] });
+      igual(r2.tanda.map(x => x.tipo), ['importar_lotes', 'anular', 'compra', 'decision'], 'reemplaza una compra de caja por otra de caja');
+      igual(r2.d.cashflows_externos_usd, pc.cashflows_externos_usd, 'sin flujo');
+      // fuera de los 3 días no se relaciona
+      const lejos = ev83(1, { tipo: 'aporte', fecha: '2026-11-10', usd: 30, mep: 1000, compras: [{ ticker: 'SPY', cantidad: 2, precio: 12000, gastos: 100 }] });
+      igual(nuevas87(reporte87(previo87([lejos]), NUEVAS_1811()), previo87([lejos])).fechas[0].estado, 'nueva', 'ocho días antes: otra cosa');
+    }],
+    ['Anular la importación anula sus aportes, sus salidas de caja, lo que anuló de a mano y el paso hecho', async () => {
+      const mano = ev83(1, { tipo: 'aporte', fecha: '2026-11-16', usd: 30, mep: 1000, compras: [{ ticker: 'SPY', cantidad: 2, precio: 12000, gastos: 100 }] });
+      const previo = previo87([mano]), lotes = reporte87(previo, [...NUEVAS_1811(), lote87('IWM', 1, '2026-11-25', 28000, 168, 3)]);
+      const pasos = [{ id: 'aporte-2026-11', titulo: 'Aportá USD 500' }];
+      const { tanda, d } = importar87(previo, lotes, { manuales: [mano], pasos, elecciones: { '2026-11-25': { opcion: 'caja' } } });
+      igual(tanda.map(x => x.tipo), ['importar_lotes', 'anular', 'aporte', 'compra', 'decision', 'paso'], 'importación, anulación, aporte, salida de caja, decisión y paso');
+      igual(d.pasos['aporte-2026-11']?.estado, 'hecho', 'el paso Aportá de ese mes queda hecho');
+      si(d.eventos.some(x => x.tipo === 'aporte' && x.en_lotes), 'el aporte figura entre los movimientos');
+      // anular la importación
+      const sin = estadoDe([mano, ...tanda, ev83(900, { tipo: 'anular', ref: tanda[0].id, ts: '2026-12-02T10:00:00.000Z' })], base87());
+      igual(huella(sin), huella(previo), 'todo vuelve a como estaba antes de importar, con el aporte a mano incluido');
+      si(!sin.pasos['aporte-2026-11'], 'el paso vuelve a estar pendiente'); si(sin.eventos.some(x => x.id === 'e1'), 'y el de a mano, de vuelta');
+      igual(sin.eventos.filter(x => x.en_lotes).length, 0, 'ningún movimiento de la importación');
+      // anular solo el aporte que dejó la importación: el paso cae con él, el resto sigue
+      const aporteId = tanda.find(x => x.tipo === 'aporte').id;
+      const soloAporte = estadoDe([mano, ...tanda, ev83(901, { tipo: 'anular', ref: aporteId, ts: '2026-12-02T10:00:00.000Z' })], base87());
+      si(!soloAporte.cashflows_externos_usd.some(f => f.fecha === '2026-11-18'), 'el aporte ya no cuenta'); si(!soloAporte.pasos['aporte-2026-11'], 'el paso, tampoco');
+      igual(soloAporte.lotes_costo.length, lotes.length, 'los lotes del reporte siguen');
+    }],
+    ['Lo que registra la importación se ve, se edita y se borra desde la lista de movimientos', async () => {
+      const previo = previo87(), lotes = reporte87(previo, NUEVAS_1811());
+      const { d, tanda } = importar87(previo, lotes);
+      const [m] = ultimosMovimientos(d).filter(x => x.ev.en_lotes);
+      igual([m.etiqueta, resumenDe(m.ev)], ['Aporte', '3 SPY, 2 EFA'], 'figura como un aporte, con sus compras'); cerca(m.usd, USD_1811, 1e-9, 'por su monto');
+      // editar: se anula y se registra el nuevo, que sigue sin sumar lotes (los pone el reporte)
+      const editado = { ...tanda.find(x => x.tipo === 'aporte'), id: 'n1', ts: '2026-12-02T10:00:00.001Z', usd: 60 };
+      const d2 = estadoDe([...tanda, ev83(902, { tipo: 'anular', ref: m.ev.id, ts: '2026-12-02T10:00:00.000Z' }), editado], base87());
+      cerca(d2.cashflows_externos_usd.find(f => f.fecha === '2026-11-18').usd, 60, 1e-9, 'vale el editado');
+      igual(d2.lotes_costo, d.lotes_costo, 'sin lotes de más');
+      // borrar
+      const d3 = estadoDe([...tanda, ev83(903, { tipo: 'anular', ref: m.ev.id, ts: '2026-12-02T10:00:00.000Z' })], base87());
+      si(!d3.cashflows_externos_usd.some(f => f.fecha === '2026-11-18'), 'borrado: sin flujo'); igual(d3.lotes_costo, d.lotes_costo, 'los lotes del reporte quedan');
+    }],
+    ['El resultado de Mes no cambia si el mismo aporte se cargó a mano o desde el reporte', async () => {
+      const compras = [{ ticker: 'SPY', cantidad: 3, precio: 12000, gastos: 216 }, { ticker: 'EFA', cantidad: 2, precio: 6000, gastos: 72 }];
+      const aMano = [ev83(1, { tipo: 'aporte', fecha: '2026-11-18', usd: 100, mep: 1000, compras })];
+      const previo = previo87(), lotes = reporte87(previo, NUEVAS_1811());
+      const { tanda } = importar87(previo, lotes, { elecciones: { '2026-11-18': { opcion: 'nueva', usd: 100 } } });
+      const A = mundo({ hoy: HOY, ajustar: x => conBoletos(x.datos), eventos: aMano }).e;
+      const B = mundo({ hoy: HOY, ajustar: x => conBoletos(x.datos), eventos: tanda }).e;
+      cerca(A.total_usd, B.total_usd, 1e-6, 'el patrimonio es el mismo'); cerca(A.caja_usd, B.caja_usd, 1e-6, 'la caja también');
+      const HA = historiaCartera(A), HB = historiaCartera(B);
+      for (const [per, RA] of Object.entries(periodosDe(A))) {
+        const RB = periodosDe(B)[per];
+        igual(redondear(RA), redondear(RB), `${per}: el resumen del período`);
+        igual(redondear(puenteDelPeriodo(A, RA, HA, per)), redondear(puenteDelPeriodo(B, RB, HB, per)), `${per}: el puente de Mes`);
+      }
+    }],
+  ];
 }
