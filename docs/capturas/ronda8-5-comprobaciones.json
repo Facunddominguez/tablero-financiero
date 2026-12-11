@@ -1,0 +1,110 @@
+{
+ "etiqueta": "ronda8-5",
+ "comprobaciones": {
+  "filas_al_abrir": [
+   {
+    "activo": "EEM",
+    "prefijos": [
+     "$",
+     "$"
+    ],
+    "cantidad": "7",
+    "precio": "10.558,00",
+    "equivalentes": [
+     "",
+     ""
+    ],
+    "gastos": "0,00",
+    "total": "$ 73.906,00 · USD 73,91"
+   },
+   {
+    "activo": "IWM",
+    "prefijos": [
+     "$",
+     "$"
+    ],
+    "cantidad": "3",
+    "precio": "26.526,00",
+    "equivalentes": [
+     "",
+     ""
+    ],
+    "gastos": "0,00",
+    "total": "$ 79.578,00 · USD 79,58"
+   }
+  ],
+  "en_pesos": {
+   "activo": "EEM",
+   "prefijos": [
+    "$",
+    "$"
+   ],
+   "cantidad": "7",
+   "precio": "10.558,00",
+   "equivalentes": [
+    "",
+    ""
+   ],
+   "gastos": "120,00",
+   "total": "$ 74.026,00 · USD 74,03"
+  },
+  "en_dolares": {
+   "activo": "EEM",
+   "prefijos": [
+    "USD",
+    "USD"
+   ],
+   "cantidad": "7",
+   "precio": "10,52",
+   "equivalentes": [
+    "≈ $ 10.520,00",
+    "≈ $ 120,00"
+   ],
+   "gastos": "0,12",
+   "total": "$ 73.760,00 · USD 73,76"
+  },
+  "en_dolares_10_63": {
+   "activo": "EEM",
+   "prefijos": [
+    "USD",
+    "USD"
+   ],
+   "cantidad": "7",
+   "precio": "10,63",
+   "equivalentes": [
+    "≈ $ 10.630,00",
+    "≈ $ 120,00"
+   ],
+   "gastos": "0,12",
+   "total": "$ 74.530,00 · USD 74,53"
+  },
+  "medidas_en_dolares": {
+   "alto_dialogo": 708,
+   "desborde_horizontal": 0,
+   "alto_pantalla": 844
+  },
+  "de_vuelta_en_pesos": {
+   "activo": "EEM",
+   "prefijos": [
+    "$",
+    "$"
+   ],
+   "cantidad": "7",
+   "precio": "10.630,00",
+   "equivalentes": [
+    "",
+    ""
+   ],
+   "gastos": "120,00",
+   "total": "$ 74.530,00 · USD 74,53"
+  },
+  "moneda_por_activo": {
+   "PAMP": "fijo",
+   "ON1": "fijo",
+   "FCIP": "fijo",
+   "FCID": "fijo",
+   "SPY": "se toca"
+  }
+ },
+ "errores": []
+}
