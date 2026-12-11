@@ -1,0 +1,14 @@
+{
+ "etiqueta": "ronda8-7-antes",
+ "comprobaciones": {
+  "aportar_botones": [
+   "Registrar como ejecutado"
+  ],
+  "dialogo": "Excel de Balanz × En Balanz web, entrá a Resultados del período → Posición final, poné el período terminando hoy y descargá el reporte (Excel o CSV). Tiene que traer las columnas Cantidad, Ticker, Fecha, Precio de compra, Moneda, Gastos y Dolar MEP. Elegilo acá abajo. Vas a ver las diferencias antes de confirmar. Archivo de resultados por lotes (.xlsx o .csv)",
+  "vista_previa": "Excel de Balanz × En Balanz web, entrá a Resultados del período → Posición final, poné el período terminando hoy y descargá el reporte (Excel o CSV). Tiene que traer las columnas Cantidad, Ticker, Fecha, Precio de compra, Moneda, Gastos y Dolar MEP. Elegilo acá abajo. Vas a ver las diferencias antes de confirmar. Archivo de resultados por lotes (.xlsx o .csv) 16 lotes de 9 activos. Cambian 5: 15 lotes en pesos y 1 en dólares. ACTIVO ANTES DESPUÉS DIFERENCIA EEM 29 34 +5,00 EFA 101 108 +7,00 IWM 12 14 +2,00 NVDA 49 50 +1,00 SPY 150 158 +8,00 Al confirmar se reemplazan todos los lotes y las cantidades. La caja no cambia. Cancelar Confirmar y reemplazar",
+  "medidas": {
+   "desborde_horizontal": 0
+  }
+ },
+ "errores": []
+}

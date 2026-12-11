@@ -1,0 +1,18 @@
+{
+ "etiqueta": "ronda8-7-despues",
+ "comprobaciones": {
+  "aportar_botones": [
+   "Ya compré: cargar el reporte de Balanz",
+   "Registrar a mano"
+  ],
+  "dialogo": "Reporte de Balanz × En Balanz, \"Resultados del período\". Período hasta hoy y \"Posición final\". Descargá el CSV y elegilo acá. Reporte de Balanz (.csv)",
+  "vista_previa": "Reporte de Balanz × En Balanz, \"Resultados del período\". Período hasta hoy y \"Posición final\". Descargá el CSV y elegilo acá. Reporte de Balanz (.csv) 16 lotes de 9 activos · cambian 5 15 lotes en pesos y 1 en dólares. 18/11 · SPY, EFA, EEM, IWM · USD 250 Plata nueva De la caja Aportaste USD ≈ $ 249.500 24/11 · EFA · USD 171 Cargado a mano: USD 86 · reporte: USD 171 Usar el del reporte Dejar el de a mano ACTIVO ANTES DESPUÉS DIFERENCIA EEM 29 34 +5,00 EFA 101 108 +7,00 IWM 12 14 +2,00 NVDA 49 50 +1,00 SPY 150 158 +8,00 Al confirmar se reemplazan lotes y cantidades. Cancelar Confirmar y reemplazar",
+  "medidas": {
+   "desborde_horizontal": 0
+  },
+  "equivalente_en_pesos": "≈ $ 300.000",
+  "dialogo_cerrado": true,
+  "movimientos": "Registrar un movimiento × 27/11/26 Venta USD 199,10 24/11/26 Compra USD 171,40 20/11/26 Retiro −USD 300,00 18/11/26 Aporte USD 300,00 15/11/26 Dividendo USD 18,40 12/11/26 Aporte USD 500,00 Qué pasó Cobré un dividendo Cobré un cupón Vendí Saqué plata Falta cargar un aporte viejo Activo SPY EFA EEM IWM NVDA PAMP ON1 FCIP FCID Fecha Monto (USD) Cancelar Registrar"
+ },
+ "errores": []
+}

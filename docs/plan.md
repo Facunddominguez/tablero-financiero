@@ -1,5 +1,18 @@
 # Plan de trabajo por etapas
 
+## Ronda 8.7 · El reporte de Balanz registra los aportes
+
+El dueño cargaba cada aporte a mano (Aportar → Registrar como ejecutado) y después importaba el reporte de Balanz: dos cargas, y la de a mano con errores. El reporte no trae los depósitos, pero sí cada compra con fecha, cantidad, precio, moneda, gastos, MEP y número de boleto. Ahora se compra, se importa el reporte y se confirma con un toque si las compras nuevas fueron plata nueva o salieron de la caja. Datos reales del dueño: ninguno en el repo; las pruebas y las capturas usan reportes inventados. Un commit por etapa, un solo PR.
+
+| Etapa | Estado | Qué hace |
+|---|---|---|
+| 1 · Compras nuevas del reporte | Hecha | `comprasNuevas` (`js/balanz.js`, pura): nueva si su boleto o liquidación no estaba (`refDeOperacion`); sin número, si no hay un lote igual; un dividendo en acciones no es una compra; "registrada" con los dos montos si hay un aporte o compra a mano (mismo ticker, ±3 días) y "coincide" si da lo mismo (±1%). En la primera importación, solo lo posterior al último aporte. |
+| 2 · Una pregunta por fecha | Hecha | Un renglón por fecha en la vista previa (Plata nueva / De la caja; "Usar el del reporte" / "Dejar el de a mano" si estaba cargada a mano). Al confirmar: `importar_lotes` + por fecha un `aporte` o `compra` con `en_lotes` (no suma lotes; la caja se mueve por la diferencia) + los `anular` de lo de a mano + la decisión + el paso "Aportá", todo atado con `de`. `aplicarEventos` anula en cadena lo atado a algo anulado. |
+| 3 · Aportar planifica, el reporte registra | Hecha | Botón principal "Ya compré: cargar el reporte de Balanz"; "Registrar a mano" como enlace. "Reporte de Balanz" en el menú, el diálogo y el paso de Hoy; los pasos con las palabras de Balanz (Resultados del período → Posición final → CSV). |
+| 4 · Pruebas y cierre | Hecha | `js/pruebas_ronda8.js` (etapa 16): renglón con su total, aporte sin duplicar lotes, De la caja sin flujo, dividendo sin pregunta, lo de a mano con el mismo monto o con otro, anular la importación, importar dos veces, y Mes igual cargado a mano o desde el reporte. Capturas en `docs/capturas/ronda8-7-*`. |
+
+Decisiones: el aporte del reporte se guarda como un `aporte` normal con `en_lotes: true` (en vez de un tipo nuevo) para que la lista de movimientos, Mes y la edición lo traten como cualquier otro; "Usar el del reporte" conserva la naturaleza de lo que reemplaza (un aporte a mano se reemplaza por un aporte; una compra desde caja, por una salida de caja).
+
 ## Ronda 8.6 · El CSV de Balanz reconoce los lotes en dólares
 
 Todos los lotes en dólares del CSV de Balanz ("Resultados del período → Posición final") quedaron como lotes en pesos: C1 de IWM dio 1.084,70% (14 a USD 28,25 con $ 4.290 de gastos, tomado como pesos) y el fondo en dólares y la ON dieron +153.238% y +17.463% (su costo en USD se dividió por el MEP). Causa confirmada con una prueba: `XLSX.read` con el `ArrayBuffer` de un CSV sin BOM lo lee como windows-1252 y "Dólares" llega como "DÃ³lares". Las cantidades y los valores de hoy estaban bien.
