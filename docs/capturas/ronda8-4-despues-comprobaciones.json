@@ -1,0 +1,75 @@
+{
+ "etiqueta": "ronda8-4-despues",
+ "comprobaciones": {
+  "dialogo": "Registrar el aporte × Fecha Dólar MEP Aportaste $ USD Activo SPY EFA EEM IWM NVDA PAMP ON1 FCIP FCID Otro… Cantidad Precio por unidad $ Gastos $ Total $ 73.906,00 · USD 73,91 Activo SPY EFA EEM IWM NVDA PAMP ON1 FCIP FCID Otro… Cantidad Precio por unidad $ Gastos $ Total $ 79.578,00 · USD 79,58 + Agregar Total $ 153.484,00 · USD 153,48 Cancelar Registrar",
+  "medidas_aporte": {
+   "ancho_dialogo": 366,
+   "alto_dialogo": 655,
+   "desborde_horizontal": 0,
+   "alto_pantalla": 844
+  },
+  "filas": [
+   {
+    "prefijos": [
+     "$",
+     "$"
+    ],
+    "activo": "EEM",
+    "cantidad": "7",
+    "precio": "10.558,00",
+    "gastos": "0,00",
+    "total": "$ 73.906,00 · USD 73,91"
+   },
+   {
+    "prefijos": [
+     "$",
+     "$"
+    ],
+    "activo": "IWM",
+    "cantidad": "3",
+    "precio": "26.526,00",
+    "gastos": "0,00",
+    "total": "$ 79.578,00 · USD 79,58"
+   }
+  ],
+  "suma": "Total $ 153.484,00 · USD 153,48",
+  "otro_en_pesos": {
+   "prefijos": [
+    "$",
+    "$"
+   ],
+   "activo": "__otro",
+   "cantidad": "7",
+   "precio": "10.629,79",
+   "gastos": "120,00",
+   "total": "$ 74.528,53 · USD 74,53"
+  },
+  "otro_en_dolares": {
+   "prefijos": [
+    "USD",
+    "USD"
+   ],
+   "activo": "__otro",
+   "cantidad": "7",
+   "precio": "10.629,79",
+   "gastos": "120,00",
+   "total": "$ 74.528.530,00 · USD 74.528,53"
+  },
+  "suma_con_otro": "Total $ 228.012,53 · USD 228,01",
+  "medidas_aporte_lleno": {
+   "ancho_dialogo": 366,
+   "alto_dialogo": 812,
+   "desborde_horizontal": 0,
+   "alto_pantalla": 844
+  },
+  "venta_fila": "Activo Elegí… SPY EFA EEM IWM NVDA PAMP ON1 FCIP FCID Cantidad Precio por unidad $ Gastos $ Total $ 9.721,00 · USD 9,72",
+  "venta_precio": "10.621,00",
+  "medidas_venta": {
+   "ancho_dialogo": 366,
+   "alto_dialogo": 769,
+   "desborde_horizontal": 0,
+   "alto_pantalla": 844
+  }
+ },
+ "errores": []
+}

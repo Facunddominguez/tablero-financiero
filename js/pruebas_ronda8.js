@@ -4,7 +4,7 @@ import { igual, si, cerca, mundo } from './pruebas_ronda2.js';
 import { periodosDe, textos } from './pruebas_ronda6.js';
 import { MUNDOS, mundoCasoSalto } from './pruebas_ronda7.js';
 import { casoSalto } from './pruebas_ronda7.js';
-import { valuar, aplicarEventos, snapshotDe } from './estado.js';
+import { valuar, aplicarEventos, snapshotDe, arsDe } from './estado.js';
 import { ejemplo } from './ejemplo.js';
 import { mundoSatelites } from './pruebas_ronda5.js';
 import { planificador, repartirAporteTotal, repartirAporte, MUCHO_DE_UNA_VEZ } from './motor.js';
@@ -12,7 +12,7 @@ import { modelo, baseReparto, repartoSimulado } from './simulacion.js';
 import { historiaCartera, rendimientoPorBloque, rendimientoPorActivo, saltosDeHistoria, sinRuedaByma, explicadoPorPrecios } from './finanzas.js';
 import { resolverCuenta, cuentaCierra } from './cuenta.js';
 import { fmt, aNumero } from './util.js';
-import { ultimosMovimientos, usdDe, ligadosAlEditar, conMep, compraDeFila, totalesDe, pagoDeCompra } from './movimientos.js';
+import { ultimosMovimientos, usdDe, ligadosAlEditar, conMep, compraDeFila, ventaDeFila, filaDeCompra, filaDeVenta, totalDeFila, totalesDe } from './movimientos.js';
 import { costoLoteUSD } from './finanzas.js';
 import { estaSemana, fechaRelativa, sinRepetir, MAX_LINEAS } from './semana.js';
 import { estadoPublico } from './resumen.js';
@@ -693,32 +693,30 @@ function etapa12() {
     }],
     ['Cantidad con decimales (cuotapartes): se guarda como 12,345 y no multiplicada por mil', async () => {
       const cant = aNumero(fmt.campo(12.345));
-      const d = estadoDe([aporte83(1, 100, [compraDeFila({ ticker: 'FCIP', cantidad: cant, ars: 100000, usd: 100 })])]);
+      const d = estadoDe([aporte83(1, 100, [compraDeFila({ ticker: 'FCIP', moneda: 'ARS', cantidad: cant, precio: 100000 / cant, gastos: 0 }, 1000)])]);
       cerca(d.lotes_costo.filter(l => l.ticker === 'FCIP').at(-1).cantidad, 12.345, 1e-9, 'el lote guarda 12,345');
       cerca(d.posiciones.find(p => p.ticker === 'FCIP').cantidad - base83().posiciones.find(p => p.ticker === 'FCIP').cantidad, 12.345, 1e-9, 'la posición suma 12,345');
     }],
     ['Un aporte con una compra en dólares y otra en pesos da el total correcto en las dos monedas', async () => {
       const mep = 1000;
-      const usdFila = { ticker: 'SPY', moneda: 'USD', cantidad: 2, ...conMep('usd', 100, mep) };      // pagaste USD 100 (se ve $ 100.000 en gris)
-      const arsFila = { ticker: 'EEM', cantidad: 3, ...conMep('ars', 60000, mep) };                   // pagaste $ 60.000 (se ve USD 60 en gris)
-      cerca(usdFila.ars, 100000, 1e-6, 'la gris en pesos'); cerca(arsFila.usd, 60, 1e-9, 'la gris en dólares');
-      const t = totalesDe([usdFila, arsFila]);
+      const usdFila = { ticker: 'SPY', moneda: 'USD', cantidad: 2, precio: 50, gastos: 0 };       // pagaste USD 100 (se ve $ 100.000)
+      const arsFila = { ticker: 'EEM', moneda: 'ARS', cantidad: 3, precio: 20000, gastos: 0 };      // pagaste $ 60.000 (se ve USD 60)
+      const tU = totalDeFila(usdFila, mep), tA = totalDeFila(arsFila, mep);
+      cerca(tU.ars, 100000, 1e-6, 'la fila en dólares, en pesos'); cerca(tA.usd, 60, 1e-9, 'la fila en pesos, en dólares');
+      const t = totalesDe([tU, tA]);
       cerca(t.ars, 160000, 1e-6, 'total en pesos'); cerca(t.usd, 160, 1e-9, 'total en dólares');
-      const compras = [usdFila, arsFila].map(compraDeFila);
-      igual(compras.map(c => [c.ticker, c.moneda || null, c.cantidad, c.precio, c.gastos]), [['SPY', 'USD', 2, 50, 0], ['EEM', null, 3, 20000, 0]], 'el precio por unidad se deriva del total');
+      const compras = [usdFila, arsFila].map(f => compraDeFila(f, mep));
+      igual(compras.map(c => [c.ticker, c.moneda || null, c.cantidad, c.precio, c.gastos]), [['SPY', 'USD', 2, 50, 0], ['EEM', null, 3, 20000, 0]], 'el precio por unidad es el cargado');
       const antes = base83(), d = estadoDe([aporte83(1, t.usd, compras)]);
       cerca(d.caja.ARS - antes.caja.ARS, 0, 1e-6, 'lo aportado es lo que se pagó: la caja no se mueve');
       const lotes = d.lotes_costo.filter(l => l.fecha_compra === '2026-11-20');
       cerca(lotes.reduce((a, l) => a + costoLoteUSD(l), 0), 160, 1e-6, 'el costo de los lotes en USD');
       // editar el MEP recalcula lo que se ve en gris pero no lo que escribiste
       const otro = conMep('usd', 100, 1250); cerca(otro.ars, 125000, 1e-6, 'con otro MEP'); cerca(conMep('ars', 125000, 1250).usd, 100, 1e-9, 'al revés');
-      // lo que ya venía con precio y gastos se ve como el total del boleto
-      const p = pagoDeCompra({ cantidad: 11, precio: 10558, gastos: 789.74 }, 1000); cerca(p.ars, 11 * 10558 + 789.74, 1e-6, 'pesos'); cerca(p.usd, p.ars / 1000, 1e-9, 'dólares');
-      const q = pagoDeCompra({ cantidad: 2, precio: 50, moneda: 'USD', gastos: 500 }, 1000); cerca(q.ars, 100500, 1e-6, 'USD con gastos en pesos'); cerca(q.usd, 100.5, 1e-9, 'su total en dólares');
     }],
     ['Un activo cambiado a "Otro…" crea la posición, con su lote y su caja', async () => {
       const antes = base83(); si(!antes.posiciones.some(p => p.ticker === 'XYZ'), 'XYZ no existe');
-      const d = estadoDe([aporte83(1, 50, [compraDeFila({ ticker: 'XYZ', cantidad: 3, ...conMep('usd', 50, 1000) })])]);
+      const d = estadoDe([aporte83(1, 50, [compraDeFila({ ticker: 'XYZ', moneda: 'ARS', cantidad: 3, precio: 50000 / 3, gastos: 0 }, 1000)])]);
       const p = d.posiciones.find(x => x.ticker === 'XYZ');
       si(p && p.cantidad === 3, 'la posición nueva tiene 3'); igual(d.lotes_costo.filter(l => l.ticker === 'XYZ').map(l => l.cantidad), [3], 'un lote');
       cerca(valuar(d, ejemplo({ hoy: HOY }).ext, HOY).posiciones.find(x => x.ticker === 'XYZ').cantidad, 3, 1e-9, 'y se valúa');
@@ -746,7 +744,7 @@ function etapa12() {
     ['Editar un aporte deja solo los valores nuevos: se anula el viejo y se registra el nuevo con sus pasos', async () => {
       const viejo = aporte83(1, 400, [{ ticker: 'EEM', cantidad: 2, precio: 100000, gastos: 0 }]);
       const paso = ev83(2, { tipo: 'paso', paso_id: 'aporte-2026-11', estado: 'hecho', titulo: 'Aportá', fecha: '2026-11-20', de: 'e1' });
-      const nuevo = ev83(4, { tipo: 'aporte', fecha: '2026-11-21', usd: 300, mep: 1000, compras: [compraDeFila({ ticker: 'IWM', cantidad: 1, ...conMep('usd', 300, 1000) })] });
+      const nuevo = ev83(4, { tipo: 'aporte', fecha: '2026-11-21', usd: 300, mep: 1000, compras: [compraDeFila({ ticker: 'IWM', moneda: 'ARS', cantidad: 1, precio: 300000, gastos: 0 }, 1000)] });
       const datos = estadoDe([viejo, paso]);
       // lo que registra el diálogo al guardar: anular, el nuevo y el paso copiado atado al nuevo
       const ligados = ligadosAlEditar(datos, viejo, ['Aporte de USD 300'], '2026-11-30');
@@ -799,6 +797,95 @@ function etapa12() {
   ];
 }
 
+// ---------- Etapa 13 · Precio por unidad y gastos, con el total calculado (ronda 8.4) ----------
+// Lo que hace el diálogo al guardar: la fila (precio y gastos en la moneda de la operación) → el evento. Y al abrir, el evento → la fila.
+const guardar84 = (filas, mep = 1000) => filas.map(f => compraDeFila(f, mep));
+// lo que el campo muestra y lo que se lee de vuelta (como al abrir y guardar sin tocar nada)
+const viaCampo = f => ({ ...f, cantidad: aNumero(fmt.campo(f.cantidad)), precio: aNumero(fmt.campo(f.precio, 2)), gastos: aNumero(fmt.campo(f.gastos, 2)) });
+
+function etapa13() {
+  return [
+    ['7 EEM a $ 10.629,79 con $ 120 de gastos: el total es $ 74.528,53 y se guarda precio 10.629,79 y gastos 120', async () => {
+      const f = { ticker: 'EEM', moneda: 'ARS', cantidad: 7, precio: aNumero('10.629,79'), gastos: aNumero('120') };
+      cerca(f.precio, 10629.79, 1e-9, 'el campo se lee con coma');
+      const t = totalDeFila(f, 1000); cerca(t.ars, 74528.53, 1e-6, 'total en pesos'); cerca(t.usd, 74.52853, 1e-9, 'total en dólares');
+      igual(fmt.ars(t.ars, 2).replace(/\s/g, ' '), '$ 74.528,53', 'se ve como $ 74.528,53');
+      const [c] = guardar84([f]); igual([c.ticker, c.moneda || null, c.cantidad, c.precio, c.gastos], ['EEM', null, 7, 10629.79, 120], 'lo que se guarda');
+      const antes = base83(), d = estadoDe([aporte83(1, t.usd, [c])]);
+      const lote = d.lotes_costo.filter(l => l.fecha_compra === '2026-11-20').at(-1);
+      cerca(lote.precio_compra, 10629.79, 1e-9, 'el lote guarda el precio'); cerca(lote.gastos, 120, 1e-9, 'y los gastos');
+      cerca(costoLoteUSD(lote), 74.52853, 1e-6, 'el costo del lote es el total');
+      cerca(d.caja.ARS - antes.caja.ARS, 0, 1e-6, 'lo pagado es lo aportado: la caja no se mueve');
+    }],
+    ['Un CEDEAR en dólares con USD 0,50 de gastos y MEP 1.000 guarda gastos $ 500; el precio queda en dólares', async () => {
+      const f = { ticker: 'SPY', moneda: 'USD', especie: 'SPYD', cantidad: 2, precio: 50, gastos: aNumero('0,50') };
+      const t = totalDeFila(f, 1000); cerca(t.usd, 100.5, 1e-9, 'total en dólares'); cerca(t.ars, 100500, 1e-6, 'total en pesos');
+      igual(`${fmt.ars(t.ars, 2)} · ${fmt.usd(t.usd, 2)}`.replace(/\s/g, ' '), '$ 100.500,00 · USD 100,50', 'cómo se ve');
+      const [c] = guardar84([f]); igual([c.moneda, c.especie, c.precio, c.gastos], ['USD', 'SPYD', 50, 500], 'precio en USD y gastos en pesos');
+      cerca(arsDe(c, 1000), 100500, 1e-6, 'estado.js lo cuenta igual que el total');
+      const [d1] = guardar84([f], 1250); cerca(d1.gastos, 625, 1e-9, 'con otro MEP, otros pesos');
+      // una compra en dólares y otra en pesos, cada una con sus gastos en su moneda
+      const g = { ticker: 'EEM', moneda: 'ARS', cantidad: 3, precio: 20000, gastos: 300 };
+      const tot = totalesDe([totalDeFila(f, 1000), totalDeFila(g, 1000)]);
+      cerca(tot.ars, 100500 + 60300, 1e-6, 'suma en pesos'); cerca(tot.usd, 100.5 + 60.3, 1e-9, 'suma en dólares');
+      const d = estadoDe([aporte83(1, tot.usd, guardar84([f, g]))]), antes = base83();
+      cerca(d.caja.ARS - antes.caja.ARS, 0, 1e-6, 'aporte = lo pagado');
+    }],
+    ['Una venta con gastos da el neto: cantidad × precio − gastos', async () => {
+      const f = { ticker: 'NVDA', moneda: 'ARS', cantidad: 5, precio: 6500, gastos: 100 };
+      const t = totalDeFila(f, 1000, true); cerca(t.ars, 32400, 1e-9, 'neto en pesos'); cerca(t.usd, 32.4, 1e-9, 'neto en dólares');
+      const v = ventaDeFila(f, 1000); igual([v.cantidad, v.precio, v.gastos], [5, 6500, 100], 'lo que se guarda');
+      const antes = base83(), d = estadoDe([ev83(1, { tipo: 'venta', fecha: '2026-11-19', mep: 1000, ...v })]);
+      cerca(d.caja.ARS - antes.caja.ARS, 32400, 1e-6, 'a la caja entra el neto');
+      cerca(d.realizados[0].neto_usd, 32.4, 1e-9, 'el neto en USD'); cerca(d.realizados[0].gastos_usd, 0.1, 1e-9, 'los gastos en USD');
+      cerca(usdDe(ev83(1, { tipo: 'venta', mep: 1000, ...v })), 32.4, 1e-9, 'la lista de movimientos dice lo mismo');
+      // cobrada en dólares: precio y gastos pasan a pesos con el MEP
+      const u = ventaDeFila({ ticker: 'FCID', moneda: 'USD', cantidad: 10, precio: 1.1, gastos: 0.05 }, 1000);
+      cerca(u.precio, 1100, 1e-9, 'precio en pesos'); cerca(u.gastos, 50, 1e-9, 'gastos en pesos');
+      cerca(totalDeFila({ cantidad: 10, precio: 1.1, gastos: 0.05, moneda: 'USD' }, 1000, true).usd, 10.95, 1e-9, 'neto en dólares');
+      si(!(totalDeFila({ cantidad: 1, precio: 100, gastos: 150, moneda: 'ARS' }, 1000, true).ars > 0), 'gastos mayores que lo cobrado: neto no positivo');
+    }],
+    ['Editar una compra precarga su precio y sus gastos (los gastos, en la moneda de la operación)', async () => {
+      const ars = filaDeCompra({ ticker: 'EEM', cantidad: 7, precio: 10629.79, gastos: 120 }, 1000);
+      igual([ars.moneda, ars.cantidad, ars.precio, ars.gastos], ['ARS', 7, 10629.79, 120], 'en pesos, tal cual');
+      const usdF = filaDeCompra({ ticker: 'SPY', moneda: 'USD', especie: 'SPYD', cantidad: 2, precio: 50, gastos: 500 }, 1000);
+      igual([usdF.moneda, usdF.especie, usdF.precio, usdF.gastos], ['USD', 'SPYD', 50, 0.5], 'en dólares: gastos USD 0,5');
+      igual([fmt.campo(usdF.precio, 2), fmt.campo(usdF.gastos, 2), fmt.campo(ars.precio, 2), fmt.campo(ars.gastos, 2)], ['50,00', '0,50', '10.629,79', '120,00'], 'lo que se ve en los campos');
+      // abrir y guardar sin tocar nada deja el mismo evento
+      const viejo = { ticker: 'SPY', moneda: 'USD', especie: 'SPYD', cantidad: 2, precio: 50.125, gastos: 512.5 };
+      const [igualado] = guardar84([viaCampo(filaDeCompra(viejo, 1000))], 1000);
+      igual([igualado.precio, igualado.gastos, igualado.moneda, igualado.especie], [50.125, 512.5, 'USD', 'SPYD'], 'abrir y guardar no cambia nada');
+      // una venta guardada se abre con su precio y sus gastos, y con otra moneda se convierten
+      const v = filaDeVenta({ ticker: 'NVDA', cantidad: 5, precio: 6500, gastos: 100 }, 1000);
+      igual([v.moneda, v.precio, v.gastos], ['ARS', 6500, 100], 'venta en pesos');
+      const vu = filaDeVenta({ ticker: 'FCID', cantidad: 10, precio: 1100, gastos: 50 }, 1000, 'USD'); igual([vu.precio, vu.gastos], [1.1, 0.05], 'venta de un activo en dólares');
+    }],
+    ['Un movimiento de la 8.3 (gastos en 0 y precio con comisiones incluidas) se abre y se guarda sin cambiar su total', async () => {
+      // como los guardaba la 8.3: precio = total ÷ cantidad, gastos en cero
+      const del83 = [
+        { ticker: 'EEM', cantidad: 7, precio: 74528.53 / 7, gastos: 0 },
+        { ticker: 'SPY', moneda: 'USD', especie: 'SPYD', cantidad: 3, precio: 100.5 / 3, gastos: 0 },
+        { ticker: 'FCIP', cantidad: 12.345, precio: 100000 / 12.345, gastos: 0 },
+      ];
+      const viejo = ev83(1, { tipo: 'aporte', fecha: '2026-11-20', usd: 400, mep: 1000, compras: del83 });
+      const reabiertas = del83.map(c => viaCampo(filaDeCompra(c, 1000)));
+      igual(reabiertas.map(f => f.gastos), [0, 0, 0], 'gastos en 0');
+      reabiertas.forEach((f, i) => cerca(f.precio, del83[i].precio, 5e-3, `precio de ${f.ticker} tal como está`));
+      const nuevo = ev83(2, { ...viejo, compras: guardar84(reabiertas) });
+      const total = ev => ev.compras.reduce((a, c) => a + arsDe(c, ev.mep), 0);
+      cerca(total(nuevo), total(viejo), 1e-1, 'el total no cambia (menos de diez centavos)');
+      cerca(usdDe(nuevo), usdDe(viejo), 1e-4, 'ni en la lista de movimientos');
+      const d1 = estadoDe([viejo]), d2 = estadoDe([nuevo]);
+      cerca(d2.caja.ARS, d1.caja.ARS, 1e-1, 'ni la caja'); igual(d2.posiciones.map(p => [p.ticker, p.cantidad]), d1.posiciones.map(p => [p.ticker, p.cantidad]), 'ni las posiciones');
+    }],
+    ['Sin precio, sin cantidad o con gastos de más no hay total', async () => {
+      si(!Number.isFinite(totalDeFila({ cantidad: 2, precio: NaN, gastos: 0, moneda: 'ARS' }, 1000).ars), 'sin precio');
+      cerca(totalDeFila({ cantidad: 2, precio: 10, gastos: undefined, moneda: 'ARS' }, 1000).ars, 20, 1e-9, 'gastos vacíos son cero');
+      cerca(totalDeFila({ cantidad: 2, precio: 10, gastos: 5, moneda: 'USD' }, 1000).ars, 25000, 1e-9, 'en dólares, a pesos con el MEP');
+    }],
+  ];
+}
+
 export function pruebasRonda8() {
-  return [...etapa1(), ...etapa2(), ...etapa3(), ...etapa4(), ...etapa5(), ...etapa6(), ...etapa7(), ...etapa8(), ...etapa9(), ...etapa10(), ...etapa11(), ...etapa12()];
+  return [...etapa1(), ...etapa2(), ...etapa3(), ...etapa4(), ...etapa5(), ...etapa6(), ...etapa7(), ...etapa8(), ...etapa9(), ...etapa10(), ...etapa11(), ...etapa12(), ...etapa13()];
 }

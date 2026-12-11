@@ -1,5 +1,25 @@
 # Plan de trabajo por etapas
 
+## Ronda 8.4 · Precio por unidad y gastos, con el total calculado
+
+El dueño prefiere cargar el precio por unidad y los gastos como figuran en el boleto, ver el total calculado y no volver a mezclar pesos y dólares en una misma columna. Lo demás de la 8.3 se queda igual.
+
+| Etapa | Estado | Qué hace |
+|---|---|---|
+| 1 · La fila de compra o venta | Hecha | Dos renglones por fila: Activo · Cantidad · Precio por unidad, y Gastos · Total. Precio y gastos en la moneda de la operación, con el prefijo "$" o "USD" adentro del campo (lo fija el activo; con "Otro…" se toca para cambiar). Total de solo lectura, "$ … · USD …", y al pie la suma de todas las filas. Se precargan el precio sugerido y gastos en 0. |
+| 2 · Lo que se guarda | Hecha | La compra guarda el precio cargado y los gastos en pesos (los de USD, con el MEP del diálogo); al editar se ven el precio y los gastos guardados, con los gastos en la moneda de la operación; lo de la 8.3 se abre igual. `compraDeFila` y `ventaDeFila` se ajustan, `filaDeCompra` y `filaDeVenta` abren lo guardado y `pagoDeCompra` se borró. |
+| 3 · Pruebas y cierre | Hecha | `js/pruebas_ronda8.js` (etapa 13): 7 EEM a $ 10.629,79 con $ 120 (total $ 74.528,53), CEDEAR en dólares con USD 0,50 (gastos $ 500), venta con gastos, editar y un movimiento de la 8.3. Capturas `docs/capturas/ronda8-4-*`, notas y PR. |
+
+### Decisiones tomadas (para confirmar)
+- **Cambiar de moneda con "Otro…" no convierte** lo escrito: cambia la unidad del precio y de los gastos juntos.
+- **Una venta de un activo que cotiza en dólares** se carga en USD y se guarda en pesos con el MEP del diálogo (el evento `venta` es solo en pesos, como siempre).
+- **Los gastos de una compra sugerida** arrancan en 0 (antes se sumaba el costo estimado): el total puede quedar un poco abajo del aporte, nunca arriba.
+- **Un movimiento de la 8.3** se abre con su precio (total ÷ cantidad) y gastos en 0; al guardarlo el total no cambia. Un campo se reescribe con hasta 8 decimales, así que el precio puede diferir en menos de un centavo.
+- **Commits**: las etapas 1 y 2 comparten archivos (`comun.js`, `movimientos.js`, `menu.js`, `styles.css`) y quedaron en un solo commit.
+
+### Medidas
+Diálogo de aporte en 390 × 844 con los datos de ejemplo (dos filas): antes, 509 px de alto con cuatro columnas ("Pagaste $" y "Pagaste USD"); ahora, 655 px (dos renglones por fila, con precio, gastos y total), sin desborde horizontal y en una pantalla; con una tercera fila ("Otro…") 812 px. La venta, 769 px. Capturas `ronda8-4-antes-*` y `ronda8-4-despues-*`.
+
 ## Ronda 8.3 · Registrar aportes fácil, y editar o borrar movimientos
 
 Problemas que trajo el dueño, verificados en el código: en el diálogo de compras la columna "Precio" estaba en pesos o en dólares según la fila y los gastos siempre en pesos (se mezclaban monedas); solo se podían cargar las filas sugeridas; los campos se precargaban con `fmt.num` ("1.234,56") pero la cantidad con `String()` ("12.345"), y `aNumero` lee "12.345" como 12345, así que una cantidad con decimales se guardaba multiplicada por mil (probablemente lo que dejó mal su último aporte); y un aporte, retiro, compra, venta o cobro mal cargado no se podía editar ni borrar.
