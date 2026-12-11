@@ -1,5 +1,22 @@
 # Plan de trabajo por etapas
 
+## Ronda 8.6 · El CSV de Balanz reconoce los lotes en dólares
+
+Todos los lotes en dólares del CSV de Balanz ("Resultados del período → Posición final") quedaron como lotes en pesos: C1 de IWM dio 1.084,70% (14 a USD 28,25 con $ 4.290 de gastos, tomado como pesos) y el fondo en dólares y la ON dieron +153.238% y +17.463% (su costo en USD se dividió por el MEP). Causa confirmada con una prueba: `XLSX.read` con el `ArrayBuffer` de un CSV sin BOM lo lee como windows-1252 y "Dólares" llega como "DÃ³lares". Las cantidades y los valores de hoy estaban bien.
+
+| Etapa | Estado | Qué hace |
+|---|---|---|
+| 1 · Leer bien el CSV | Hecha | Un .csv se decodifica como UTF-8 (`textoDeCsv`: con o sin BOM; windows-1252 si trae caracteres de reemplazo) y se pasa a XLSX como texto (`raw`). La moneda sale de la columna Moneda sin depender de los acentos y, si falta, de "/ usd" en Operación o "Dólar" en Tipo (`monedaDeFila`). Los números con punto decimal se leen tal cual (`numeroDeCelda`). Todo en `js/balanz.js`. |
+| 2 · La vista previa avisa antes de reemplazar | Hecha | "N lotes en pesos y M en dólares". Una comisión de más de 5% o un costo por unidad a más de 20 veces del precio de hoy (`lotesAbsurdos`) se avisa con el activo y no deja confirmar sin tildar "Revisé y está bien". |
+| 3 · Pruebas y cierre | Hecha | `js/pruebas_ronda8.js` (etapa 15) con un CSV inventado en UTF-8 sin BOM y en windows-1252; cómo bajar el reporte de Balanz en NOTAS.md y en el paso a paso del diálogo. |
+
+### Decisiones tomadas (para confirmar)
+- **El CSV se lee en texto (`raw`)**: ni números ni fechas los infiere XLSX. En una prueba con la versión 0.18.5 de npm, `cellDates` corría un día atrás las fechas con la zona horaria de Argentina; en texto no pasa. El .xlsx sigue leyéndose como antes.
+- **Un texto con un solo punto es un decimal** ("1.237" = 1,237, no 1237): los números del CSV de Balanz vienen con punto decimal. Los que traen coma o más de un punto siguen la regla de la app.
+- **La moneda de una fila explícita manda**: si Moneda dice "Pesos", un "/ usd" en Operación no la cambia; solo se mira Operación y Tipo cuando Moneda falta o no se entiende.
+- **No se confirma con avisos sin tildar**, aunque el aviso sea un falso positivo (por ejemplo, un CEDEAR que cambió de ratio): se tilda y sigue.
+- **Verificación pendiente**: la CDN de SheetJS (0.20.3, la que usa la app) no está accesible desde donde se desarrolló; la confirmación de la causa y de la lectura en texto se hizo con la 0.18.5 de npm. Conviene probar el CSV real una vez con la app publicada.
+
 ## Ronda 8.5 · Compras en dólares, con su equivalente en pesos
 
 Una fila en dólares mostraba el precio y los gastos solo en USD, y el prefijo solo se podía tocar con "Otro…": si el dueño compraba en pesos un CEDEAR que la app sugirió en dólares (o al revés), no había cómo cambiarlo. Sin botones ni párrafos nuevos.
