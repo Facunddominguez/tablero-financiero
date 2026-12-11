@@ -14,7 +14,8 @@ import { resolverCuenta, cuentaCierra } from './cuenta.js';
 import { fmt, aNumero } from './util.js';
 import { ultimosMovimientos, usdDe, ligadosAlEditar, conMep, compraDeFila, ventaDeFila, filaDeCompra, filaDeVenta, totalDeFila, totalesDe, equivalenteEnPesos, pasarDeMoneda, especieEnDolares } from './movimientos.js';
 import { especieD } from './precios.js';
-import { costoLoteUSD } from './finanzas.js';
+import { costoLoteUSD, costoEntradaLote } from './finanzas.js';
+import { textoDeCsv, lotesDesdeFilas, monedaDeFila, numeroDeCelda, contarMonedas, lotesAbsurdos } from './balanz.js';
 import { estaSemana, fechaRelativa, sinRepetir, MAX_LINEAS } from './semana.js';
 import { estadoPublico } from './resumen.js';
 import { ideas, nombreRegla, puedeAbrirHoy } from './ideas.js';
@@ -935,6 +936,114 @@ function etapa14() {
   ];
 }
 
+// ---------- Etapa 15 (ronda 8.6) · El CSV de Balanz con cada lote en su moneda ----------
+// Un CSV INVENTADO con las columnas del reporte de Balanz (Resultados del período → Posición final), UTF-8 sin BOM, punto decimal.
+// Ningún número es de nadie. Se lee con un lector mínimo que entrega lo mismo que XLSX con `raw` (todo texto).
+const COLUMNAS_BZ = ['Cantidad', 'Descripción', 'Fecha', 'Fecha Lote', 'Gastos', 'Moneda', 'Operación', 'Precio de compra', 'Ticker', 'Tipo', 'Dolar CCL', 'Dolar MEP', 'Dolar oficial'];
+const FILAS_BZ = [
+  // cantidad, descripción, fecha, gastos, moneda, operación, precio, ticker, tipo, mep
+  [14, 'ETF Russell 2000', '2026-03-02', 4290, 'Dólares', 'Compra / usd', 28.25, 'IWM', 'Cedears', 900],
+  [10, 'ETF S&P 500', '2026-03-02', 600, 'Pesos', 'Compra', 10000, 'SPY', 'Cedears', 900],
+  [2, 'Dividendo en acciones', '2026-06-10', 0, 'Pesos', 'Dividendo en acciones', 0, 'SPY', 'Cedears', 950],
+  [2500, 'Fondo en dólares', '2026-03-02', 0, 'Dólares', 'Suscripción', 1.05, 'FCID', 'Fondos', 900],
+  [500, 'ON en dólares', '2026-06-01', 300, 'Dólares', 'Compra / usd', 0.95, 'ON1', 'Obligaciones', 950],
+  [100, 'Acción local', '2026-06-01', 2100, 'Pesos', 'Compra', 3500, 'PAMP', 'Acciones', 950],
+  [8, 'ETF mercados emergentes', '2026-04-06', 0, '', 'Compra / usd', 9.5, 'EEM', 'Cedears', 920],
+];
+const csvBz = FILAS_BZ.map(f => [f[0], f[1], f[2], f[2], f[3], f[4], f[5], f[6], f[7], f[8], 1050, f[9], 1000].join(',')).join('\n');
+const TEXTO_BZ = COLUMNAS_BZ.join(',') + '\n' + csvBz + '\n';
+const aUtf8 = t => new TextEncoder().encode(t);
+const aWindows1252 = t => Uint8Array.from(t, c => { if (c.charCodeAt(0) > 255) throw new Error('fuera de windows-1252: ' + c); return c.charCodeAt(0); });
+// Lo que entrega XLSX.sheet_to_json de un CSV leído en texto (raw): todo texto, y las celdas vacías en null.
+const filasDeCsv = texto => {
+  const [cab, ...resto] = texto.trim().split('\n').map(l => l.split(','));
+  return resto.map(c => Object.fromEntries(cab.map((k, i) => [k, c[i] === '' ? null : c[i]])));
+};
+const lotesDe = bytes => lotesDesdeFilas(filasDeCsv(textoDeCsv(bytes)));
+
+function etapa15() {
+  const { e } = mundo({ hoy: HOY });
+  const porTicker = (lotes, t) => lotes.filter(l => l.ticker === t);
+  return [
+    ['El CSV se lee como UTF-8 con o sin BOM, y como windows-1252 si no es UTF-8: "Dólares" y "Descripción" llegan bien', async () => {
+      const sinBom = aUtf8(TEXTO_BZ), conBom = Uint8Array.from([0xEF, 0xBB, 0xBF, ...sinBom]), w1252 = aWindows1252(TEXTO_BZ);
+      igual(textoDeCsv(sinBom), TEXTO_BZ, 'UTF-8 sin BOM');
+      igual(textoDeCsv(conBom), TEXTO_BZ, 'UTF-8 con BOM (se descarta)');
+      igual(textoDeCsv(w1252), TEXTO_BZ, 'windows-1252');
+      igual(textoDeCsv(sinBom.buffer), TEXTO_BZ, 'también con un ArrayBuffer');
+      // la causa del problema: leer los bytes UTF-8 como windows-1252 (lo que hacía XLSX.read con el ArrayBuffer) mancha los acentos
+      si(new TextDecoder('windows-1252').decode(sinBom).includes('DÃ³lares'), 'sin decodificar, "Dólares" llega como "DÃ³lares"');
+    }],
+    ['La moneda sale de la columna Moneda sin depender de los acentos y, si falta, de "/ usd" en Operación o "Dólar" en Tipo', async () => {
+      for (const m of ['Dólares', 'Dolares', 'DOLARES', 'USD', 'U$S', 'u$s', 'DÃ³lares', ' Dólares ']) igual(monedaDeFila({ moneda: m }), 'USD', `"${m}" es dólares`);
+      for (const m of ['Pesos', 'PESOS', 'ARS', '$']) igual(monedaDeFila({ moneda: m, operacion: 'Compra / usd' }), 'ARS', `"${m}" es pesos aunque la operación diga usd`);
+      igual(monedaDeFila({ moneda: null, operacion: 'Compra / usd' }), 'USD', 'sin Moneda, "/ usd" en la operación');
+      igual(monedaDeFila({ moneda: '', tipo: 'Dólar' }), 'USD', 'sin Moneda, "Dólar" en el tipo');
+      igual(monedaDeFila({ moneda: '???', tipo: 'Dólar Linked' }), 'USD', 'una moneda que no se entiende cae al tipo');
+      igual(monedaDeFila({ moneda: null, operacion: 'Compra', tipo: 'Cedears' }), 'ARS', 'sin pistas, pesos');
+    }],
+    ['Un número con punto decimal se lee tal cual: "1.237621" y "1.237" no son miles; "1.234,56" sí sigue la regla de la app', async () => {
+      igual([numeroDeCelda(1.237621), numeroDeCelda('1.237621'), numeroDeCelda('1.237'), numeroDeCelda('21630.19607843'), numeroDeCelda('0'), numeroDeCelda('1e-5')], [1.237621, 1.237621, 1.237, 21630.19607843, 0, 0.00001], 'decimales con punto');
+      igual([numeroDeCelda('1.234,56'), numeroDeCelda('1.234.567'), numeroDeCelda('$ 12,5')], [1234.56, 1234567, 12.5], 'es-AR');
+      si(Number.isNaN(numeroDeCelda('')) && Number.isNaN(numeroDeCelda(null)), 'vacío es NaN');
+    }],
+    ['Cada lote del CSV queda con su moneda: IWM, el fondo y la ON en dólares; SPY, el dividendo en acciones y PAMP en pesos', async () => {
+      const { lotes, errores } = lotesDe(aUtf8(TEXTO_BZ));
+      igual(errores, [], 'sin filas salteadas'); igual(lotes.length, 7, 'siete lotes');
+      igual(lotes.map(l => [l.ticker, l.moneda]), [['IWM', 'USD'], ['SPY', 'ARS'], ['SPY', 'ARS'], ['FCID', 'USD'], ['ON1', 'USD'], ['PAMP', 'ARS'], ['EEM', 'USD']], 'moneda de cada lote (EEM, por la operación)');
+      igual(contarMonedas(lotes), { ars: 3, usd: 4 }, 'la línea de la vista previa');
+      const [iwm] = porTicker(lotes, 'IWM');
+      igual([iwm.cantidad, iwm.precio_compra, iwm.gastos, iwm.mep_dia, iwm.fecha_compra], [14, 28.25, 4290, 900, '2026-03-02'], 'IWM, tal cual está en el archivo');
+      igual(porTicker(lotes, 'FCID')[0].precio_compra, 1.05, 'el precio del fondo no se toma como miles');
+      const div = porTicker(lotes, 'SPY')[1];
+      igual([div.precio_compra, div.gastos, div.cantidad], [0, 0, 2], 'el dividendo en acciones entra con precio 0');
+    }],
+    ['Costos: C1 de una compra en dólares con gastos en pesos es razonable, y un fondo en dólares cuesta cantidad × precio', async () => {
+      const { lotes } = lotesDe(aUtf8(TEXTO_BZ)), [iwm] = porTicker(lotes, 'IWM'), [fondo] = porTicker(lotes, 'FCID'), [on] = porTicker(lotes, 'ON1');
+      cerca(costoEntradaLote(iwm), 4290 / 900 / (14 * 28.25), 1e-12, 'C1 de IWM: gastos en pesos ÷ MEP ÷ monto en dólares');
+      si(costoEntradaLote(iwm) > 0.005 && costoEntradaLote(iwm) < 0.05, `C1 de IWM razonable (${fmt.pct(costoEntradaLote(iwm), 2)}, no 1.084%)`);
+      cerca(costoLoteUSD(fondo), 2500 * 1.05, 1e-9, 'el costo en USD del fondo es cantidad × precio (sin dividir por el MEP)');
+      cerca(costoLoteUSD(on), 500 * 0.95 + 300 / 950, 1e-9, 'la ON: monto en dólares + gastos en pesos al MEP');
+      igual([costoLoteUSD(porTicker(lotes, 'SPY')[1]), costoEntradaLote(porTicker(lotes, 'SPY')[1])], [0, null], 'el dividendo en acciones no cuesta nada ni tiene comisión');
+      cerca(costoLoteUSD(porTicker(lotes, 'SPY')[0]), (10 * 10000 + 600) / 900, 1e-9, 'un lote en pesos sigue al MEP del día');
+    }],
+    ['El mismo archivo en windows-1252 se lee igual: mismos lotes, mismas monedas', async () => {
+      igual(lotesDe(aWindows1252(TEXTO_BZ)), lotesDe(aUtf8(TEXTO_BZ)), 'lotes idénticos');
+      igual(lotesDe(Uint8Array.from([0xEF, 0xBB, 0xBF, ...aUtf8(TEXTO_BZ)])), lotesDe(aUtf8(TEXTO_BZ)), 'y con BOM');
+    }],
+    ['Importado el CSV, el resultado de cada posición es razonable (el fondo en dólares, +5%; no +153.238%)', async () => {
+      const { lotes } = lotesDe(aUtf8(TEXTO_BZ));
+      const { e: despues } = mundo({ hoy: HOY, eventos: [ev83(1, { tipo: 'importar_lotes', fecha: HOY, lotes })] });
+      const p = t => despues.posiciones.find(x => x.ticker === t);
+      cerca(p('FCID').costo_usd, 2625, 1e-9, 'costo del fondo'); si(p('FCID').pnl_pct > 0 && p('FCID').pnl_pct < 0.1, `resultado del fondo razonable (${fmt.pct(p('FCID').pnl_pct)})`);
+      for (const x of despues.posiciones) si(Math.abs(x.pnl_pct) < 1, `${x.ticker} no puede dar ${fmt.pct(x.pnl_pct)}`);
+      igual(p('SPY').cantidad, 12, 'el dividendo en acciones suma a la cantidad');
+    }],
+    ['La vista previa no avisa nada con la lectura correcta; leído todo como pesos avisa los lotes en dólares', async () => {
+      const bien = lotesDe(aUtf8(TEXTO_BZ)).lotes;
+      igual(lotesAbsurdos(bien, e.posiciones), [], 'con cada lote en su moneda, nada que revisar');
+      const mal = bien.map(l => ({ ...l, moneda: 'ARS' }));
+      const avisos = lotesAbsurdos(mal, e.posiciones);
+      igual(avisos.filter(a => a.tipo === 'comision').map(a => a.ticker), ['IWM', 'ON1'], 'IWM (1.084%) y la ON: comisión de más de 5%');
+      igual(avisos.filter(a => a.tipo === 'precio').map(a => a.ticker).sort(), ['EEM', 'FCID', 'IWM', 'ON1'], 'los lotes en dólares: costo por unidad absurdo contra el precio de hoy');
+      si(avisos.every(a => /^[A-Z0-9]+: /.test(a.texto)), 'cada aviso nombra el activo');
+    }],
+    ['Avisos de la vista previa: comisión de más de 5%, costo 20 veces arriba o abajo, y un activo sin precio de hoy solo se mira por comisión', async () => {
+      const lote = (ticker, extra) => ({ ticker, cantidad: 10, fecha_compra: '2026-03-02', precio_compra: 10000, moneda: 'ARS', gastos: 0, mep_dia: 1000, ...extra });
+      const hoySPY = e.posiciones.find(p => p.ticker === 'SPY').valor_usd / e.posiciones.find(p => p.ticker === 'SPY').cantidad;
+      igual(lotesAbsurdos([lote('SPY', { gastos: 4000 })], e.posiciones), [], '4% de comisión: está bien');
+      igual(lotesAbsurdos([lote('SPY', { gastos: 6000 })], e.posiciones).map(a => a.tipo), ['comision'], '6%: se avisa');
+      igual(lotesAbsurdos([lote('SPY', { precio_compra: hoySPY * 1000 * 21 })], e.posiciones).map(a => a.tipo), ['precio'], '21 veces arriba');
+      igual(lotesAbsurdos([lote('SPY', { precio_compra: hoySPY * 1000 / 21 })], e.posiciones).map(a => a.tipo), ['precio'], '21 veces abajo');
+      igual(lotesAbsurdos([lote('SPY', { precio_compra: hoySPY * 1000 * 19 })], e.posiciones), [], '19 veces arriba: todavía no');
+      igual(lotesAbsurdos([lote('NUEVO', { precio_compra: 1 })], e.posiciones), [], 'sin precio de hoy no se compara');
+      igual(lotesAbsurdos([lote('NUEVO', { gastos: 6000 })], e.posiciones).map(a => a.tipo), ['comision'], 'pero la comisión sí');
+      igual(lotesAbsurdos([lote('SPY', { precio_compra: 0 })], e.posiciones), [], 'precio 0 (dividendo en acciones): nada');
+      igual(lotesAbsurdos([lote('SPY', { gastos: 6000 }), lote('SPY', { gastos: 9000 })], e.posiciones).length, 1, 'un aviso por activo y motivo');
+    }],
+  ];
+}
+
 export function pruebasRonda8() {
-  return [...etapa1(), ...etapa2(), ...etapa3(), ...etapa4(), ...etapa5(), ...etapa6(), ...etapa7(), ...etapa8(), ...etapa9(), ...etapa10(), ...etapa11(), ...etapa12(), ...etapa13(), ...etapa14()];
+  return [...etapa1(), ...etapa2(), ...etapa3(), ...etapa4(), ...etapa5(), ...etapa6(), ...etapa7(), ...etapa8(), ...etapa9(), ...etapa10(), ...etapa11(), ...etapa12(), ...etapa13(), ...etapa14(), ...etapa15()];
 }
