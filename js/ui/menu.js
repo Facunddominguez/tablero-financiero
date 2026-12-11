@@ -13,7 +13,7 @@ import { proponerUmbrales, PERCENTILES } from '../calibrar.js';
 import { ajustesAporteExtra } from '../clima.js';
 import { ajustesRadar } from '../ideas.js';
 import { APORTE_MINIMO_SATELITE_USD } from '../motor.js';
-import { norm, textoDeCsv, lotesDesdeFilas } from '../balanz.js';
+import { norm, textoDeCsv, lotesDesdeFilas, contarMonedas, lotesAbsurdos } from '../balanz.js';
 
 const descargar = (nombre, texto, tipo = 'application/json') => {
   const a = h('a', { href: URL.createObjectURL(new Blob([texto], { type: tipo })), download: nombre });
@@ -101,16 +101,25 @@ function importarExcel(ctx) {
         for (const l of lotes) despues[l.ticker] = (despues[l.ticker] || 0) + l.cantidad;
         const tickers = [...new Set([...Object.keys(antes), ...Object.keys(despues)])].sort();
         const cambios = tickers.filter(t => Math.abs((antes[t] || 0) - (despues[t] || 0)) > 0.005);
+        const { ars, usd } = contarMonedas(lotes), absurdos = lotesAbsurdos(lotes, e.posiciones);
+        const revisado = h('input', { type: 'checkbox', onchange: () => { confirmar.disabled = !revisado.checked; } });
+        const confirmar = boton('Confirmar y reemplazar', async () => {
+          await ctx.registrar({ tipo: 'importar_lotes', fecha: e.hoy, lotes }, { tipo: 'decision', fecha: e.hoy, texto: `Importado el Excel de Balanz: ${lotes.length} lotes, ${cambios.length} activos con cambios` });
+          d.close();
+        }, 'primario');
+        confirmar.disabled = absurdos.length > 0;
         poner(salida, 
           h('p', `${lotes.length} lotes de ${Object.keys(despues).length} activos. ${cambios.length ? `Cambian ${cambios.length}:` : 'Las cantidades coinciden con lo que ya había.'}`),
+          h('p', `${ars} ${ars === 1 ? 'lote' : 'lotes'} en pesos y ${usd} en dólares.`),
           cambios.length ? h('div.tabla-caja', h('table.tabla.compacta', h('thead', h('tr', h('th', 'Activo'), h('th.num', 'Antes'), h('th.num', 'Después'), h('th.num', 'Diferencia'))),
             h('tbody', cambios.map(t => h('tr', h('td', h('strong', t), !(t in antes) ? ' (nuevo)' : !(t in despues) ? ' (ya no está)' : ''), h('td.num', fmt.cant(antes[t] || 0)), h('td.num', fmt.cant(despues[t] || 0)), h('td.num', fmt.signo((despues[t] || 0) - (antes[t] || 0), 2))))))) : null,
           errores.length ? aviso(`Se saltearon ${errores.length} filas: ${errores.slice(0, 3).join('; ')}${errores.length > 3 ? '…' : ''}`, 'alerta') : null,
+          absurdos.length ? [
+            aviso(`Revisá antes de confirmar: ${absurdos.map(x => x.texto).join('; ')}.`, 'alerta'),
+            h('label.casilla', revisado, h('span', 'Revisé y está bien')),
+          ] : null,
           h('p.nota', 'Al confirmar se reemplazan todos los lotes y las cantidades. La caja no cambia.'),
-          h('div.acciones', boton('Cancelar', () => d.close(), 'fantasma'), boton('Confirmar y reemplazar', async () => {
-            await ctx.registrar({ tipo: 'importar_lotes', fecha: e.hoy, lotes }, { tipo: 'decision', fecha: e.hoy, texto: `Importado el Excel de Balanz: ${lotes.length} lotes, ${cambios.length} activos con cambios` });
-            d.close();
-          }, 'primario')));
+          h('div.acciones', boton('Cancelar', () => d.close(), 'fantasma'), confirmar));
       } catch (err) { poner(salida, aviso(err.message, 'mal')); }
     },
   });

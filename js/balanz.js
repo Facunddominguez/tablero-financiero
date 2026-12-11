@@ -1,6 +1,11 @@
 // Lectura del reporte de Balanz ("Resultados del período → Posición final"): del archivo a los lotes, y qué revisar antes de reemplazar.
 // Todo puro (sin DOM ni XLSX), para poder probarlo en Node con un archivo inventado.
-import { aNumero } from './util.js';
+import { aNumero, fmt } from './util.js';
+import { costoLoteUSD, costoEntradaLote } from './finanzas.js';
+
+// Una comisión de más de 5% del monto operado, o un costo por unidad a más de 20 veces del precio de hoy (arriba o abajo), merece una mirada.
+export const COMISION_MAXIMA = 0.05;
+export const DESVIO_MAXIMO = 20;
 
 export const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const minusculas = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
@@ -55,4 +60,24 @@ export function lotesDesdeFilas(filas) {
     else lotes.push(l);
   });
   return { lotes, errores };
+}
+
+export const contarMonedas = lotes => ({ ars: lotes.filter(l => l.moneda !== 'USD').length, usd: lotes.filter(l => l.moneda === 'USD').length });
+
+// Lotes que conviene mirar antes de reemplazar: [{ ticker, tipo: 'comision' | 'precio', peor, texto }], uno por activo y motivo (el peor lote).
+// `posiciones`: las valuadas (valor_usd y cantidad de hoy); un activo sin precio de hoy solo se revisa por comisión.
+export function lotesAbsurdos(lotes, posiciones = []) {
+  const hoy = Object.fromEntries(posiciones.filter(p => p.cantidad > 0 && p.valor_usd > 0).map(p => [p.ticker, p.valor_usd / p.cantidad]));
+  const peores = new Map();
+  const anotar = (l, tipo, peor, texto) => { const k = l.ticker + '|' + tipo; if (!(peores.get(k)?.peor >= peor)) peores.set(k, { ticker: l.ticker, tipo, peor, texto }); };
+  for (const l of lotes) {
+    const com = costoEntradaLote(l);
+    if (com > COMISION_MAXIMA) anotar(l, 'comision', com, `${l.ticker}: una comisión de ${fmt.pct(com)} del monto en un lote en ${l.moneda === 'USD' ? 'dólares' : 'pesos'}`);
+    const costo = costoLoteUSD(l) / l.cantidad, precio = hoy[l.ticker];
+    if (costo > 0 && precio) {
+      const veces = costo / precio, desvio = Math.max(veces, 1 / veces);
+      if (desvio > DESVIO_MAXIMO) anotar(l, 'precio', desvio, `${l.ticker}: el costo por unidad está a más de ${DESVIO_MAXIMO} veces ${veces > 1 ? 'por encima' : 'por debajo'} del precio de hoy`);
+    }
+  }
+  return [...peores.values()];
 }
