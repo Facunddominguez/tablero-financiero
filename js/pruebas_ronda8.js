@@ -12,7 +12,8 @@ import { modelo, baseReparto, repartoSimulado } from './simulacion.js';
 import { historiaCartera, rendimientoPorBloque, rendimientoPorActivo, saltosDeHistoria, sinRuedaByma, explicadoPorPrecios } from './finanzas.js';
 import { resolverCuenta, cuentaCierra } from './cuenta.js';
 import { fmt, aNumero } from './util.js';
-import { ultimosMovimientos, usdDe, ligadosAlEditar, conMep, compraDeFila, ventaDeFila, filaDeCompra, filaDeVenta, totalDeFila, totalesDe } from './movimientos.js';
+import { ultimosMovimientos, usdDe, ligadosAlEditar, conMep, compraDeFila, ventaDeFila, filaDeCompra, filaDeVenta, totalDeFila, totalesDe, equivalenteEnPesos, pasarDeMoneda, especieEnDolares } from './movimientos.js';
+import { especieD } from './precios.js';
 import { costoLoteUSD } from './finanzas.js';
 import { estaSemana, fechaRelativa, sinRepetir, MAX_LINEAS } from './semana.js';
 import { estadoPublico } from './resumen.js';
@@ -886,6 +887,54 @@ function etapa13() {
   ];
 }
 
+// ---------- Etapa 14 · Ronda 8.5: compras en dólares con su equivalente en pesos, y la moneda de cada CEDEAR ----------
+function etapa14() {
+  const { e } = mundo({ hoy: HOY }), MEP = 1000;
+  const sinEspacios = t => t.replace(/\s/g, ' ');
+  return [
+    ['Una fila en USD con precio 10,63 y MEP 1.000 muestra "≈ $ 10.630,00"; en pesos o sin monto, nada', async () => {
+      igual(sinEspacios(equivalenteEnPesos(aNumero('10,63'), 'USD', MEP)), '≈ $ 10.630,00', 'el precio en dólares, en pesos');
+      igual(sinEspacios(equivalenteEnPesos(aNumero('0,50'), 'USD', MEP)), '≈ $ 500,00', 'los gastos, en pesos');
+      igual(equivalenteEnPesos(10629.79, 'ARS', MEP), '', 'una fila en pesos no muestra nada');
+      igual([equivalenteEnPesos(0, 'USD', MEP), equivalenteEnPesos(NaN, 'USD', MEP), equivalenteEnPesos(10, 'USD', NaN)], ['', '', ''], 'sin monto o sin MEP, nada');
+      igual(sinEspacios(equivalenteEnPesos(10.63, 'USD', 1250)), '≈ $ 13.287,50', 'sigue al MEP del diálogo');
+    }],
+    ['Cambiar la moneda de un CEDEAR pasa a la otra especie con su precio y se guarda bien', async () => {
+      const d = especieD(e, 'SPY'), pos = e.posiciones.find(p => p.ticker === 'SPY');
+      igual(especieEnDolares(e, [], 'SPY'), d.especie, 'SPY tiene especie en dólares (' + d.especie + ')');
+      const enPesos = { ticker: 'SPY', moneda: 'ARS', cantidad: 2, precio: pos.precio_ars, gastos: 120 };
+      // de pesos a dólares: la especie nueva, su precio de pantalla y los gastos con el MEP
+      const aUsd = pasarDeMoneda(enPesos, 'USD', { especieUsd: d.especie, precioNuevo: d.precio_usd, esAuto: true }, MEP);
+      igual([aUsd.moneda, aUsd.especie, aUsd.precio], ['USD', d.especie, d.precio_usd], 'pasa a la especie en dólares con su precio');
+      cerca(aUsd.gastos, 0.12, 1e-12, 'los gastos, en dólares');
+      const [c] = guardar84([{ ...enPesos, ...aUsd }]);
+      igual([c.moneda, c.especie, c.precio, c.gastos], ['USD', d.especie, d.precio_usd, 120], 'se guarda en dólares, con los gastos en pesos');
+      // y de vuelta: la especie en pesos y su precio
+      const deVuelta = pasarDeMoneda({ ...enPesos, ...aUsd }, 'ARS', { especieUsd: d.especie, precioNuevo: pos.precio_ars, esAuto: true }, MEP);
+      igual([deVuelta.moneda, deVuelta.especie, deVuelta.precio], ['ARS', undefined, pos.precio_ars], 'vuelve a la especie en pesos');
+      cerca(deVuelta.gastos, 120, 1e-9, 'los gastos vuelven a los mismos pesos');
+      const [p] = guardar84([{ ...enPesos, ...deVuelta }]);
+      igual([p.moneda ?? null, p.especie ?? null, p.precio, p.gastos], [null, null, pos.precio_ars, 120], 'se guarda en pesos, sin especie');
+      // un precio escrito a mano se pasa con el MEP (no se pisa con el de pantalla)
+      const aMano = pasarDeMoneda({ ...enPesos, precio: 10630 }, 'USD', { especieUsd: d.especie, precioNuevo: d.precio_usd, esAuto: false }, MEP);
+      cerca(aMano.precio, 10.63, 1e-12, 'el precio escrito pasa a dólares con el MEP');
+      // sin precio, no se inventa uno: se precarga el de la especie, y si tampoco hay, queda vacío
+      igual(pasarDeMoneda({ ...enPesos, precio: NaN }, 'USD', { especieUsd: d.especie, precioNuevo: d.precio_usd, esAuto: false }, MEP).precio, d.precio_usd, 'precarga el de la especie');
+      si(Number.isNaN(pasarDeMoneda({ ...enPesos, precio: NaN }, 'USD', { especieUsd: d.especie, precioNuevo: NaN, esAuto: false }, MEP).precio), 'sin precio de la especie, queda vacío');
+    }],
+    ['Una acción local, una ON y un fondo no dejan cambiar la moneda; un CEDEAR sí, aunque la app no lo sugiriera en dólares', async () => {
+      for (const t of ['PAMP', 'ON1', 'FCIP', 'FCID']) igual(especieEnDolares(e, [], t), undefined, `${t} queda con su moneda`);
+      for (const t of ['SPY', 'EEM', 'NVDA']) si(especieEnDolares(e, [], t) === t + 'D', `${t} deja cambiar`);
+      // sugerido en dólares (la especie viene en la compra) y, al editar, la especie guardada en la fila
+      igual(especieEnDolares(e, [{ ticker: 'SPY', moneda: 'USD', especie: 'SPYD' }], 'SPY'), 'SPYD', 'lo sugerido en dólares');
+      igual(especieEnDolares(e, [], 'SPY', { moneda: 'USD', especie: 'SPYD' }), 'SPYD', 'lo guardado al editar');
+      // sin precios de BYMA ni sugerencia no se sabe cuál es la especie en dólares: el CEDEAR queda con su moneda
+      igual(especieEnDolares({ ...e, mercado: null }, [], 'SPY'), undefined, 'sin precios no se sabe la especie');
+      igual(especieEnDolares(e, [], ''), undefined, 'sin activo, nada');
+    }],
+  ];
+}
+
 export function pruebasRonda8() {
-  return [...etapa1(), ...etapa2(), ...etapa3(), ...etapa4(), ...etapa5(), ...etapa6(), ...etapa7(), ...etapa8(), ...etapa9(), ...etapa10(), ...etapa11(), ...etapa12(), ...etapa13()];
+  return [...etapa1(), ...etapa2(), ...etapa3(), ...etapa4(), ...etapa5(), ...etapa6(), ...etapa7(), ...etapa8(), ...etapa9(), ...etapa10(), ...etapa11(), ...etapa12(), ...etapa13(), ...etapa14()];
 }

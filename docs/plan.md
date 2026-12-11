@@ -1,5 +1,21 @@
 # Plan de trabajo por etapas
 
+## Ronda 8.5 · Compras en dólares, con su equivalente en pesos
+
+Una fila en dólares mostraba el precio y los gastos solo en USD, y el prefijo solo se podía tocar con "Otro…": si el dueño compraba en pesos un CEDEAR que la app sugirió en dólares (o al revés), no había cómo cambiarlo. Sin botones ni párrafos nuevos.
+
+| Etapa | Estado | Qué hace |
+|---|---|---|
+| 1 · El equivalente a la vista | Hecha | "≈ $ 10.630,00" en chico y en gris debajo del precio por unidad y de los gastos de una fila en dólares, con el MEP del diálogo y al escribir (`equivalenteEnPesos`). En pesos, nada. |
+| 2 · Cambiar de moneda en cualquier fila | Hecha | El prefijo se toca en todo CEDEAR con especie en dólares (`especieEnDolares`): pasa a la otra especie y precarga su precio (`pasarDeMoneda`). Acciones locales, ON y fondos, con su moneda fija. Se guarda en la moneda elegida. |
+| 3 · Pruebas y cierre | Hecha | `js/pruebas_ronda8.js` (etapa 14), captura `docs/capturas/ronda8-5-*`, notas y PR. |
+
+### Decisiones tomadas (para confirmar)
+- **Gastos en 0 no muestran equivalente** ("≈ $ 0,00" no dice nada); el lugar queda reservado para que la fila no salte al escribir.
+- **Al cambiar de moneda, los gastos se pasan con el MEP** (120 $ ↔ 0,12 USD) y un precio escrito a mano también; solo el precio precargado se reemplaza por el de la otra especie. Con "Otro…" sigue sin convertir (decisión de la 8.4).
+- **Sin especie en dólares conocida** (sin precios recientes de BYMA ni sugerencia) un CEDEAR queda con su moneda: no se inventa un código de especie.
+- **Ventas**: pueden cambiar de especie igual; el evento `venta` sigue guardándose en pesos.
+
 ## Ronda 8.4 · Precio por unidad y gastos, con el total calculado
 
 El dueño prefiere cargar el precio por unidad y los gastos como figuran en el boleto, ver el total calculado y no volver a mezclar pesos y dólares en una misma columna. Lo demás de la 8.3 se queda igual.

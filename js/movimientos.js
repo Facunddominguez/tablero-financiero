@@ -2,6 +2,7 @@
 // Puro: no toca DOM ni red. Borrar un movimiento es un evento `anular` que lo saltea (js/estado.js): los datos no se pierden.
 import { fmt } from './util.js';
 import { arsDe } from './estado.js';
+import { especieD } from './precios.js';
 
 const CLASES_COBRO = { dividendo: 'Dividendo', cupon: 'Cupón', amortizacion: 'Amortización' };
 export const TIPOS_DE_PLATA = new Set(['aporte', 'aporte_historico', 'retiro', 'compra', 'venta', 'cobro']);
@@ -56,6 +57,26 @@ export const conMep = (fuente, valor, mep) => fuente === 'ars' ? { ars: valor, u
 export function totalDeFila({ cantidad, precio, gastos, moneda }, mep, venta = false) {
   const g = gastos || 0, total = cantidad * precio + (venta ? -g : g);
   return moneda === 'USD' ? { usd: total, ars: total * mep } : { ars: total, usd: total / mep };
+}
+// Lo que vale en pesos un precio o unos gastos en dólares, para leerlo sin hacer la cuenta: "≈ $ 10.630,00". En pesos, o sin monto, no dice nada.
+export const equivalenteEnPesos = (valor, moneda, mep) => moneda === 'USD' && valor > 0 && mep > 0 ? `≈ ${fmt.ars(valor * mep, 2)}` : '';
+// La especie en dólares de un CEDEAR, si la hay: es lo que deja cambiar la moneda de su fila. Una acción local, una ON o un fondo no tienen
+// y quedan con su moneda. Sale de la fila misma (al editar), de lo sugerido o de los precios de BYMA.
+export function especieEnDolares(e, compras, ticker, op = {}) {
+  const p = e.posiciones.find(x => x.ticker === ticker), c = compras.find(x => x.ticker === ticker && x.especie);
+  return ticker && (p?.tipo === 'cedear' || c || op.especie) ? op.especie || c?.especie || especieD(e, ticker)?.especie : undefined;
+}
+// Pasar una fila de un CEDEAR de la especie en pesos a la de dólares (o al revés). Devuelve la moneda, la especie, el precio y los gastos de la fila nueva.
+//   precioNuevo: el precio de pantalla de la especie a la que se pasa; se usa si el precio de la fila estaba vacío o era el precargado (`esAuto`).
+//   Si el precio lo escribió el dueño, se pasa con el MEP: sigue siendo lo mismo, en la otra moneda. Los gastos también.
+export function pasarDeMoneda({ moneda, precio, gastos }, a, { especieUsd, precioNuevo, esAuto }, mep) {
+  const aOtra = x => a === moneda ? x : a === 'USD' ? x / mep : x * mep;
+  const sinPrecio = !(precio > 0);
+  return {
+    moneda: a, especie: a === 'USD' ? especieUsd : undefined,
+    precio: (sinPrecio || esAuto) && precioNuevo > 0 ? precioNuevo : sinPrecio ? NaN : aOtra(precio),
+    gastos: aOtra(gastos || 0),
+  };
 }
 const aPesos = (x, moneda, mep) => moneda === 'USD' ? x * mep : x;
 const enMoneda = (x, moneda, mep) => moneda === 'USD' ? x / mep : x;

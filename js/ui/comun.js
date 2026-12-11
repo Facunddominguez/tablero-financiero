@@ -1,8 +1,8 @@
 // Piezas de interfaz compartidas: diálogos, campos, medidores y el registro de compras.
 import { h, fmt, fechas, aNumero, suma, poner } from '../util.js';
-import { frescuraPrecios, avisoPrecioJusto } from '../precios.js';
+import { frescuraPrecios, avisoPrecioJusto, especieD } from '../precios.js';
 import { textoValor } from '../cuenta.js';
-import { ligadosAlEditar, conMep, compraDeFila, ventaDeFila, filaDeCompra, filaDeVenta, totalDeFila, totalesDe } from '../movimientos.js';
+import { ligadosAlEditar, conMep, compraDeFila, ventaDeFila, filaDeCompra, filaDeVenta, totalDeFila, totalesDe, equivalenteEnPesos, pasarDeMoneda, especieEnDolares } from '../movimientos.js';
 
 export function dialogo(titulo, cuerpo, { ancho, clase } = {}) {
   const d = h('dialog.dialogo' + (clase ? '.' + clase : ''), ancho ? { style: `max-width:${ancho}` } : null,
@@ -186,12 +186,16 @@ export function dialogoCompras(ctx, { titulo, compras = [], usd, externo, paso, 
     const c = sugerida(t), p = e.posiciones.find(x => x.ticker === t);
     return c ? { moneda: c.moneda === 'USD' ? 'USD' : 'ARS', especie: c.especie } : { moneda: p?.moneda === 'USD' ? 'USD' : 'ARS', especie: undefined };
   };
-  // el precio que se precarga: el sugerido y, si no hay, el de pantalla, en la moneda de la fila
+  // el precio que se precarga en la moneda de la fila: el sugerido; si no hay, el de pantalla (de la especie en dólares, si cotiza)
+  const monedaC = c => c.moneda === 'USD' ? 'USD' : 'ARS';
   const precioDe = (t, moneda) => {
-    const c = sugerida(t), p = e.posiciones.find(x => x.ticker === t);
-    if (c && !evento && (c.moneda === 'USD' ? 'USD' : 'ARS') === moneda) return c.precio;
-    return p ? (moneda === 'USD' ? p.precio_ars / mep : p.precio_ars) : NaN;
+    const c = compras.find(x => x.ticker === t && monedaC(x) === moneda), p = e.posiciones.find(x => x.ticker === t);
+    if (c && !evento) return c.precio;
+    if (moneda === 'USD') { const d = especieD(e, t); if (d) return d.precio_usd; }
+    if (p) return moneda === 'USD' ? p.precio_ars / mep : p.precio_ars;
+    return moneda === 'ARS' ? compras.find(x => x.ticker === t && x.precio_pesos > 0)?.precio_pesos ?? NaN : NaN;
   };
+  const especieUsdDe = (t, op) => t === OTRO ? undefined : especieEnDolares(e, compras, t, op);
 
   // "Aportaste": un par de campos ($ y USD) en que uno manda y el otro se calcula con el MEP.
   const pares = [];
@@ -232,11 +236,16 @@ export function dialogoCompras(ctx, { titulo, compras = [], usd, externo, paso, 
     f.precio = entrada({ value: op.precio > 0 ? fmt.campo(op.precio, 2) : '', dec: 2 });
     f.gastos = entrada({ value: fmt.campo(op.gastos > 0 ? op.gastos : 0, 2), dec: 2 });
     f.total = h('output.op-total', '—');
-    // el prefijo dice la moneda; con "Otro…" se toca para cambiar entre $ y USD (en los demás activos la fija el activo)
-    f.pref = [0, 1].map(() => h('button.prefijo', { type: 'button', onclick: () => { f.moneda = f.moneda === 'USD' ? 'ARS' : 'USD'; moneda(); alCambiar(); } }));
+    // en una fila en dólares, lo que vale en pesos el precio y los gastos (con el MEP del diálogo)
+    f.eq = [0, 1].map(() => h('small.op-eq', { 'aria-live': 'polite' }));
+    f.especieUsd = especieUsdDe(ticker, op);
+    // el prefijo dice la moneda; se toca para cambiar entre $ y USD con "Otro…" y en un CEDEAR con especie en dólares (en los demás activos la fija el activo)
+    f.pref = [0, 1].map(() => h('button.prefijo', { type: 'button', onclick: () => alternar() }));
+    const puede = () => f.sel.value === OTRO || !!f.especieUsd;
     const moneda = () => {
       const usdOp = f.moneda === 'USD', nombre = usdOp ? 'en dólares' : 'en pesos';
-      f.pref.forEach(b => { b.textContent = usdOp ? 'USD' : '$'; b.disabled = f.sel.value !== OTRO; b.title = f.sel.value === OTRO ? 'Tocá para cambiar entre $ y USD' : ''; });
+      const ayuda = !puede() ? '' : f.sel.value === OTRO ? 'Tocá para cambiar entre $ y USD' : usdOp ? 'Tocá para pasar a la especie en pesos' : `Tocá para pasar a ${f.especieUsd}, la especie en dólares`;
+      f.pref.forEach(b => { b.textContent = usdOp ? 'USD' : '$'; b.disabled = !puede(); b.title = ayuda; });
       f.precio.setAttribute('aria-label', `Precio por unidad ${nombre}`); f.gastos.setAttribute('aria-label', `Gastos ${nombre}`);
     };
     f.leer = () => ({ cantidad: aNumero(f.cant.value), precio: aNumero(f.precio.value), gastos: f.gastos.value.trim() === '' ? 0 : aNumero(f.gastos.value), moneda: f.moneda, especie: f.especie });
@@ -244,26 +253,42 @@ export function dialogoCompras(ctx, { titulo, compras = [], usd, externo, paso, 
       const x = f.leer(), ok = x.cantidad > 0 && x.precio > 0 && x.gastos >= 0;
       f.t = ok ? totalDeFila(x, mep, venta) : { ars: NaN, usd: NaN };
       f.total.textContent = Number.isFinite(f.t.ars) ? textoTotal(f.t) : '—';
+      f.eq[0].textContent = equivalenteEnPesos(x.precio, f.moneda, mep); f.eq[1].textContent = equivalenteEnPesos(x.gastos, f.moneda, mep);
     };
-    let autoPrecio = null; // el precio que se precargó solo, para cambiarlo si cambia el activo
-    const elegir = () => {
+    let autoPrecio = evento ? null : f.precio.value || null; // el precio que se precargó solo (lo sugerido), para cambiarlo si cambia el activo o la moneda
+    // `conservar`: se repinta la nota de la venta (precios nuevos) y la moneda que se eligió a mano se queda
+    const elegir = (conservar = false) => {
       f.otro.hidden = f.sel.value !== OTRO;
-      if (f.sel.value !== OTRO) Object.assign(f, monedaDe(f.sel.value)); else Object.assign(f, { moneda: 'ARS', especie: undefined });
+      if (!conservar) {
+        f.especieUsd = especieUsdDe(f.sel.value);
+        if (f.sel.value !== OTRO) Object.assign(f, monedaDe(f.sel.value)); else Object.assign(f, { moneda: 'ARS', especie: undefined });
+      }
       moneda();
       const p = f.sel.value === OTRO ? NaN : precioDe(f.sel.value, f.moneda);
       if (f.precio.value.trim() === '' || f.precio.value === autoPrecio) { autoPrecio = p > 0 ? fmt.campo(p, 2) : ''; f.precio.value = autoPrecio; }
-      if (venta && f.sel.value) poner(justo, notaVenta?.(f.sel.value, () => elegir()));
+      if (venta && f.sel.value) poner(justo, notaVenta?.(f.sel.value, () => elegir(true)));
     };
+    // en un CEDEAR, pasa a la otra especie con su precio; con "Otro…" solo cambia la unidad
+    function alternar() {
+      if (f.sel.value === OTRO) { f.moneda = f.moneda === 'USD' ? 'ARS' : 'USD'; moneda(); alCambiar(); return; }
+      if (!f.especieUsd) return;
+      const a = f.moneda === 'USD' ? 'ARS' : 'USD', esAuto = f.precio.value.trim() === '' || f.precio.value === autoPrecio;
+      const r = pasarDeMoneda(f.leer(), a, { especieUsd: f.especieUsd, precioNuevo: precioDe(f.sel.value, a), esAuto }, mep);
+      f.moneda = r.moneda; f.especie = r.especie; moneda();
+      f.precio.value = r.precio > 0 ? fmt.campo(r.precio, 2) : ''; autoPrecio = esAuto ? f.precio.value : null;
+      f.gastos.value = fmt.campo(r.gastos > 0 ? r.gastos : 0, 2);
+      alCambiar();
+    }
     f.sel.addEventListener('change', () => { elegir(); alCambiar(); });
     f.cant.addEventListener('change', () => { if (f.cant.value.trim() !== '' && aNumero(f.cant.value) === 0) quitar(f); });
     for (const c of [f.cant, f.precio, f.gastos]) c.addEventListener('input', alCambiar);
     const etq = (txt, ...hijos) => h('label.op-campo', h('span.campo-etq', txt), ...hijos);
     f.div = h('div.op',
-      h('div.op-r1', etq('Activo', f.sel, f.otro), etq('Cantidad', f.cant), etq('Precio por unidad', conPrefijo(f.pref[0], f.precio))),
-      h('div.op-r2', etq('Gastos', conPrefijo(f.pref[1], f.gastos)), h('div.op-campo', h('span.campo-etq', 'Total'), f.total)));
+      h('div.op-r1', etq('Activo', f.sel, f.otro), etq('Cantidad', f.cant), etq('Precio por unidad', conPrefijo(f.pref[0], f.precio), f.eq[0])),
+      h('div.op-r2', etq('Gastos', conPrefijo(f.pref[1], f.gastos), f.eq[1]), h('div.op-campo', h('span.campo-etq', 'Total'), f.total)));
     filas.push(f); lista.append(f.div);
     moneda(); f.actualizar();
-    if (ticker && venta) poner(justo, notaVenta?.(ticker, () => elegir()));
+    if (ticker && venta) poner(justo, notaVenta?.(ticker, () => elegir(true)));
     return f;
   }
   const quitar = f => { filas.splice(filas.indexOf(f), 1); f.div.remove(); alCambiar(); };
