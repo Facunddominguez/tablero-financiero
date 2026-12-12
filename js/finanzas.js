@@ -584,11 +584,17 @@ export function resumenPeriodo(estado, historia, per) {
     return a ? curvaPorcentual(puntos.map(p => ({ f: p.f, v: a(p.f) })), a.flujos).at(-1) : null;
   };
   const canje = canjeDe(estado);
+  // Aportes: en "desde el inicio" van todos (también el primero); en el mes o el año, los que entraron en el período.
+  const delPeriodo = historia.flujos.filter(a => (per === 'todo' || a.fecha > f0) && a.fecha <= fin);
+  // Ronda 9: tu cartera se mide con la cuenta simple: resultado = tenés − (lo que tenías al arrancar + lo que pusiste). Cada compra entra a lo que
+  // pagaste: lo estimado (el aporte implícito y la diferencia de lo reconstruido) no se suma a "pusiste". El porcentaje es resultado ÷ esa plata.
+  const pusiste = suma(delPeriodo.filter(a => !a.implicito), a => a.usd), inicio = per === 'todo' ? 0 : puntos[0].v, tenes = puntos[puntos.length - 1].v;
+  const resultado = tenes - inicio - pusiste, rendSimple = inicio + pusiste > 0 ? resultado / (inicio + pusiste) : pct[0][pct[0].length - 1];
   const filas = nombres.map((nombre, i) => {
-    const rend = pct[i][pct[i].length - 1];
+    const rend = i === 0 ? rendSimple : pct[i][pct[i].length - 1];
     const activos = sinCanje(i);
     const ganancia = i === 0
-      ? historia.ganancia[historia.ganancia.length - 1] - historia.ganancia[k]
+      ? resultado
       : usd[i][usd[i].length - 1] - usd[i][0] - suma(bench[i - 1].valorEn.flujos.filter(enTramo), a => a.usd);
     // Solo para tu cartera: en dólares, cuánto fue el dólar de los CEDEAR (el canje de cada tramo sobre lo expuesto) y cuánto el precio de tus papeles (el resto), y la plata promedio.
     const dolar = i === 0 && historia.gananciaCanje ? historia.gananciaCanje[historia.gananciaCanje.length - 1] - historia.gananciaCanje[k] : null;
@@ -600,10 +606,8 @@ export function resumenPeriodo(estado, historia, per) {
       real: inflacion ? (1 + rend) / (1 + inflacion.valor) - 1 : null,
     };
   });
-  // Aportes: en "desde el inicio" van todos (también el primero); en el mes o el año, los que entraron en el período.
-  const delPeriodo = historia.flujos.filter(a => (per === 'todo' || a.fecha > f0) && a.fecha <= fin);
   return {
-    puntos, k, nombres, usd, pct, filas, inflacion, dias, f0, bench,
+    puntos, k, nombres, usd, pct, filas, inflacion, dias, f0, bench, pusiste, inicio, tenes,
     canje: canje ? { desde: canje(f0) - 1, hasta: canje(fin) - 1 } : null,
     aportado: suma(delPeriodo, a => a.usd), implicito: suma(delPeriodo.filter(a => a.implicito), a => a.usd),
   };

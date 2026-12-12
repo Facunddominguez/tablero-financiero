@@ -2,6 +2,9 @@
 // Corren junto con js/pruebas_publicas.js. Cada etapa agrega las suyas.
 import { igual, si, cerca, mundo } from './pruebas_ronda2.js';
 import { mundoSatelites } from './pruebas_ronda5.js';
+import { fmt } from './util.js';
+import { historiaCartera, resumenPeriodo, expuestoAlCanje } from './finanzas.js';
+import { snapshotDe, registroConMovimiento } from './estado.js';
 import { aplicarEventos, valuar, empresaDe, porGrupo, NOMBRE_GRUPO, registroBase, mepDeMercado, preciosDelDia } from './estado.js';
 import { evaluarReglas, repartirAporteTotal } from './motor.js';
 import { ejemplo } from './ejemplo.js';
@@ -156,6 +159,51 @@ function etapa4() {
   ];
 }
 
+// ---------- Con tu cartera real del 11/12/2026 ----------
+// La copia de ese día está en tools/grabadas/dia_2026_12_11/ con la cartera CIFRADA (la clave no está en el repo): estas pruebas la descifran con la
+// variable TABLERO_CLAVE y, sin ella, se saltean (así corren en tu máquina y no en Actions sin el secreto).
+function etapaReal() {
+  if (!process.env.TABLERO_CLAVE) return [];
+  const D = './grabadas/dia_2026_12_11/', leerD = f => JSON.parse(readFileSync(new URL('../tools/' + D.slice(2) + f, import.meta.url), 'utf8'));
+  const cargar = async () => {
+    const { derivarClave, descifrar } = await import('./cripto.js');
+    const sobre = leerD('cartera.enc.json'), base = await descifrar(sobre, await derivarClave(process.env.TABLERO_CLAVE, sobre.salt));
+    // el aporte de USD 4.014 es del 10/12 (los boletos son de ese día) y el registro del 10/12 se rehace con él
+    const ev = base.eventos.find(e => e.tipo === 'aporte' && e.usd === 4014);
+    if (ev && ev.fecha !== '2026-12-10') {
+      const pos = new Map(valuar(aplicarEventos(base, []), {}, '2026-12-11').posiciones.map(p => [p.ticker, p]));
+      ev.fecha = '2026-12-10';
+      base.snapshots['2026-12-10'] = registroConMovimiento(base.snapshots['2026-12-10'], ev, t => pos.get(t)?.grupo, t => !!pos.get(t) && expuestoAlCanje(pos.get(t)));
+    }
+    const ext = { mercado: leerD('market.json'), historico: leerD('historico.json'), calendario: leerD('calendario.json'), insiders: leerD('insiders.json'), feriados: leerD('feriados_eeuu.json'), feriadosAr: leerD('feriados_ar.json'), supuestos: leerD('supuestos.json'), largoPlazo: leerD('largo_plazo.json'), semaforo: leerD('semaforo.json'), argentina: leerD('argentina.json'), ratios: leerD('cedear_ratios.json') };
+    const datos = aplicarEventos(base, []), e = valuar(datos, ext, '2026-12-11');
+    datos.snapshots['2026-12-11'] = snapshotDe(e);
+    return { base, ext, datos, e, H: historiaCartera(e) };
+  };
+  return [
+    ['Cartera real 11/12: el registro base del 05/11 vale USD 16.404,67 con el MEP de mercado 1.580,90', async () => {
+      const { base, ext } = await cargar(), r = registroBase(base, ext.historico);
+      cerca(r.t, 16404.67, 0.005, 'registro base'); cerca(r.mep, 1580.9, 1e-9, 'MEP');
+    }],
+    ['Cartera real 11/12: Satélites 14,7% y Renta fija 13,5% del largo plazo; YPF 12,4% avisa en R6; R5 no está al tope; la ON sigue siendo riesgo argentino', async () => {
+      const { e } = await cargar(), R = Object.fromEntries(evaluarReglas(e).map(r => [r.id, r]));
+      igual([fmt1(e.satelites_lp), fmt1(e.renta_fija_lp), fmt1(e.empresas.find(x => x.empresa === 'YPF').pct_lp)], ['14,7%', '13,5%', '12,4%'], 'satélites, renta fija, YPF');
+      igual([R.R6.nivel, R.R5.nivel], ['alerta', 'ok'], 'R6 avisa, R5 no');
+      si(e.posiciones.find(p => p.ticker === 'YM43O').grupo === 'renta_fija' && e.posiciones.find(p => p.ticker === 'YPFD').grupo === 'satelite', 'YM43O en renta fija, YPFD en satélites');
+      si(e.argentina_usd >= e.posiciones.find(p => p.ticker === 'YM43O').valor_usd, 'YM43O cuenta como riesgo argentino');
+    }],
+    ['Cartera real 11/12: Desde el inicio pusiste USD 21.843, tenés 21.630 y el resultado es −USD 213 (−1,0%), sin la diferencia por lo estimado', async () => {
+      const { e, H } = await cargar(), T = resumenPeriodo(e, H, 'todo'), f = T.filas[0];
+      cerca(T.pusiste, 21842.71, 0.01, 'pusiste'); cerca(T.tenes, 21629.70, 0.01, 'tenés'); cerca(f.ganancia, -213.01, 0.02, 'resultado');
+      igual(fmt.pctSigno(f.rend), '−1,0%', 'porcentaje sobre lo que pusiste');
+    }],
+    ['Cartera real 11/12: Diciembre al 11/12 da −USD 475', async () => {
+      const { e, H } = await cargar(); cerca(resumenPeriodo(e, H, 'mes').filas[0].ganancia, -475.03, 0.02, 'diciembre');
+    }],
+  ];
+}
+const fmt1 = x => fmt.pct(x, 1);
+
 export function pruebasRonda9() {
-  return [...etapa1(), ...etapa4(), ...etapa5()];
+  return [...etapa1(), ...etapa4(), ...etapa5(), ...etapaReal()];
 }

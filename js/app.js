@@ -6,7 +6,8 @@ import { guardarCifrado, leerCifrado, bloqueo } from './seguridad.js';
 import { sincronizar, leerRemoto, repoDeUbicacion, actualizarMercado, leerArchivosMercado, probarActions, publicarSeguimiento, DIFERIDOS } from './sync.js';
 import { seguimiento } from './seguimiento.js';
 import { eventosSenales } from './directivos.js';
-import { aplicarEventos, valuar, snapshotDe, sinRetirados, eventoRetirado, registroBase, preciosDelDia } from './estado.js';
+import { expuestoAlCanje } from './finanzas.js';
+import { aplicarEventos, valuar, snapshotDe, sinRetirados, eventoRetirado, registroBase, preciosDelDia, registroConMovimiento } from './estado.js';
 import { planificador } from './motor.js';
 import { vistaHoy } from './ui/hoy.js';
 import { vistaCartera } from './ui/cartera.js';
@@ -195,6 +196,14 @@ const ctx = {
     const ids = eventos.map(() => uid());
     eventos.forEach((e, i) => S.eventos.push({ id: ids[i], ts: ts.slice(0, -1) + String(i).padStart(3, '0') + 'Z', ...e, ...(typeof e.de === 'number' ? { de: ids[e.de] } : {}) }));
     await guardarCifrado('eventos', S.eventos, S.clave, S.sobre.salt);
+    recalcular();
+    // Un movimiento con fecha de un día que ya tiene registro: se rehace ese registro (el de hoy se rehace solo, con los precios de hoy).
+    for (const ev of eventos) {
+      const guardado = S.estado.datos.snapshots[ev.fecha];
+      if (!guardado || ev.fecha === S.estado.hoy || !['aporte', 'compra', 'retiro'].includes(ev.tipo) || ev.rehecho === false) continue;
+      const pos = new Map(S.estado.posiciones.map(p => [p.ticker, p]));
+      S.snaps[ev.fecha] = registroConMovimiento(guardado, ev, t => pos.get(t)?.grupo, t => !!pos.get(t) && expuestoAlCanje(pos.get(t)));
+    }
     recalcular(); await guardarSnapshot(); pintar();
     programarSync();
   },

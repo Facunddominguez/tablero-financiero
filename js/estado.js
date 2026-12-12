@@ -407,6 +407,23 @@ export const snapshotDe = e => {
   return { t: r(e.total_usd), lp: r(e.lp_usd), n: r(e.nucleo_usd), x: r(suma((e.posiciones || []).filter(expuestoAlCanje), p => p.valor_usd)), mep: e.mep, ccl: e.ccl };
 };
 
+// Rehace el registro de un día en el que se cargó un movimiento después de guardarlo, de la forma más simple: se le suma lo que el movimiento
+// agrega ese día, a los precios de ese día (lo que se compró vale lo que costó). Un aporte suma su monto al total y al largo plazo y sus compras
+// al núcleo y a lo expuesto al canje; un retiro lo resta. Una compra con la plata de la caja mueve caja → papeles (solo el núcleo y lo expuesto).
+export function registroConMovimiento(snap, ev, grupoDe, expuesto = () => false) {
+  const r = v => Math.round(v * 100) / 100, out = { ...snap };
+  const compras = (ev.compras || []).map(c => ({ ticker: c.ticker, usd: arsDe(c, ev.mep) / ev.mep }));
+  if (ev.tipo === 'aporte' || ev.tipo === 'compra') {
+    if (ev.tipo === 'aporte') { out.t = r(out.t + ev.usd); out.lp = r(out.lp + ev.usd); }
+    out.n = r((out.n || 0) + suma(compras.filter(c => grupoDe(c.ticker) === 'nucleo'), c => c.usd));
+    if (out.x != null) out.x = r(out.x + suma(compras.filter(c => expuesto(c.ticker)), c => c.usd));
+  } else if (ev.tipo === 'retiro') {
+    const usd = Math.abs(ev.usd);
+    out.t = r(out.t - usd); if (ev.de !== 'reserva') out.lp = r(out.lp - usd);
+  }
+  return out;
+}
+
 // Dólar MEP de mercado de un día, de la serie diaria del histórico (null si ese día no está).
 export function mepDeMercado(historico, fecha) {
   const i = historico?.fechas?.indexOf(fecha);
