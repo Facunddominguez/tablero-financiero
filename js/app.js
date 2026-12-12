@@ -14,6 +14,7 @@ import { vistaAportar } from './ui/aportar.js';
 import { vistaInformes } from './ui/informes.js';
 import { vistaRadar } from './ui/radar.js';
 import { abrirMenu } from './ui/menu.js';
+import { nuevaNavegacion } from './ui/resumen.js';
 import { necesidades, ALIAS } from './rutas.js';
 
 const VISTAS = [
@@ -388,7 +389,7 @@ async function cargarTodo(frase) {
 // ---------- marco y navegación ----------
 let principal, nav;
 function armarMarco() {
-  principal = h('main#principal', { tabindex: '-1' });
+  principal = h('main', { id: 'principal', tabindex: '-1' });
   nav = h('nav.nav', { 'aria-label': 'Secciones' });
   poner(raiz,
     h('header.barra', h('a.marca', { href: '#hoy' }, 'Tablero'), nav,
@@ -429,7 +430,7 @@ function pintar() {
   poner(principal, S.aviso ? h('p.aviso.alerta.aviso-global', S.aviso) : null, v.vista(ctx, sub));
   pintarSync(); pintarPrecios();
 }
-window.addEventListener('hashchange', () => { if (S.estado) { pintar(); window.scrollTo(0, 0); } });
+window.addEventListener('hashchange', () => { if (S.estado) { nuevaNavegacion(); pintar(); window.scrollTo(0, 0); } });
 window.addEventListener('online', () => { if (S.estado && ctx.pendientes) programarSync(); });
 
 async function iniciar() {

@@ -82,8 +82,10 @@ export function aNumero(v) {
 
 // h('div.clase', {onclick}, hijo, 'texto', [hijos]) → nodo. Nunca interpreta HTML: los datos externos entran como texto.
 export function h(sel, ...resto) {
-  const [tag, ...clases] = sel.split('.');
+  const [tagId, ...clases] = sel.split('.');
+  const [tag, id] = tagId.split('#');
   const el = document.createElement(tag || 'div');
+  if (id) el.id = id;
   if (clases.length) el.className = clases.join(' ');
   for (const r of resto.flat(Infinity)) {
     if (r == null || r === false) continue;

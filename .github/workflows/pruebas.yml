@@ -14,7 +14,7 @@ permissions:
 jobs:
   pruebas:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,9 +30,15 @@ jobs:
           node --input-type=module --check < js/pagina-pruebas.js
           node --check tools/resumen.mjs
           node --check tools/estado_dia.mjs
+          node --check tools/humo.mjs
       - name: Pruebas sin datos privados
         run: node tools/pruebas_publicas.mjs
       - name: Pruebas de alertas
         run: python tools/pruebas_alertas.py
       - name: Pruebas de mercado
         run: python tools/pruebas_mercado.py
+      - name: Humo en un navegador real (cartera de ejemplo)
+        run: |
+          npm install --no-save --prefix "$RUNNER_TEMP/pw" playwright
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+          NODE_PATH="$RUNNER_TEMP/pw/node_modules" node tools/humo.mjs
