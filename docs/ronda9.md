@@ -33,3 +33,17 @@ Etapa 5 (resto):
 - Resumen del sábado: abrir la hoja una sola vez por navegación.
 - util.h no entiende "main#principal": crea una etiqueta inválida. Usar h('main', { id: 'principal' }) o agregar soporte de #id.
 - Poner al día tools/humo.mjs y sumarlo a pruebas.yml.
+
+---
+
+## Cómo quedó (cierre de la ronda 9)
+
+Todo lo de arriba está hecho, con dos cambios de criterio que salieron de probar con la cartera real del 11/12/2026:
+
+- **"Sin explicar" son los saltos del período** (los mismos avisos de "Revisar", que se miden entre dos registros diarios seguidos), y no "lo que queda" después de sumar los bloques. Lo que queda depende de con qué precios el tablero valúa cada bloque el primer día, y con la cartera real daba falsas alarmas (−USD 177 en noviembre, sin que saliera plata). Ese resto se muestra en Por bloque como "Caja y diferencias de precio" (o "de lo estimado", si el período arranca antes del primer registro). «No» es «Fue otra cosa»: descarta los saltos y el monto queda en la ganancia.
+- **El aporte de USD 4.014 se queda el 11/12.** Moverlo al 10/12 desde la app sería una edición (anular + nuevo) y los registros de esos días ya lo tienen como está. Diciembre da −USD 475 igual; solo cambia unos USD 17 el SPY con tus mismos aportes.
+
+Además:
+- Un movimiento nuevo con fecha pasada rehace todos los registros desde esa fecha hasta ayer (no solo el de ese día) y queda anotado en `con`: así cuenta en su fecha. Una edición conserva el momento en que se cargó el original.
+- Mes y Año comparan tu largo plazo contra SPY y el núcleo ideal en %, por tiempo, cuando todo el período tiene registros diarios; si no, la cartera entera (y lo dice).
+- Los números de la cartera real (11/12/2026, con TABLERO_CLAVE): diciembre −USD 475; noviembre (desde el 05/11) −USD 186; desde el inicio −USD 213 (−1,0%), descontando inflación −USD 625 (−2,8%); SPY con tus mismos aportes USD 22.770.

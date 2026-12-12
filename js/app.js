@@ -197,12 +197,19 @@ const ctx = {
     eventos.forEach((e, i) => S.eventos.push({ id: ids[i], ts: ts.slice(0, -1) + String(i).padStart(3, '0') + 'Z', ...e, ...(typeof e.de === 'number' ? { de: ids[e.de] } : {}) }));
     await guardarCifrado('eventos', S.eventos, S.clave, S.sobre.salt);
     recalcular();
-    // Un movimiento con fecha de un día que ya tiene registro: se rehace ese registro (el de hoy se rehace solo, con los precios de hoy).
-    for (const ev of eventos) {
-      const guardado = S.estado.datos.snapshots[ev.fecha];
-      if (!guardado || ev.fecha === S.estado.hoy || !['aporte', 'compra', 'retiro'].includes(ev.tipo) || ev.rehecho === false) continue;
+    // Un movimiento nuevo con fecha pasada: se rehacen los registros desde esa fecha hasta ayer (el de hoy se rehace solo, con los precios de hoy),
+    // y cada uno anota el movimiento en `con` (así el aporte cuenta en su fecha y no el día en que se cargó, ver finanzas.js flujosVisibles).
+    // Una edición (anular + el nuevo, en la misma tanda) no rehace nada: los registros ya tenían el movimiento original.
+    if (!eventos.some(ev => ev.tipo === 'anular')) {
       const pos = new Map(S.estado.posiciones.map(p => [p.ticker, p]));
-      S.snaps[ev.fecha] = registroConMovimiento(guardado, ev, t => pos.get(t)?.grupo, t => !!pos.get(t) && expuestoAlCanje(pos.get(t)));
+      eventos.forEach((ev, i) => {
+        if (!['aporte', 'compra', 'retiro'].includes(ev.tipo) || ev.rehecho === false || !ev.fecha || ev.fecha >= S.estado.hoy) return;
+        for (const f of Object.keys(S.estado.datos.snapshots).filter(f => f >= ev.fecha && f < S.estado.hoy)) {
+          const guardado = S.snaps[f] || S.estado.datos.snapshots[f];
+          if (guardado.con?.includes(ids[i])) continue;
+          S.snaps[f] = { ...registroConMovimiento(guardado, ev, t => pos.get(t)?.grupo, t => !!pos.get(t) && expuestoAlCanje(pos.get(t))), con: [...(guardado.con || []), ids[i]] };
+        }
+      });
     }
     recalcular(); await guardarSnapshot(); pintar();
     programarSync();

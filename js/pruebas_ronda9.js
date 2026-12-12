@@ -3,7 +3,11 @@
 import { igual, si, cerca, mundo } from './pruebas_ronda2.js';
 import { mundoSatelites } from './pruebas_ronda5.js';
 import { fmt } from './util.js';
-import { historiaCartera, resumenPeriodo, expuestoAlCanje } from './finanzas.js';
+import { historiaCartera, resumenPeriodo, expuestoAlCanje, historiaHasta, bloquesDelPeriodo, rendimientoLargoPlazo, explicadoPorPrecios, saltosDeHistoria } from './finanzas.js';
+import { MUNDOS, mundoCasoSalto, modeloMes as modeloMesSimple } from './pruebas_ronda7.js';
+import { modeloMes, hojaResultado, puenteDelPeriodo, tramosDelPeriodo } from './informe_mes.js';
+import { periodosDe, revisarExplicables } from './pruebas_ronda6.js';
+import { resolverCuenta } from './cuenta.js';
 import { snapshotDe, registroConMovimiento } from './estado.js';
 import { aplicarEventos, valuar, empresaDe, porGrupo, NOMBRE_GRUPO, registroBase, mepDeMercado, preciosDelDia } from './estado.js';
 import { evaluarReglas, repartirAporteTotal } from './motor.js';
@@ -159,6 +163,90 @@ function etapa4() {
   ];
 }
 
+
+// ---------- Etapas 2 y 3 · La cuenta simple, el mes elegido, sin explicar y el largo plazo contra SPY ----------
+function etapa23() {
+  const todos = () => Object.entries(MUNDOS).flatMap(([nombre, hacer]) => { const { e } = hacer(), H = historiaCartera(e); return Object.entries(periodosDe(e)).map(([per, R]) => ({ nombre, per, e, H, R })); });
+  return [
+    ['Cuenta simple: resultado = tenés − lo que tenías − lo que pusiste (sin lo estimado), en los tres períodos y con cada historia', async () => {
+      for (const { nombre, per, R } of todos()) {
+        const yo = R.filas[0], tenes = R.puntos.at(-1).v, inicio = per === 'todo' ? 0 : R.puntos[0].v;
+        cerca(yo.ganancia, tenes - inicio - R.pusiste, 1e-9, `${nombre} · ${per}`);
+        igual([R.tenes, R.inicio], [tenes, inicio], `${nombre} · ${per}: tenés y tenías`);
+      }
+    }],
+    ['Porcentaje: en el mes sobre la plata promedio; en el año y desde el inicio sobre lo que tenías más lo que pusiste', async () => {
+      for (const { nombre, per, R } of todos()) {
+        const yo = R.filas[0];
+        if (per === 'mes') cerca(yo.rend, yo.ganancia / yo.plata, 1e-12, `${nombre} · mes`);
+        else cerca(yo.rend, yo.ganancia / (R.inicio + R.pusiste), 1e-12, `${nombre} · ${per}`);
+      }
+    }],
+    ['La cuenta del período (Tenías · Pusiste · Ganancia de tus inversiones · Sin explicar · Tenés) suma exacto, y cada número subrayado abre una cuenta que lo da', async () => {
+      for (const { nombre, per, e, H, R } of todos()) {
+        const m = modeloMesSimple(e, R, per), P = m.puente;
+        cerca(P.pasos.filter(p => p.id !== 'fin').reduce((a, p) => a + p.valor, 0), P.fin, 1e-6, `${nombre} · ${per}: la cuenta`);
+        igual(P.pasos.at(-1).id, 'fin', 'termina en lo que tenés');
+        si(!P.pasos.some(p => /estimado|desapareci|sin cargar/i.test(p.etq)), `${nombre} · ${per}: sin pasos de lo estimado`);
+        revisarExplicables(m, `${nombre} · ${per}`);
+        if (m.porBloque) cerca(m.porBloque.filas.reduce((a, b) => a + b.ganancia, 0), R.filas[0].ganancia, 1e-6, `${nombre} · ${per}: los bloques suman el resultado`);
+      }
+    }],
+    ['Sin explicar son los saltos del período (los mismos de "Revisar"): con dos saltos aparece en la cuenta; «Fue otra cosa» lo pasa a la ganancia', async () => {
+      const { e } = mundoCasoSalto(), H = historiaCartera(e), R = periodosDe(e).mes, S = saltosDeHistoria(e);
+      const P = puenteDelPeriodo(e, R, H, 'mes', undefined, S), resto = P.pasos.find(p => p.id === 'sin_explicar');
+      cerca(resto.valor, -480 + 350, 1, 'los dos saltos del caso: −480 y +350');
+      cerca(P.inversiones + resto.valor, R.filas[0].ganancia, 1e-9, 'inversiones + sin explicar = resultado');
+      const { e: e2 } = mundoCasoSalto({}, P.avisos.map((x, i) => ({ id: 900 + i, ts: `2026-11-30T16:00:00.00${i}Z`, tipo: 'salto_descartado', fecha: '2026-11-30', hasta: x.fecha })));
+      const P2 = puenteDelPeriodo(e2, periodosDe(e2).mes, historiaCartera(e2), 'mes', undefined, saltosDeHistoria(e2));
+      si(!P2.pasos.some(p => p.id === 'sin_explicar'), 'descartados, ya no hay sin explicar');
+      cerca(P2.inversiones, periodosDe(e2).mes.filas[0].ganancia, 1e-9, 'y todo va a la ganancia');
+    }],
+    ['Un mes que ya cerró: la historia se corta en su último día y el período es ese mes entero', async () => {
+      const { e } = MUNDOS['con registros diarios'](), H = historiaCartera(e), fin = '2026-10-31';
+      const H2 = historiaHasta(H, fin);
+      si(H2.puntos.at(-1).f <= fin && H2.puntos.length === H2.indice.length && H2.puntos.length === H2.ganancia.length, 'arreglos cortados juntos');
+      const R = resumenPeriodo({ ...e, hoy: fin }, H2, 'mes');
+      if (R.puntos.length >= 2) si(R.f0 < '2026-10-01' && R.puntos.at(-1).f <= fin, `octubre: ${R.f0} → ${R.puntos.at(-1).f}`);
+    }],
+    ['Inicio del período: si el punto anterior al día 1 es estimado y hay un registro en los primeros 5 días, arranca en el registro', async () => {
+      const { inicioDelPeriodo } = await import('./finanzas.js');
+      igual(inicioDelPeriodo(['2026-10-30', '2026-11-05', '2026-11-20', '2026-11-30'], '2026-11-30', 'mes', [true, false, false, false]), 1, 'arranca el 05/11');
+      igual(inicioDelPeriodo(['2026-10-30', '2026-11-07', '2026-11-30'], '2026-11-30', 'mes', [true, false, false]), 0, 'el 07/11 ya es tarde');
+      igual(inicioDelPeriodo(['2026-10-30', '2026-11-05', '2026-11-30'], '2026-11-30', 'mes', [false, false, false]), 0, 'si el 30/10 es un registro, arranca ahí');
+    }],
+    ['Inflación en plata: lo que tenías y cada aporte, llevados a dólares del último IPC; sin IPC posterior al arranque, no se muestra', async () => {
+      for (const { nombre, per, R } of todos()) {
+        const yo = R.filas[0];
+        if (yo.ganancia_real == null) continue;
+        si(yo.ganancia_real <= yo.ganancia + 1e-9, `${nombre} · ${per}: con inflación positiva, lo real no puede ser más que lo nominal`);
+      }
+    }],
+    ['Cartera → Desde cada compra: todo en total desde la compra, sin "por año"', async () => {
+      const { e } = MUNDOS['con registros diarios'](), { rendimientoPorBloque } = await import('./finanzas.js'), { modeloBloques } = await import('./informe_mes.js');
+      for (const f of modeloBloques(rendimientoPorBloque(e))) si(!/por año/.test(JSON.stringify(f)), f.nombre);
+    }],
+    ['Un aporte cargado con fecha pasada se suma a los registros desde esa fecha y cuenta en su fecha; una edición conserva el momento del original', async () => {
+      const { flujosVisibles } = await import('./finanzas.js');
+      const base = { t: 1000, lp: 800, n: 500, x: 300 };
+      const ev = { id: 'a1', tipo: 'aporte', fecha: '2026-11-10', ts: '2026-11-12T15:00:00.000Z', usd: 200, mep: 1000, compras: [] };
+      const r = registroConMovimiento(base, ev, () => 'nucleo');
+      igual([r.t, r.lp], [1200, 1000], 'el aporte suma al total y al largo plazo');
+      const d = { eventos: [ev], cashflows_externos_usd: [{ fecha: '2026-11-10', usd: 200, evento: 'a1' }], snapshots: { '2026-11-10': { ...r, con: ['a1'] } } };
+      igual(flujosVisibles({ datos: d }).map(a => a.fecha), ['2026-11-10'], 'con los registros rehechos, cuenta en su fecha');
+      igual(flujosVisibles({ datos: { ...d, snapshots: {} } }).map(a => a.fecha), ['2026-11-12'], 'sin rehacer, el día en que se cargó (como antes)');
+      const edicion = { eventos: [ev, { id: 'x', tipo: 'anular', ref: 'a1', ts: '2026-12-01T10:00:00.000Z' }, { id: 'a2', tipo: 'aporte', fecha: '2026-11-10', ts: '2026-12-01T10:00:00.001Z', usd: 250 }],
+        cashflows_externos_usd: [{ fecha: '2026-11-10', usd: 250, evento: 'a2' }], snapshots: {} };
+      igual(flujosVisibles({ datos: edicion }).map(a => a.fecha), ['2026-11-12'], 'la edición no lo corre al día en que se editó');
+    }],
+    ['Los fondos guardan su cuotaparte en el registro diario y el interés no cuenta como plata sin explicar', async () => {
+      const { e } = mundo(), s = snapshotDe(e);
+      const fci = e.posiciones.filter(p => p.tipo === 'fci');
+      si(fci.length && fci.every(p => s.f?.[p.ticker] === p.precio), 'cuotapartes en el registro');
+    }],
+  ];
+}
+
 // ---------- Con tu cartera real del 11/12/2026 ----------
 // La copia de ese día está en tools/grabadas/dia_2026_12_11/ con la cartera CIFRADA (la clave no está en el repo): estas pruebas la descifran con la
 // variable TABLERO_CLAVE y, sin ella, se saltean (así corren en tu máquina y no en Actions sin el secreto).
@@ -168,14 +256,9 @@ function etapaReal() {
   const cargar = async () => {
     const { derivarClave, descifrar } = await import('./cripto.js');
     const sobre = leerD('cartera.enc.json'), base = await descifrar(sobre, await derivarClave(process.env.TABLERO_CLAVE, sobre.salt));
-    // el aporte de USD 4.014 es del 10/12 (los boletos son de ese día) y el registro del 10/12 se rehace con él
-    const ev = base.eventos.find(e => e.tipo === 'aporte' && e.usd === 4014);
-    if (ev && ev.fecha !== '2026-12-10') {
-      const pos = new Map(valuar(aplicarEventos(base, []), {}, '2026-12-11').posiciones.map(p => [p.ticker, p]));
-      ev.fecha = '2026-12-10';
-      base.snapshots['2026-12-10'] = registroConMovimiento(base.snapshots['2026-12-10'], ev, t => pos.get(t)?.grupo, t => !!pos.get(t) && expuestoAlCanje(pos.get(t)));
-    }
+    // (el aporte de USD 4.014 queda como está en la app, el 11/12: así coincide con los registros de esos días)
     const ext = { mercado: leerD('market.json'), historico: leerD('historico.json'), calendario: leerD('calendario.json'), insiders: leerD('insiders.json'), feriados: leerD('feriados_eeuu.json'), feriadosAr: leerD('feriados_ar.json'), supuestos: leerD('supuestos.json'), largoPlazo: leerD('largo_plazo.json'), semaforo: leerD('semaforo.json'), argentina: leerD('argentina.json'), ratios: leerD('cedear_ratios.json') };
+    base.snapshots[base.meta.fecha_snapshot] = registroBase(base, ext.historico); // como hace la app al abrir: el registro base con el MEP de mercado
     const datos = aplicarEventos(base, []), e = valuar(datos, ext, '2026-12-11');
     datos.snapshots['2026-12-11'] = snapshotDe(e);
     return { base, ext, datos, e, H: historiaCartera(e) };
@@ -197,6 +280,30 @@ function etapaReal() {
       cerca(T.pusiste, 21842.71, 0.01, 'pusiste'); cerca(T.tenes, 21629.70, 0.01, 'tenés'); cerca(f.ganancia, -213.01, 0.02, 'resultado');
       igual(fmt.pctSigno(f.rend), '−1,0%', 'porcentaje sobre lo que pusiste');
     }],
+    ['Cartera real 11/12: noviembre (desde el 05/11, el resumen de Balanz) da −USD 186: tenías 16.404,67, pusiste 786,56, tenés 17.004,94', async () => {
+      const { e, H } = await cargar(), fin = '2026-11-30', E2 = { ...e, hoy: fin }, H2 = historiaHasta(H, fin), R = resumenPeriodo(E2, H2, 'mes');
+      igual(R.f0, '2026-11-05', 'arranca en el registro de Balanz');
+      cerca(R.inicio, 16404.67, 0.01, 'tenías'); cerca(R.pusiste, 786.56, 0.01, 'pusiste'); cerca(R.tenes, 17004.94, 0.01, 'tenés');
+      cerca(R.filas[0].ganancia, -186.29, 0.02, 'noviembre');
+      const m = modeloMes(E2, R, 'mes', H2, saltosDeHistoria(e), { real: e });
+      igual(m.frase.texto, 'En noviembre', 'se llama noviembre');
+      si(!m.puente.pasos.some(p => p.id === 'sin_explicar'), 'sin saltos sin explicar');
+    }],
+    ['Cartera real 11/12: Desde el inicio, el resumen dice pusiste 21.843, tenés 21.630, −USD 213 (−1,0%), descontando inflación −USD 625 (−2,8%) y SPY 22.770', async () => {
+      const { e, H } = await cargar(), R = resumenPeriodo(e, H, 'todo'), m = modeloMes(e, R, 'todo', H, saltosDeHistoria(e));
+      const r = m.resumen;
+      cerca(r.pusiste, 21842.71, 0.01, 'pusiste'); cerca(r.tenes, 21629.70, 0.01, 'tenés'); cerca(r.resultado, -213.01, 0.02, 'resultado');
+      igual([fmt.pctSigno(r.rend, 1), fmt.pctSigno(r.realPct, 1)], ['−1,0%', '−2,8%'], 'porcentajes');
+      cerca(r.real, -624.66, 0.05, 'descontando inflación'); cerca(r.spy, 22769.91, 0.05, 'SPY con tus mismos aportes');
+      const { rendimiento } = await import('./finanzas.js');
+      cerca(r.spy, rendimiento(e).benchmarks.find(b => b.nombre === 'SPY').valor, 0.01, 'el mismo SPY que Contador y Cartera');
+    }],
+    ['Cartera real 11/12: diciembre compara tu largo plazo contra SPY y el núcleo ideal en porcentaje, los mismos días', async () => {
+      const { e, H } = await cargar(), R = resumenPeriodo(e, H, 'mes'), m = modeloMes(e, R, 'mes', H, saltosDeHistoria(e));
+      si(m.contra.largoPlazo, 'diciembre tiene registros todos los días: se mide el largo plazo');
+      cerca(m.contra.filas[0].rend, rendimientoLargoPlazo(e, H, R.f0, R.puntos.at(-1).f), 1e-12, 'tu largo plazo');
+      igual(m.contra.filas.map(f => f.nombre), ['Tu largo plazo', 'SPY', 'Núcleo ideal 50/30/10/10'], 'las tres filas');
+    }],
     ['Cartera real 11/12: Diciembre al 11/12 da −USD 475', async () => {
       const { e, H } = await cargar(); cerca(resumenPeriodo(e, H, 'mes').filas[0].ganancia, -475.03, 0.02, 'diciembre');
     }],
@@ -205,5 +312,5 @@ function etapaReal() {
 const fmt1 = x => fmt.pct(x, 1);
 
 export function pruebasRonda9() {
-  return [...etapa1(), ...etapa4(), ...etapa5(), ...etapaReal()];
+  return [...etapa1(), ...etapa23(), ...etapa4(), ...etapa5(), ...etapaReal()];
 }

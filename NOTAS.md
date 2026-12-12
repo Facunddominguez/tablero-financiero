@@ -480,3 +480,12 @@ Para probar con datos reales: abrir Mes en un mes con un retiro y otro con un ap
 - Pruebas en `js/pruebas_ronda8.js` (etapa 16), con reportes inventados. Capturas en `docs/capturas/ronda8-7-*` (`tools/capturas_ronda8_7.mjs`; usa un CSV inventado y sirve para el antes y el después; `XLSX_JS` apunta a una copia local de la biblioteca porque el entorno de las capturas no baja la del CDN).
 - Comprobado en el navegador (`tools/mes_ronda8_7.mjs`, cartera inventada en 390 × 844): el mismo aporte de USD 300 cargado a mano o desde el reporte da la **misma lista de movimientos, la misma pantalla de Mes (tenías, pusiste, resultado, tenés) y la misma Cartera**; lo único distinto es el registro de lo hecho (la importación anota su decisión y deja hecho el paso Aportá). Salida en `docs/capturas/mes-comprobaciones.json`.
 - Para probar con datos reales: comprar algo en Balanz, bajar el reporte (Resultados del período → Posición final), importarlo y mirar que aparezca un renglón por fecha con lo comprado; dejar "Plata nueva" y confirmar; ⋯ → Movimientos tiene que mostrar un aporte de ese monto y Mes no tiene que cambiar contra cargarlo a mano. Importar el mismo reporte de nuevo no tiene que preguntar nada.
+
+## Ronda 9: números claros y YPF como un papel más
+
+El detalle y las decisiones están en `docs/ronda9.md`. Lo principal:
+- **La cuenta simple.** El resultado de cualquier período es lo que tenés − lo que tenías al arrancar − lo que pusiste (los aportes cargados). Lo estimado (compras sin aporte, el salto de la historia) ya no se suma a "pusiste". Desde el inicio da lo mismo en Informes, Cartera, Contador y Trimestral. El % es sobre la plata promedio en un mes y sobre lo que tenías más lo que pusiste en un año o desde el inicio.
+- **Informes → Mes:** selector ‹ mes › (del 1 al 5 abre el anterior); la cuenta en una columna (Tenías · Pusiste · Ganancia de tus inversiones · Sin explicar · Tenés); Desde el inicio con un resumen de cuatro renglones (con inflación de EE.UU.) y SPY con tus mismos aportes; Mes y Año con tu largo plazo contra SPY y el núcleo ideal.
+- **YPF:** YPFD en Satélites, YM43O en Renta fija; R6 es un tope por empresa (10% del largo plazo, acciones y bonos juntos).
+- **Datos:** el registro base se valúa con el MEP de mercado de su día; el registro del día solo se guarda con precios de ese día; los fondos guardan su cuotaparte.
+- Pruebas con tu cartera real: `TABLERO_CLAVE=… node tools/pruebas_publicas.mjs` (usa la copia cifrada de `tools/grabadas/dia_2026_12_11/`; sin la variable se saltean).

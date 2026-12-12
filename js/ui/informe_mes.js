@@ -1,6 +1,6 @@
 // Informes → Mes: un solo informe, con selector de período. Dibuja lo que arma js/informe_mes.js (puro).
 import { h, fmt, fechas, suma, poner } from '../util.js';
-import { costosAnuales, historiaCartera, resumenPeriodo, saltosDeHistoria } from '../finanzas.js';
+import { costosAnuales, historiaCartera, historiaHasta, resumenPeriodo, saltosDeHistoria } from '../finanzas.js';
 import { chip, boton, NIVEL, cargarScript, CDN, coloresSeries, signoClase, explicable, ayudaExplicable, dialogo, cuerpoHoja, abrirHoja } from './comun.js';
 import { PERIODOS, modeloMes, periodoDeshabilitado, avisoHistoria, origenResultado, partesOrigen, seriesGrafico, resumenReglas, costosMes, queSeHizo, hojasAnexo } from '../informe_mes.js';
 
@@ -139,33 +139,77 @@ function lineaRevisar(ctx, R, aviso) {
 // ---------- Lo que sigue al período ----------
 function celda(etq, valor) { return h('div', h('p.dato-etq', etq), h('p.dato-valor', valor)); }
 
-function contenidoMes(ctx, datos, per) {
-  const e = ctx.estado, d = e.datos;
-  const R = resumenPeriodo(e, datos.historia, per);
+// Ronda 9: la cuenta del período, en una columna (Tenías · Pusiste · Ganancia de tus inversiones · Sin explicar · Tenés). Cada número se toca.
+// "Sin explicar" trae qué hacer: cargar el retiro (o el aporte), ver la cuenta o decir que no (pasa a la ganancia).
+function cuentaPeriodo(ctx, M) {
+  const P = M.puente;
+  const filas = P.pasos.map(p => h('div.mes-cuenta-fila' + (p.total ? '.total' : '') + (p.alerta ? '.alerta' : ''), { dataset: { paso: p.id } },
+    h('span.mes-cuenta-etq', p.etq),
+    p.hoja ? explicable(p.id === 'resultado' || p.id === 'sin_explicar' ? color(p.valor, p.texto) : p.texto, p.hoja, { clase: 'mes-cuenta-num' }) : h('span.mes-cuenta-num', p.texto)));
+  const resto = P.pasos.find(p => p.id === 'sin_explicar');
+  // «Cargar retiro» (o aporte) con el salto más grande; «No» dice que ninguno fue plata que moviste (cada salto queda descartado y pasa a la ganancia).
+  const mayor = P.avisos[0];
+  const acciones = resto ? h('div.mes-sin-explicar.no-imprimir',
+    h('p', resto.valor < 0 ? `Entre dos registros tu cuenta bajó ${fmt.usd(Math.abs(resto.valor))} más de lo que explican los precios. ¿Sacaste plata?` : `Entre dos registros tu cuenta subió ${fmt.usd(resto.valor)} más de lo que explican los precios. ¿Pusiste plata sin cargarla?`),
+    h('div.acciones.izq',
+      boton(mayor.accion, () => ctx.menu('movimiento', mayor.cargar === 'retiro' ? { tipo: 'retiro', fecha: mayor.fecha, usd: mayor.usd, descontar: false } : { tipo: 'aporte_historico', fecha: mayor.fecha, usd: mayor.usd }), 'chico.primario'),
+      boton('Ver la cuenta', () => abrirHoja(resto.hoja), 'chico.fantasma'),
+      boton('No', () => ctx.registrar(...P.avisos.map(x => ({ tipo: 'salto_descartado', fecha: ctx.estado.hoy, hasta: x.fecha }))), 'chico.fantasma'))) : null;
+  return [h('div.mes-cuenta', { role: 'group', 'aria-label': 'La cuenta del período' }, filas), acciones];
+}
+
+// "Desde el inicio": cuatro renglones (pusiste, tenés, resultado, descontando inflación) y SPY con tus mismos aportes.
+function resumenInicio(M) {
+  const r = M.resumen, hx = M.hojas;
+  const pct = x => x == null ? '' : ` (${fmt.pctSigno(x, 1)})`;
+  return h('div.mes-resumen',
+    h('div.mes-cuenta',
+      h('div.mes-cuenta-fila', h('span.mes-cuenta-etq', 'Pusiste'), explicable(fmt.usd(r.pusiste), hx.puente_puso, { clase: 'mes-cuenta-num' })),
+      h('div.mes-cuenta-fila', h('span.mes-cuenta-etq', 'Tenés hoy'), explicable(fmt.usd(r.tenes), hx.puente_fin, { clase: 'mes-cuenta-num' })),
+      h('div.mes-cuenta-fila.total', h('span.mes-cuenta-etq', 'Resultado'), explicable(color(r.resultado, fmt.usdSigno(r.resultado) + pct(r.rend)), hx.resultado, { clase: 'mes-cuenta-num' })),
+      r.real != null ? h('div.mes-cuenta-fila', h('span.mes-cuenta-etq', 'Descontando inflación de EE.UU.'), explicable(color(r.real, fmt.usdSigno(r.real) + pct(r.realPct)), hx.resultado, { clase: 'mes-cuenta-num' })) : null),
+    r.spy != null ? h('p.mes-vs', 'Con SPY y tus mismos aportes tendrías ', explicable(fmt.usd(r.spy), hx.comparacion), ` (${fmt.usd(Math.abs(r.spy - r.tenes))} ${r.spy >= r.tenes ? 'más' : 'menos'}).`,
+      r.reservaPct != null ? ` Tu cartera incluye la reserva de emergencia (${fmt.pct(r.reservaPct, 0)} del total).` : '') : null);
+}
+
+// Mes y Año: tu largo plazo contra SPY y el núcleo ideal, en porcentaje, los mismos días.
+function contraSpy(M) {
+  const c = M.contra;
+  if (!c || M.per === 'todo') return null;
+  return h('div.mes-contra',
+    h('p.dato-etq', c.largoPlazo ? 'Tu largo plazo contra SPY, los mismos días' : 'Tu cartera contra SPY, los mismos días'),
+    h('div.mes-cuenta', c.filas.map((f, i) => h('div.mes-cuenta-fila' + (i ? '' : '.total'), h('span.mes-cuenta-etq', f.nombre),
+      explicable(color(f.rend, fmt.pctSigno(f.rend, 1)), M.hojas.comparacion, { clase: 'mes-cuenta-num' })))));
+}
+
+// El mes que se mira: el de hoy o uno que ya cerró. Para uno cerrado, la historia se corta en su último día y la fecha de "hoy" pasa a ser esa.
+const finDeMes = mes => { const [a, m] = mes.split('-').map(Number); return new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10); };
+function datosDelPeriodo(ctx, datos, per, mes) {
+  const real = ctx.estado;
+  if (per !== 'mes' || !mes || mes === real.hoy.slice(0, 7)) return { e: real, historia: datos.historia };
+  const fin = finDeMes(mes);
+  return { e: { ...real, hoy: fin, mesCerrado: true }, historia: historiaHasta(datos.historia, fin) };
+}
+
+function contenidoMes(ctx, datos, per, mes) {
+  const real = ctx.estado, d = real.datos, { e, historia } = datosDelPeriodo(ctx, datos, per, mes);
+  const R = resumenPeriodo(e, historia, per);
   if (R.puntos.length < 2) return h('p.nota', 'Todavía no hay datos de este período.');
-  const M = modeloMes(e, R, per, datos.historia, datos.saltos), hx = M.hojas, F = M.frase;
+  const M = modeloMes(e, R, per, historia, datos.saltos, { real }), hx = M.hojas, F = M.frase;
   const sube = F.ganancia < 0 ? 'baja' : 'sube';
-  const spy = M.contraSpy;
-  // "En noviembre perdiste USD 438 (−4,8% de tu plata)": los dólares y el porcentaje tienen siempre el mismo signo.
-  const frase = h('p.mes-frase.' + sube, `${F.texto} ${F.verbo} `, explicable(`USD ${fmt.num(F.usd)}`, hx.resultado),
-    F.rend == null ? null : [' (', explicable(fmt.esCero(F.rend) ? h('span.plano', fmt.pctSigno(F.rend, 1)) : fmt.pctSigno(F.rend, 1), hx.resultado), ' de tu plata)']);
-  // "En SPY, con lo mismo que tenías y tus mismos aportes, habrías ganado USD 394: USD 538 mejor que tu cartera"
-  const vs = spy ? h('p.mes-vs', `En ${spy.nombre}, ${spy.partida}, habrías ${spy.verbo} `, explicable(fmt.usd(Math.abs(spy.ganancia)), hx.comparacion),
-    spy.igual ? ': igual que tu cartera' : [': ', explicable(fmt.usd(Math.abs(spy.difUsd)), hx.comparacion), spy.abajo ? ' mejor que tu cartera' : ' peor que tu cartera']) : h('p.mes-vs', 'Sin datos de SPY para comparar.');
-  // el puente: tenías → pusiste → (sin cargar) → resultado → tenés. Cada número se toca.
-  const puente = h('p.mes-puente', M.puente.pasos.map((p, i) => [i ? ' → ' : null, `${p.etq} `, explicable(p.id === 'resultado' ? color(p.valor, p.texto) : p.texto, p.hoja)]));
-  const ajuste = M.puente.hojaAjuste;
-  if (ajuste) for (const a of ajuste.acciones) a.ejecutar = () => { if (a.id === 'aporte_viejo') ctx.menu('movimiento', 'aporte_historico'); else location.hash = 'informes/contador'; };
-  const aviso = avisoHistoria(e, datos.historia);
+  // "En noviembre perdiste USD 186 (−1,1%)": la cuenta simple, tenés − tenías − pusiste; el porcentaje, en la hoja.
+  const frase = M.per === 'todo' ? null : h('p.mes-frase.' + sube, `${F.texto} ${F.verbo} `, explicable(`USD ${fmt.num(F.usd)}`, hx.resultado),
+    F.rend == null ? null : [' (', explicable(fmt.esCero(F.rend) ? h('span.plano', fmt.pctSigno(F.rend, 1)) : fmt.pctSigno(F.rend, 1), hx.resultado), ')']);
+  const inflacion = M.per === 'todo' || F.real == null ? null : h('p.mes-vs', 'Descontando inflación de EE.UU.: ', explicable(color(F.real, `${fmt.usdSigno(F.real)} (${fmt.pctSigno(F.realPct, 1)})`), hx.resultado));
 
   // ----- lo que no sigue al período: reglas, costos -----
-  const reglas = resumenReglas(ctx.plan.reglas), C = costosMes(costosAnuales(e), d.reglas.find(x => x.id === 'C3'));
+  const reglas = resumenReglas(ctx.plan.reglas), C = costosMes(costosAnuales(real), d.reglas.find(x => x.id === 'C3'));
   const hechos = queSeHizo(e, R);
   const lineaReglas = h('p.mes-linea' + (reglas.n ? '.alerta' : '.ok'), h('span', reglas.linea), reglas.n ? [' ', h('a.enlace', { href: '#informes/trimestral' }, 'Ver')] : null);
-  // (la alerta de la regla C3 y los 12 meses están en la hoja: así la línea suma menos números a la pantalla)
   const lineaCostos = h('p.mes-linea', 'Costos del último año: ', explicable(fmt.usd(C.usd, 2), C.hoja), ' (', explicable(fmt.pct(C.pct, 2), C.hoja), ')');
   return [
-    frase, puente, vs, lineaRevisar(ctx, M.revisar, aviso),
+    M.per === 'todo' ? resumenInicio(M) : [frase, inflacion, cuentaPeriodo(ctx, M), contraSpy(M)],
+    lineaRevisar(ctx, M.revisar, null),
     sec('Evolución', graficoMes(R)),
     seccionPorBloque(M.porBloque),
     hechos.total ? sec('Qué se hizo', h('ul.lista-simple', hechos.lista.map(x => h('li', `${fmt.fecha(x.fecha)} · ${x.texto}`)))) : null,
@@ -175,9 +219,18 @@ function contenidoMes(ctx, datos, per) {
   ];
 }
 
+// Los meses que se pueden mirar (del primer dato a hoy) y el de entrada: del 1 al 5 de cada mes, el anterior (el que se quiere revisar).
+export function mesesDelInforme(hoy, primero) {
+  const meses = [];
+  for (let m = primero.slice(0, 7); m <= hoy.slice(0, 7); m = fechas.mes(fechas.sumar(m + '-28', 5))) meses.push(m);
+  const actual = hoy.slice(0, 7), anterior = meses[meses.length - 2];
+  return { meses, inicial: Number(hoy.slice(8, 10)) <= 5 && anterior ? anterior : actual };
+}
+
 export function informeMes(ctx) {
   const e = ctx.estado, datos = datosRendimiento(e), apagado = periodoDeshabilitado(e, datos.historia);
-  let per = 'mes';
+  const { meses, inicial } = mesesDelInforme(e.hoy, datos.historia.puntos[0]?.f || e.hoy);
+  let per = 'mes', mes = inicial;
   const cuerpo = h('div.mes-cuerpo');
   // Año deshabilitado (mide lo mismo que Desde el inicio): no hace nada al tocarlo y la nota con el motivo aparece recién entonces.
   const nota = h('p.nota.no-imprimir.periodo-apagado', { role: 'status', hidden: true });
@@ -188,12 +241,25 @@ export function informeMes(ctx) {
     botones.forEach((b, i) => b.setAttribute('aria-pressed', String(PERIODOS[i][0] === per)));
     dibujar();
   } }, t));
-  const dibujar = () => poner(cuerpo, contenidoMes(ctx, datos, per));
+  // ‹ noviembre de 2026 ›: solo en Mes
+  const nombreMes = m => { const t = fmt.mes(m + '-01'); return t[0].toUpperCase() + t.slice(1); };
+  const etqMes = h('span.selector-mes-etq', { 'aria-live': 'polite' });
+  const mover = paso => { const i = meses.indexOf(mes) + paso; if (i >= 0 && i < meses.length) { mes = meses[i]; dibujar(); } };
+  const antes = h('button.icono', { type: 'button', 'aria-label': 'Mes anterior', onclick: () => mover(-1) }, '‹');
+  const despues = h('button.icono', { type: 'button', 'aria-label': 'Mes siguiente', onclick: () => mover(1) }, '›');
+  const selector = h('div.selector-mes.no-imprimir', antes, etqMes, despues);
+  const dibujar = () => {
+    selector.hidden = per !== 'mes';
+    etqMes.textContent = nombreMes(mes);
+    antes.disabled = meses.indexOf(mes) <= 0; despues.disabled = meses.indexOf(mes) >= meses.length - 1;
+    poner(cuerpo, contenidoMes(ctx, datos, per, mes));
+  };
   dibujar();
   return h('article.informe.informe-mes',
     h('header.informe-cab.solo-imprimir', h('h1', 'Informe del mes'), h('p', `al ${fmt.fecha(e.hoy)}`)),
     ayudaExplicable(),
     h('div.conmutador.chico.no-imprimir', { role: 'group', 'aria-label': 'Período' }, botones),
+    selector,
     nota,
     cuerpo);
 }

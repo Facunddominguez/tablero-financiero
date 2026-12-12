@@ -404,7 +404,10 @@ export function valuar(datos, ext = {}, hoy = fechas.hoy()) {
 // x = lo que está en CEDEARs y acciones locales (lo que se mueve con el canje).
 export const snapshotDe = e => {
   const r = v => Math.round(v * 100) / 100;
-  return { t: r(e.total_usd), lp: r(e.lp_usd), n: r(e.nucleo_usd), x: r(suma((e.posiciones || []).filter(expuestoAlCanje), p => p.valor_usd)), mep: e.mep, ccl: e.ccl };
+  // ronda 9: la cuotaparte de cada fondo ese día (`f`), para que el interés de los fondos en pesos no parezca plata sin explicar
+  const fondos = Object.fromEntries((e.posiciones || []).filter(p => p.tipo === 'fci' && p.precio > 0).map(p => [p.ticker, p.precio]));
+  return { t: r(e.total_usd), lp: r(e.lp_usd), n: r(e.nucleo_usd), x: r(suma((e.posiciones || []).filter(expuestoAlCanje), p => p.valor_usd)), mep: e.mep, ccl: e.ccl,
+    ...(Object.keys(fondos).length ? { f: fondos } : {}) };
 };
 
 // Rehace el registro de un día en el que se cargó un movimiento después de guardarlo, de la forma más simple: se le suma lo que el movimiento

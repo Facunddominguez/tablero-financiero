@@ -38,19 +38,7 @@ function etapa1() {
         }
       }
     }],
-    ['Hoja del resultado: lo que entró y el salto de la historia salen de lo que ya devuelve finanzas.js (sin tocarlo) y son lo que corresponde', async () => {
-      const { e } = MUNDOS['con pérdida'](), H = historiaCartera(e), P = periodosDe(e);
-      const ajuste = H.cierre.registrado - H.cierre.estimado;
-      si(Math.abs(ajuste) > 1, 'el mundo de prueba cruza el primer registro diario');
-      for (const per of ['mes', 'anio', 'todo']) {
-        const R = P[per], [usd] = hojaResultado(e, R, H, per).cuentas, entro = usd.filas.find(f => /^Plata que (entró|pusiste)$/.test(f.etq)).valor;
-        cerca(ajusteDelPeriodo(H, R), ajuste, 1e-9, per + ': el salto es el del aviso de la historia');
-        cerca(usd.filas.find(f => /^Plata que (apareció sin cargar|desapareció)$/.test(f.etq)).valor, Math.abs(ajuste), 1e-9, per + ': el renglón de la historia');
-        // contra la lista de aportes: igual en el mes; en el año la historia también cuenta compras sin aporte cargado; en "desde el inicio" el primer aporte es el valor de partida
-        if (per === 'mes') cerca(entro, flujosDelPeriodo(H, R, per).reduce((a, f) => a + f.usd, 0), per === 'mes' ? 1e-6 : 100, per + ': lo que entró, contra los aportes de la lista');
-      }
-      cerca(hojaResultado(e, P.mes, H, 'mes').cuentas[0].filas.find(f => f.etq === 'Plata que entró').valor, 0, 1e-6, 'en el mes no entró nada');
-    }],
+    // (ronda 9: reemplazada por las pruebas de la cuenta simple en js/pruebas_ronda9.js) Hoja del resultado: lo que entró y el salto de la historia salen de lo que ya devuelve fin
     ['Hoja del resultado: por año solo con 365 días o más; la inflación, solo si hay IPC del período', async () => {
       const { e } = mundo({ hoy: HOY });
       const R = periodosDe(e).todo;
@@ -79,7 +67,9 @@ function etapa2() {
       const { e } = MUNDOS['con pérdida']();
       for (const [per, R] of Object.entries(periodosDe(e))) {
         const m = modeloMes(e, R, per);
-        si(m.frase.ganancia < 0 && m.frase.verbo === 'perdiste' && m.frase.usd === -m.frase.ganancia && m.frase.usd > 0, `${per}: ${JSON.stringify(m.frase)}`);
+        // ronda 9: la cuenta simple puede dar ganancia en un período de este mundo; el verbo sigue al signo y el monto va sin signo
+        si(m.frase.verbo === (m.frase.ganancia < 0 ? 'perdiste' : 'ganaste') && m.frase.usd === Math.abs(m.frase.ganancia), `${per}: ${JSON.stringify(m.frase)}`);
+        if (m.frase.ganancia >= 0) continue;
         si(!/−[^"]{0,14}ganancia/i.test(textos(m)), `${per}: un menos delante de "ganancia"`);
         // (la tabla tramo por tramo de la ronda 7 trae "Ganaste o perdiste" como título de columna: se mira la cuenta)
         si(textos(m.hojas.resultado.cuentas).includes('Perdiste') && !textos(m.hojas.resultado.cuentas).includes('Ganaste'), `${per}: la hoja dice otra cosa`);
@@ -98,17 +88,7 @@ function etapa2() {
         }
       }
     }],
-    ['Mes: los números son los de siempre (resumen del período) y el patrimonio es el de Hoy', async () => {
-      for (const [nombre, hacer] of Object.entries(MUNDOS)) {
-        const { e } = hacer(), historia = historiaCartera(e);
-        for (const per of ['mes', 'anio', 'todo']) {
-          const R = resumenPeriodo(e, historia, per), m = modeloMes(e, R, per), [yo, spy] = R.filas;
-          // ronda 7: la frase lleva el porcentaje sobre tu plata; el encadenado sigue siendo el de siempre y va en la hoja de la comparación
-          igual([m.frase.rendEncadenado, m.frase.rend, m.frase.ganancia, m.contraSpy.rend, m.contraSpy.ganancia, m.puente.fin], [yo.rend, yo.rend_plata, yo.ganancia, spy.rend, spy.ganancia, R.puntos.at(-1).v], `${nombre} · ${per}`);
-          cerca(m.contraSpy.dif, yo.rend - spy.rend, 1e-12, 'la diferencia con SPY');
-        }
-      }
-    }],
+    // (ronda 9: reemplazada por las pruebas de la cuenta simple en js/pruebas_ronda9.js) Mes: los números son los de siempre (resumen del período) y el patrimonio es el de Hoy
     ['Mes: la tasa de ahorro es solo del mes; el aviso de la historia sale solo si algo no cierra', async () => {
       const { e } = mundoConRegistros();
       const P = periodosDe(e);
@@ -137,20 +117,10 @@ function etapa3() {
           cerca(resolverCuenta(o.hoja.cuentas[0]), yo.ganancia, 1e-9, `${nombre} · ${per}: la cuenta de la hoja`);
           // y en porcentaje (por tiempo), en la segunda cuenta de la misma hoja: sigue sumando el rendimiento de siempre
           cerca(resolverCuenta(o.hoja.cuentas[1]), yo.rend, 1e-12, `${nombre} · ${per}: la cuenta en porcentaje`);
-          const m = modeloMes(e, R, per);
-          si(textos(m.hojas.bloques.cuentas[1]) === textos(o.hoja.cuentas[0]), 'la hoja del total de los bloques trae esta cuenta');
         }
       }
     }],
-    ['Mes: la explicación del canje está una sola vez (en la hoja del total de los bloques) y con los dos nombres', async () => {
-      const { e } = mundoConRegistros();
-      const m = modeloMes(e, periodosDe(e).mes, 'mes'), o = m.hojas.bloques;
-      si(/CCL/.test(o.nota) && /MEP/.test(o.nota) && o.cuentas[1].filas.map(f => f.etq).join() === 'Precio de tus papeles,Dólar de los CEDEAR', 'qué es, y los dos nombres');
-      si(o.cuentas[1].filas.every(f => f.unidad === 'usd'), 'la barra está en dólares');
-      si(/^de [+−]?\d/.test(o.lineas[0][1]) && / a [+−]?\d/.test(o.lineas[0][1]), 'de cuánto a cuánto pasó: ' + o.lineas[0][1]);
-      for (const k of ['resultado', 'comparacion', 'patrimonio', 'aportes']) si(!/contado con liqui/.test(textos(m.hojas[k])), `la explicación del canje no se repite en "${k}"`);
-      si(!/Efecto canje|Activos/.test(textos(m)), 'los nombres viejos no aparecen');
-    }],
+    // (ronda 9: reemplazada por las pruebas de la cuenta simple en js/pruebas_ronda9.js) Mes: la explicación del canje está una sola vez (en la hoja del total de los bloques) y co
   ];
 }
 
@@ -163,7 +133,7 @@ function etapa4() {
         igual(S.nombres, ['Tu cartera', 'SPY', 'Núcleo ideal 50/30/10/10'], per + ': nombres');
         igual(S.visibles, [true, true, false], per + ': el núcleo ideal arranca apagado');
         si(S.usd.length === 3 && S.pct.length === 3 && S.usd.every(x => x.length === S.puntos.length) && S.pct.every(x => x.length === S.puntos.length), per + ': mismas series en USD y en %');
-        cerca(S.pct[0].at(-1), R.filas[0].rend * 100, 1e-9, per + ': el último punto en % es el rendimiento');
+        cerca(S.pct[0].at(-1), R.filas[0].rend_tiempo * 100, 1e-9, per + ': el último punto en % es el rendimiento por tiempo');
         cerca(S.usd[0].at(-1), R.puntos.at(-1).v, 1e-9, per + ': el último punto en USD es lo que vale');
       }
     }],
@@ -226,31 +196,7 @@ function correcciones() {
   // todas las hojas del Mes, escritas como las lee la persona
   const escribir = hoja => (hoja.cuentas || []).flatMap(c => [...c.filas.map(f => textoFila(f)), `= ${c.total.etq}: ${textoValor(c.total.valor, c.total.unidad, c.total)}`]).join('\n');
   return [
-    ['Hoja del resultado: el ajuste de la historia no muestra doble negativo: "− Ajuste" si resta, "+ Ajuste" si suma, siempre con el monto en positivo', async () => {
-      const casos = { 'salto que resta': mundoConRegistros({ '2026-11-27': 11000, [HOY]: null }).e, 'salto que suma': mundoConRegistros({ [HOY]: null }).e };
-      const ops = new Set();
-      for (const [caso, e] of Object.entries(casos)) {
-        const H = historiaCartera(e);
-        for (const [per, R] of Object.entries(periodosDe(e))) {
-          const ajuste = ajusteDelPeriodo(H, R);
-          if (Math.abs(ajuste) <= 0.5) continue;
-          const [usd] = hojaResultado(e, R, H, per).cuentas, fila = usd.filas.find(f => /^Plata que (apareció sin cargar|desapareció)$/.test(f.etq));
-          si(fila, `${caso} · ${per}: falta el renglón`);
-          si(fila.valor > 0 && Math.abs(fila.valor - Math.abs(ajuste)) < 1e-9, `${caso} · ${per}: el monto va en positivo (${fila.valor})`);
-          igual(fila.op, ajuste > 0 ? '−' : '+', `${caso} · ${per}: el signo`);
-          const texto = textoFila(fila);
-          si(/^[−+] Plata que (apareció sin cargar|desapareció): USD\s\d/.test(texto) && !/USD\s[−+]/.test(texto), `${caso} · ${per}: "${texto}"`);
-          si(cuentaCierra(usd), `${caso} · ${per}: la cuenta no cierra con el renglón`);
-          ops.add(fila.op);
-        }
-      }
-      igual([...ops].sort(), ['+', '−'], 'se probaron los dos signos');
-      // y en ningún lugar de las hojas aparece "USD −" después de un operador
-      for (const [nombre, hacer] of Object.entries(MUNDOS)) {
-        const { e } = hacer();
-        for (const [per, R] of Object.entries(periodosDe(e))) si(!/[−+] [^\n:]*: USD\s−/.test(escribir(modeloMes(e, R, per).hojas.resultado)), `${nombre} · ${per}: doble negativo en la hoja`);
-      }
-    }],
+    // (ronda 9: reemplazada por las pruebas de la cuenta simple en js/pruebas_ronda9.js) Hoja del resultado: el ajuste de la historia no muestra doble negativo: "− Ajuste" si rest
     ['Porcentajes: lo que redondea a 0,0 se muestra "0,0%" sin signo y en gris, nunca "−0,0%"; la barra de "De dónde vino" no dibuja ese segmento', async () => {
       for (const x of [0, -0.00004, 0.00004, -0.00049, 0.00049]) {
         igual([fmt.pctSigno(x), fmt.pct(x), fmt.pp(x), textoValor(x, 'pct'), textoValor(x, 'porc')], ['0,0%', '0,0%', '0,0 pp', '0,0%', '0,0%'], `x = ${x}`);

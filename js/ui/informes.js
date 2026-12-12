@@ -123,14 +123,14 @@ function trimestral(ctx) {
   const T = resumenPeriodo(e, historia, 'todo');
   const br = brechaAportes(e);
   const [yo, spy] = T.filas || [];
-  const tasa = f => f.anual ?? f.rend, cual = T.dias >= 365 ? 'por año' : `en total desde el ${fmt.fecha(T.f0)}`;
   const sat = e.posiciones.filter(p => p.grupo === 'satelite');
   const fuera = sat.filter(p => { const b = d.objetivos_por_activo[p.ticker]?.banda; return b && (p.pct_lp < b[0] || p.pct_lp > b[1]); });
   const item = (bien, titulo, detalle) => h('li', h('span.' + (bien ? 'sube' : 'baja'), bien ? '✓' : '!'), h('div', h('strong', titulo), h('small', detalle)));
   const t = Math.ceil(fechas.nMes(e.hoy) / 3);
   return hoja('Revisión trimestral', `T${t} ${fechas.anio(e.hoy)} · al ${fmt.fecha(e.hoy)}`,
     sec('Checklist', h('ul.checklist',
-      item(spy && yo.rend >= spy.rend, 'Benchmark', spy ? `Desde el inicio, tu cartera rinde ${fmt.pctSigno(tasa(yo))} ${cual} y SPY, con los mismos aportes, ${fmt.pctSigno(tasa(spy))}.${br.relevante ? ' Ojo: puede faltar cargar aportes.' : ''}` : 'Sin datos de benchmark todavía.'),
+      // Ronda 9: la misma cuenta que Informes → Desde el inicio (lo que tenés contra lo que pusiste) y SPY con tus mismos aportes, en dólares
+      item(spy && T.puntos.at(-1).v >= T.usd[1].at(-1), 'Benchmark', spy ? `Desde el inicio ${yo.ganancia < 0 ? 'perdiste' : 'ganaste'} ${fmt.usd(Math.abs(yo.ganancia))} (${fmt.pctSigno(yo.rend, 1)} de lo que pusiste). Con SPY y los mismos aportes tendrías ${fmt.usd(T.usd[1].at(-1))}, ${fmt.usd(Math.abs(T.usd[1].at(-1) - T.puntos.at(-1).v))} ${T.usd[1].at(-1) >= T.puntos.at(-1).v ? 'más' : 'menos'}.${br.relevante ? ' Ojo: puede faltar cargar aportes.' : ''}` : 'Sin datos de benchmark todavía.'),
       item(!R.C3?.activa, 'Costos', `${fmt.pct(c.pct, 2)} del patrimonio medio en los últimos 12 meses (${fmt.usd(c.usd, 2)}).`),
       item(!fuera.length && R.R5?.nivel === 'ok', 'Satélites', `${fuera.length ? `Fuera de su banda: ${fuera.map(p => `${p.ticker} ${fmt.pct(p.pct_lp)}`).join(', ')}. ` : 'Todos dentro de su banda. '}En total son ${fmt.pct(e.satelites_lp)} de largo plazo${R.R5 && R.R5.nivel !== 'ok' ? ` (regla ${nombreRegla(e, 'R5')} ${NIVEL[R.R5.nivel][0].toLowerCase()}: los satélites no reciben aportes)` : ''}.`),
       item(true, 'Watchlist', `${(d.watchlist || []).length} nombres en seguimiento. ${R.R7?.activa ? `Bloqueada por la regla ${nombreRegla(e, 'R7')}: solo observación.` : 'Habilitada: primera compra de hasta el % de tu largo plazo que dice la tabla.'}`))),
