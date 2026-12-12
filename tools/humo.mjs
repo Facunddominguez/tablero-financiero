@@ -25,6 +25,7 @@ await prueba('Hoy: pasos con "Detalle", tres líneas de "Para saber" a lo sumo y
   requiere(lineas >= 1 && lineas <= 3, lineas + ' líneas');
   requiere(await pagina.locator('.paso-detalle').count() >= 1, 'sin Detalle');
   requiere(await pagina.locator('.indicadores.compactos .indicador').count() === 3, 'indicadores');
+  requiere((await pagina.locator('.indicadores.compactos .indicador-etq').allTextContents()).join() === 'Núcleo,Emergencia,Satélites', 'el tercer medidor es Satélites');
   requiere(!/Reglas que mandan hoy/i.test(t), 'las reglas siguen en Hoy');
 });
 await prueba('Hoy: "Detalle" abre el precio justo y la hora de los precios', async () => {
@@ -46,22 +47,27 @@ await prueba('Radar: pide noticias y directivos recién al abrirlo y muestra una
   requiere(await pagina.locator('.empresas .empresa-fila').count() >= 1, 'sin filas por empresa');
   requiere(await pagina.locator('.noticias-grupo').first().locator(':scope > ul > li.noticia').count() <= 2, 'más de 2 noticias a la vista');
 });
-await prueba('Radar: el resumen del sábado abre desde #radar/resumen y se puede marcar como leído', async () => {
+await prueba('Radar: el resumen del sábado abre una sola vez desde #radar/resumen, no se reabre al redibujar y se marca como leído', async () => {
   await ir('radar/resumen');
-  requiere(await pagina.locator('details.resumen-semana[open]').count() === 1, 'no abrió');
+  requiere(await pagina.locator('dialog[open] .resumen-semana').count() === 1, 'no abrió');
+  await pagina.keyboard.press('Escape'); await pagina.waitForTimeout(300);
+  await pagina.getByRole('button', { name: 'Tu cartera' }).click(); await pagina.getByRole('button', { name: 'Ideas' }).click(); await pagina.getByRole('button', { name: 'Tu cartera' }).click();
+  await pagina.waitForTimeout(600);
+  requiere(await pagina.locator('dialog[open] .resumen-semana').count() === 0, 'se reabrió sola');
+  await pagina.locator('.resumen-linea button').click(); await pagina.waitForTimeout(300);
   await pagina.getByRole('button', { name: 'Marcar como leído' }).click();
   await pagina.waitForTimeout(700);
-  requiere(await pagina.locator('details.resumen-semana').count() === 0, 'sigue el resumen');
+  requiere(await pagina.locator('.resumen-linea').count() === 0, 'sigue el resumen');
 });
-await prueba('Radar: "Ver más señales", watchlist y predicciones se arman al abrirlas', async () => {
+await prueba('Radar: Ideas, seguidas sin comprar y predicciones se arman al abrirlas', async () => {
   await ir('radar');
-  await pagina.getByText('Ver más señales').click();
-  await pagina.waitForTimeout(500);
-  requiere(/sin CEDEAR|Compras en grupo/i.test(await pagina.locator('.vista.radar').innerText()), 'sin señales de más');
-  await pagina.getByText(/Watchlist ·/).click();
-  await pagina.waitForSelector('text=Máx. inicial', { timeout: 10000 });
-  requiere(pedidos().includes('data/argentina.json'), 'la watchlist debía pedir argentina.json para la simulación');
-  await pagina.getByText('Predicciones y carteras fantasma').click();
+  await pagina.getByRole('button', { name: 'Ideas' }).click(); await pagina.waitForTimeout(500);
+  requiere(/Empresas que todavía no tenés/i.test(await pagina.locator('.vista.radar').innerText()), 'sin ideas');
+  await pagina.getByText('Cuánto cabe y cuándo').click();
+  await pagina.waitForSelector('text=La primera compra de cada nombre', { timeout: 10000 });
+  requiere(pedidos().includes('data/argentina.json'), '"Cuánto cabe" debía pedir argentina.json para la simulación');
+  await pagina.getByRole('button', { name: 'Tu cartera' }).click(); await pagina.waitForTimeout(400);
+  await pagina.getByText('Predicciones').first().click();
   await pagina.waitForSelector('text=Qué tan bien predecís', { timeout: 10000 });
 });
 await prueba('Nombres viejos de pestañas: mensual, rendimiento, anual y diario', async () => {
@@ -85,6 +91,7 @@ await prueba('Cartera y Proyección andan', async () => {
 });
 await prueba('Menú: dos grupos y "Fuentes y fechas" trae lo que necesita', async () => {
   await ir('hoy');
+  await pagina.keyboard.press('Escape'); await pagina.waitForTimeout(200);
   await pagina.click('button.mas');
   const t = await pagina.locator('dialog[open]').innerText();
   requiere(/CARGAR/i.test(t) && /AJUSTES/i.test(t), 'grupos');

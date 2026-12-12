@@ -177,9 +177,11 @@ function etapa3() {
         // la proyección "si los precios no cambian" no cuenta los pagos de la ON: acá se sacan para comparar
         const { e } = mundo({ ajustar: x => { x.datos.supuestos = QUIETO; x.datos.perfil.ingreso_mensual_usd = ingreso; x.ext.calendario = { flujos: [] }; } });
         const sim = simular(e, { escenarios: 50 }), pr = proyeccion(e);
-        for (const id of ['nucleo', 'satelites', 'ypf']) {
+        for (const id of ['nucleo', 'satelites']) {
           const h = sim.hitos[id];
-          si(pr[id] && h.m50 === pr[id].meses && h.f50 === pr[id].fecha, `${id} con ${ingreso}: ${h.m50} (${h.f50}) contra ${pr[id]?.meses} (${pr[id]?.fecha})`);
+          // sin proyección (null) es que ya se cumple: el hito dice 0 meses
+          if (!pr[id]) si(h.cumplida && h.m50 === 0, `${id} con ${ingreso}: ya se cumple pero el hito dice ${h.m50}`);
+          else si(h.m50 === pr[id].meses && h.f50 === pr[id].fecha, `${id} con ${ingreso}: ${h.m50} (${h.f50}) contra ${pr[id]?.meses} (${pr[id]?.fecha})`);
           si(h.m10 === h.m50 && h.m90 === h.m50 && h.en12 === (h.m50 <= 12 ? 1 : 0) && h.en24 === (h.m50 <= 24 ? 1 : 0), JSON.stringify(h));
         }
         for (const a of sim.anios) { cerca(a.p50, e.total_usd + pr.aporte * a.anios * 12, 0.01, `patrimonio a ${a.anios}`); cerca(a.p10, a.p90, 1e-6, 'sin dispersión'); cerca(a.aportado, a.p50, 0.01, 'aportado'); }

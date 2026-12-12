@@ -316,9 +316,8 @@ function etapa7() {
       igual(sim.modelo.pagos.map(p => [p.mes, p.usd, p.fin]), [[2, 20, false], [4, 500, true]], 'solo lo futuro de lo que tenés');
       // El cupón no crea plata: sale de la ON (517,50 → 497,50) y entra al núcleo. Al vencer devuelve 500 (la par).
       cerca(sim.anios[0].p50, e.total_usd + 12 * sim.aporte + (500 - (517.5 - 20)), 0.01, 'a un año');
-      si(sim.hitos.ypf.m50 === 4 && sim.hitos.ypf.m90 === 4, 'YPF queda en su objetivo cuando vence: ' + JSON.stringify(sim.hitos.ypf));
+      si(sim.modelo.pagos.at(-1).fin && sim.modelo.pagos.at(-1).mes === 4, 'al vencer sale la ON');
       const sin = simular(bono([]), { escenarios: 3 });
-      si(sin.hitos.ypf.m50 == null || sin.hitos.ypf.m50 > 4, 'sin vencimiento tarda más');
       si(sin.modelo.pagos.length === 0, 'sin calendario no se inventa');
     }],
     ['Clima: las condiciones financieras (NFCI) se muestran con su lectura', async () => {

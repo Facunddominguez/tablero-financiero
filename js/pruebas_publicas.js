@@ -19,6 +19,7 @@ import { pruebasRonda5 } from './pruebas_ronda5.js';
 import { pruebasRonda6 } from './pruebas_ronda6.js';
 import { pruebasRonda7 } from './pruebas_ronda7.js';
 import { pruebasRonda8 } from './pruebas_ronda8.js';
+import { pruebasRonda9 } from './pruebas_ronda9.js';
 
 const cerca = (a, b, tol, que) => { if (!(Math.abs(a - b) <= tol)) throw new Error(`${que}: dio ${a}, esperado ≈ ${b}`); };
 
@@ -419,10 +420,10 @@ export function pruebasPublicas() {
       cerca(yo.efecto_canje, 0, 1e-12, 'tu cartera'); cerca(spy.efecto_canje, 1.05 / 1.02 - 1, 1e-9, 'SPY con CEDEARs');
     }],
 
-    ['Radar: una acción local se reconoce por su ADR (PAMP → PAM) y el bloque YPF por YPF', async () => {
+    ['Radar: una acción local se reconoce por su ADR (PAMP → PAM) y una ON por la empresa que tenga cargada (YM43O → YPF)', async () => {
       const m = tickersPropios([
         { ticker: 'PAMP', subyacente: 'PAMP', grupo: 'satelite' },
-        { ticker: 'YM43O', grupo: 'ypf', bloque: 'satelite_ypf' },
+        { ticker: 'YM43O', grupo: 'renta_fija', bloque: 'renta_fija_ars', empresa: 'YPF' },
         { ticker: 'SPY', subyacente: 'SPY', grupo: 'nucleo' },
       ]);
       if (m.get('PAM') !== 'PAMP') throw new Error('PAM no apunta a PAMP');
@@ -661,5 +662,6 @@ export function pruebasPublicas() {
     ...pruebasRonda6(),
     ...pruebasRonda7(),
     ...pruebasRonda8(),
+    ...pruebasRonda9(),
   ];
 }

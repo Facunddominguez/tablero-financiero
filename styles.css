@@ -667,3 +667,18 @@ dialog.dialogo.hoja-abajo { margin: auto auto 0; width: 100%; max-width: 34rem; 
 .compra-nueva .aporta .op-eq { font-size: .72rem; white-space: nowrap; }
 .acciones.apiladas-chico { flex-direction: column; align-items: stretch; gap: .6rem; }
 .acciones.apiladas-chico .enlace { justify-self: center; text-align: center; font-size: .85rem; color: var(--tinta-2); }
+
+/* Ronda 9: la cuenta del período en una columna, el resumen de Desde el inicio y el selector de mes */
+.mes-cuenta { display: grid; gap: 0; margin: .6rem 0 .4rem; max-width: 26rem; font-variant-numeric: tabular-nums; }
+.mes-cuenta-num { font-family: var(--f-num); }
+.mes-cuenta-fila { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: .38rem 0; border-bottom: 1px solid var(--linea); }
+.mes-cuenta-fila.total { font-weight: 600; border-bottom: none; border-top: 2px solid var(--tinta); }
+.mes-cuenta-fila.alerta .mes-cuenta-etq { color: var(--alerta); }
+.mes-cuenta-num { white-space: nowrap; }
+.mes-sin-explicar { background: var(--alerta-suave); border-radius: 10px; padding: .6rem .75rem; margin: .4rem 0 .8rem; max-width: 26rem; }
+.mes-sin-explicar p { margin: 0 0 .5rem; }
+.mes-contra { margin: .8rem 0; }
+.mes-resumen .mes-cuenta-fila.total { border-top: 2px solid var(--tinta); }
+.selector-mes { display: flex; align-items: center; gap: .5rem; margin: .5rem 0 .2rem; }
+.selector-mes-etq { min-width: 11rem; text-align: center; font-weight: 600; }
+.selector-mes[hidden] { display: none; }

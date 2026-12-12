@@ -91,7 +91,7 @@ export const REFERENCIAS = { NVDA: 'SMH', MELI: 'EEM', YPF: 'ARGT', YPFD: 'ARGT'
 export function contraReferencia(e) {
   const hist = e.historico, ultimo = hist?.fechas?.at(-1), mapa = { ...REFERENCIAS, ...e.datos.referencias };
   const faltan = new Set();
-  const filas = e.posiciones.filter(p => (p.grupo === 'satelite' || p.grupo === 'ypf') && (p.tipo === 'cedear' || p.tipo === 'accion_ar')).map(p => {
+  const filas = e.posiciones.filter(p => p.grupo === 'satelite' && (p.tipo === 'cedear' || p.tipo === 'accion_ar')).map(p => {
     const serie = ultimo ? serieDeTicker(e, p.subyacente || p.ticker) || serieDeTicker(e, p.ticker) : null;
     const referencia = mapa[p.ticker] || mapa[serie] || 'SPY';
     if (!serie) faltan.add(comoPedirlo(e, p.ticker));

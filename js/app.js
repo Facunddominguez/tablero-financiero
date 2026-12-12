@@ -6,7 +6,8 @@ import { guardarCifrado, leerCifrado, bloqueo } from './seguridad.js';
 import { sincronizar, leerRemoto, repoDeUbicacion, actualizarMercado, leerArchivosMercado, probarActions, publicarSeguimiento, DIFERIDOS } from './sync.js';
 import { seguimiento } from './seguimiento.js';
 import { eventosSenales } from './directivos.js';
-import { aplicarEventos, valuar, snapshotDe, sinRetirados, eventoRetirado } from './estado.js';
+import { expuestoAlCanje } from './finanzas.js';
+import { aplicarEventos, valuar, snapshotDe, sinRetirados, eventoRetirado, registroBase, preciosDelDia, registroConMovimiento } from './estado.js';
 import { planificador } from './motor.js';
 import { vistaHoy } from './ui/hoy.js';
 import { vistaCartera } from './ui/cartera.js';
@@ -14,6 +15,7 @@ import { vistaAportar } from './ui/aportar.js';
 import { vistaInformes } from './ui/informes.js';
 import { vistaRadar } from './ui/radar.js';
 import { abrirMenu } from './ui/menu.js';
+import { nuevaNavegacion } from './ui/resumen.js';
 import { necesidades, ALIAS } from './rutas.js';
 
 const VISTAS = [
@@ -56,12 +58,11 @@ const persistir = (k, v) => guardarCifrado(k, v, S.clave, S.sobre.salt).catch(()
 
 async function guardarSnapshot() {
   const base = S.base.meta.fecha_snapshot;
-  if (!S.estado.datos.snapshots[base]) {
-    const limpio = clon(S.base); limpio.eventos = [];
-    S.snaps[base] = snapshotDe(valuar(aplicarEventos(limpio), {}, base));
-  }
-  // Solo con precios de mercado: con los del archivo base el punto del día quedaría corrido (si no cargó el mercado).
-  if (S.estado.precios?.origen === 'mercado') S.snaps[S.estado.hoy] = snapshotDe(S.estado);
+  // El registro base se valúa con el MEP de mercado de ese día; si quedó guardado con el del resumen, se rehace.
+  const guardado = S.estado.datos.snapshots[base], nuevo = !guardado || S.ext.historico ? registroBase(S.base, S.ext.historico) : null;
+  if (nuevo && (!guardado || (S.ext.historico && guardado.mep !== nuevo.mep))) S.snaps[base] = nuevo;
+  // Solo con precios de ese mismo día: con los del archivo base o los de ayer el punto del día quedaría corrido.
+  if (preciosDelDia(S.estado)) S.snaps[S.estado.hoy] = snapshotDe(S.estado);
   S.estado.datos.snapshots = { ...S.estado.datos.snapshots, ...S.snaps };
   await persistir('snapshots', S.snaps);
 }
@@ -195,6 +196,21 @@ const ctx = {
     const ids = eventos.map(() => uid());
     eventos.forEach((e, i) => S.eventos.push({ id: ids[i], ts: ts.slice(0, -1) + String(i).padStart(3, '0') + 'Z', ...e, ...(typeof e.de === 'number' ? { de: ids[e.de] } : {}) }));
     await guardarCifrado('eventos', S.eventos, S.clave, S.sobre.salt);
+    recalcular();
+    // Un movimiento nuevo con fecha pasada: se rehacen los registros desde esa fecha hasta ayer (el de hoy se rehace solo, con los precios de hoy),
+    // y cada uno anota el movimiento en `con` (así el aporte cuenta en su fecha y no el día en que se cargó, ver finanzas.js flujosVisibles).
+    // Una edición (anular + el nuevo, en la misma tanda) no rehace nada: los registros ya tenían el movimiento original.
+    if (!eventos.some(ev => ev.tipo === 'anular')) {
+      const pos = new Map(S.estado.posiciones.map(p => [p.ticker, p]));
+      eventos.forEach((ev, i) => {
+        if (!['aporte', 'compra', 'retiro'].includes(ev.tipo) || ev.rehecho === false || !ev.fecha || ev.fecha >= S.estado.hoy) return;
+        for (const f of Object.keys(S.estado.datos.snapshots).filter(f => f >= ev.fecha && f < S.estado.hoy)) {
+          const guardado = S.snaps[f] || S.estado.datos.snapshots[f];
+          if (guardado.con?.includes(ids[i])) continue;
+          S.snaps[f] = { ...registroConMovimiento(guardado, ev, t => pos.get(t)?.grupo, t => !!pos.get(t) && expuestoAlCanje(pos.get(t))), con: [...(guardado.con || []), ids[i]] };
+        }
+      });
+    }
     recalcular(); await guardarSnapshot(); pintar();
     programarSync();
   },
@@ -388,7 +404,7 @@ async function cargarTodo(frase) {
 // ---------- marco y navegación ----------
 let principal, nav;
 function armarMarco() {
-  principal = h('main#principal', { tabindex: '-1' });
+  principal = h('main', { id: 'principal', tabindex: '-1' });
   nav = h('nav.nav', { 'aria-label': 'Secciones' });
   poner(raiz,
     h('header.barra', h('a.marca', { href: '#hoy' }, 'Tablero'), nav,
@@ -429,7 +445,7 @@ function pintar() {
   poner(principal, S.aviso ? h('p.aviso.alerta.aviso-global', S.aviso) : null, v.vista(ctx, sub));
   pintarSync(); pintarPrecios();
 }
-window.addEventListener('hashchange', () => { if (S.estado) { pintar(); window.scrollTo(0, 0); } });
+window.addEventListener('hashchange', () => { if (S.estado) { nuevaNavegacion(); pintar(); window.scrollTo(0, 0); } });
 window.addEventListener('online', () => { if (S.estado && ctx.pendientes) programarSync(); });
 
 async function iniciar() {

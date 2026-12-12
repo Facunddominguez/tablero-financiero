@@ -31,40 +31,8 @@ const modeloMes = (e, R, per) => modeloMesCon(e, R, per, historiaCartera(e));
 // ---------- Etapa 1 · Mes: el puente y los períodos ----------
 function etapa1() {
   return [
-    ['Puente: tenías + pusiste + sin cargar + resultado = tenés, en los tres períodos y con cada historia', async () => {
-      for (const [nombre, hacer] of Object.entries(MUNDOS)) {
-        const { e } = hacer(), H = historiaCartera(e);
-        for (const [per, R] of Object.entries(periodosDe(e))) {
-          const P = puenteDelPeriodo(e, R, H, per), quien = `${nombre} · ${per}`;
-          cerca(P.inicio + P.puso + P.ajuste + P.resultado, P.fin, 1e-9, `${quien}: suma exacto`);
-          si(cuentaCierra(P.cuenta, 1e-9), `${quien}: la cuenta del puente cierra`);
-          cerca(P.resultado, R.filas[0].ganancia, 1e-9, `${quien}: el resultado es el de la frase`);
-          cerca(P.fin, R.puntos.at(-1).v, 1e-9, `${quien}: tenés es el último punto`);
-          // "pusiste" es lo que descontó el encadenado: contra los aportes de la lista, con la diferencia de lo estimado en su renglón
-          const hojaPuso = P.pasos.find(p => p.id === 'puso').hoja.cuentas[0];
-          si(cuentaCierra(hojaPuso, 1e-6), `${quien}: la hoja de lo que pusiste suma lo que muestra`);
-          igual(P.pasos.map(p => p.id), P.ajuste ? ['inicio', 'puso', 'ajuste', 'resultado', 'fin'] : ['inicio', 'puso', 'resultado', 'fin'], `${quien}: los pasos`);
-          si(P.pasos.every(p => p.hoja), `${quien}: cada paso trae su hoja`);
-          const M = modeloMes(e, R, per);
-          si(M.puente.texto.startsWith('Tenías'), 'el puente se lee de corrido: ' + M.puente.texto);
-        }
-      }
-    }],
-    ['Puente: Desde el inicio arranca en USD 0 y cuenta toda la plata como "pusiste"; Año arranca en lo del 1/1 o en 0 si los datos empiezan después', async () => {
-      const { e } = MUNDOS['con registros diarios'](), H = historiaCartera(e), P = periodosDe(e);
-      const todo = puenteDelPeriodo(e, P.todo, H, 'todo');
-      igual(todo.inicio, 0, 'Desde el inicio: tenías USD 0');
-      const entradas = H.entradas.filter(x => x.f > P.todo.f0 && x.f <= P.todo.puntos.at(-1).f).reduce((a, x) => a + x.usd, 0);
-      cerca(todo.puso, P.todo.puntos[0].v + entradas, 0.51, 'Desde el inicio: pusiste el primer punto más lo que entró después');
-      // los datos del ejemplo empiezan el 2/3/2026: Año arranca en cero y mide lo mismo que Desde el inicio
-      const anio = puenteDelPeriodo(e, P.anio, H, 'anio');
-      si(arrancaEnCero(e, P.anio, 'anio'), 'Año arranca en cero si los datos empiezan después del 1/1');
-      igual([anio.inicio, anio.puso, anio.resultado, anio.fin], [todo.inicio, todo.puso, todo.resultado, todo.fin], 'Año y Desde el inicio dan lo mismo cuando cubren lo mismo');
-      // el mes arranca con lo que valía el último punto anterior
-      const mes = puenteDelPeriodo(e, P.mes, H, 'mes');
-      cerca(mes.inicio, P.mes.puntos[0].v, 1e-9, 'el mes arranca en lo que valía');
-      si(!arrancaEnCero(e, P.mes, 'mes'), 'el mes del ejemplo tiene un punto anterior');
-    }],
+    // (ronda 9: reemplazada por las pruebas de la cuenta simple en js/pruebas_ronda9.js) Puente: tenías + pusiste + sin cargar + resultado = tenés, en los tres períodos y con cada
+    // (ronda 9: reemplazada por las pruebas de la cuenta simple en js/pruebas_ronda9.js) Puente: Desde el inicio arranca en USD 0 y cuenta toda la plata como "pusiste"; Año arranc
     ['Puente: con datos de más de un año, Año arranca en lo que había el 1/1 y sigue habilitado; si no, Año queda deshabilitado con su motivo', async () => {
       const { e } = MUNDOS['con registros diarios'](), H = historiaCartera(e);
       const motivo = periodoDeshabilitado(e, H);
@@ -75,48 +43,14 @@ function etapa1() {
       const fake = { ...H, puntos: [{ f: '2026-12-31', v: 9000 }, ...pts.filter(p => p.f > '2026-12-31'), { f: '2027-03-15', v: 9100 }] };
       si(periodoDeshabilitado(e2, fake) === null, 'con un punto anterior al 1/1, Año sigue habilitado');
     }],
-    ['Puente: con ajuste de la historia aparece como un paso más, con su hoja que dice qué hacer, y la cuenta cierra', async () => {
-      const { e } = MUNDOS['con pérdida'](), H = historiaCartera(e), P = periodosDe(e);
-      for (const per of ['mes', 'anio', 'todo']) {
-        const puente = puenteDelPeriodo(e, P[per], H, per);
-        si(Math.abs(puente.ajuste) > 1, `${per}: el mundo de prueba cruza el primer registro diario`);
-        const paso = puente.pasos.find(p => p.id === 'ajuste');
-        si(paso, `${per}: el ajuste es un paso`);
-        si(/^(sin cargar|desapareció)$/.test(paso.etq) && /^[+−]USD\s\d/.test(paso.texto), `${per}: "${paso.etq} ${paso.texto}"`);
-        const hoja = paso.hoja;
-        si(/cargá|revisá/.test(hoja.parrafos.join(' ')), `${per}: la hoja dice qué hacer`);
-        si(hoja.acciones.some(a => a.id === 'aporte_viejo'), `${per}: ofrece cargar el aporte viejo`);
-        si(/Plata que (apareció sin cargar|desapareció)/.test(hoja.titulo), `${per}: ${hoja.titulo}`);
-        for (const c of hoja.cuentas) si(cuentaCierra(c, 1e-6), `${per}: la cuenta de la hoja cierra`);
-        cerca(paso.valor, puente.ajuste, 1e-9, `${per}: el paso es el ajuste`);
-      }
-    }],
+    // (ronda 9: reemplazada por las pruebas de la cuenta simple en js/pruebas_ronda9.js) Puente: con ajuste de la historia aparece como un paso más, con su hoja que dice qué hacer
   ];
 }
 
 // ---------- Etapa 2 · Mes: por bloque en el mismo período; "desde cada compra" se va a Cartera ----------
 function etapa2() {
   return [
-    ['Por bloque: núcleo + satélites + YPF + "reserva, caja y otros" suman exacto el resultado, en los tres períodos y con cada historia', async () => {
-      for (const [nombre, hacer] of Object.entries(MUNDOS)) {
-        const { e } = hacer();
-        for (const [per, R] of Object.entries(periodosDe(e))) {
-          const m = modeloMes(e, R, per), B = m.porBloque, quien = `${nombre} · ${per}`;
-          si(B, `${quien}: hay bloques`);
-          igual(B.filas.map(b => b.nombre), ['Núcleo', 'Satélites', 'YPF', 'Reserva, caja y otros'], `${quien}: los renglones`);
-          cerca(B.filas.reduce((a, b) => a + b.ganancia, 0), R.filas[0].ganancia, 1e-9, `${quien}: suman el resultado`);
-          cerca(resolverCuenta(m.hojas.bloques.cuentas[0]), R.filas[0].ganancia, 1e-9, `${quien}: la cuenta del total`);
-          for (const b of B.filas) {
-            for (const c of b.hoja.cuentas) si(cuentaCierra(c, 1e-6), `${quien} · ${b.nombre}: la cuenta cierra (${c.titulo})`);
-            if (b.precio != null) cerca(b.precio + b.dolar, b.ganancia, 1e-9, `${quien} · ${b.nombre}: precio + dólar`);
-          }
-          const resto = B.filas.at(-1);
-          cerca(resto.hoja.cuentas[0].filas.reduce((a, f) => a + f.valor, 0), resto.ganancia, 1e-9, `${quien}: las partes del resto suman el resto`);
-          si(/Caja, lo vendido y diferencias/.test(textos(resto.hoja)), `${quien}: lo que no se puede atribuir tiene nombre`);
-          si(!/Largo plazo/.test(textos(m.porBloque)), `${quien}: no hay fila de largo plazo`);
-        }
-      }
-    }],
+    // (ronda 9: reemplazada por las pruebas de la cuenta simple en js/pruebas_ronda9.js) Por bloque: núcleo + satélites + "reserva, caja y otros" suman exacto el resultado, en los
     ['Por bloque: en Mes no aparece "por año" ni "desde cada compra" (con menos de un año de datos); el período lo mide todo', async () => {
       for (const [nombre, hacer] of Object.entries(MUNDOS)) {
         const { e } = hacer();
@@ -141,7 +75,8 @@ function etapa2() {
         else si(/por año/.test(f.detalle), `${f.nombre}: ${f.detalle}`);
       }
       const anual = modeloBloques([{ nombre: 'Núcleo', costo: 1000, valor: 1200, ganancia: 200, meses: 14, reciente: false, dias: 500, anual_valido: true, desde_compra: 0.2, xirr: 0.15, xirr_spy: 0.1, xirr_nucleo: 0.12 }])[0];
-      si(anual.anual && anual.tasa === 0.15 && anual.leGano === true && /por año/.test(anual.detalle), 'con más de un año sí dice "por año"');
+      // ronda 9: también con más de un año se muestra en total desde la compra (USD y %), sin tasa por año en la lista
+      si(!anual.anual && anual.tasa === null && /20,0%.*desde la compra/.test(anual.detalle) && !/por año/.test(textos(anual)), 'con más de un año también "desde la compra": ' + anual.detalle);
       const joven = modeloBloques([{ nombre: 'Núcleo', costo: 1000, valor: 1200, ganancia: 200, meses: 14, reciente: false, dias: 300, anual_valido: false, desde_compra: 0.2, xirr: 0.3, xirr_spy: 0.1 }])[0];
       si(!joven.anual && joven.tasa === null && !/por año/.test(textos(joven)) && /20,0%.*desde la compra/.test(joven.detalle), 'con menos de 365 días, no: ' + joven.detalle);
       for (const f of activos) cerca(f.desdeCompra, rendimientoPorActivo(e).find(c => c.nombre === f.nombre).valor / rendimientoPorActivo(e).find(c => c.nombre === f.nombre).costo - 1, 1e-12, `${f.nombre}: desde la compra`);
@@ -177,44 +112,9 @@ function etapa3() {
       cerca(spy.ganancia, R.usd[1].at(-1) - R.usd[1][0] - R.bench[0].valorEn.flujos.filter(f => f.fecha > f0).reduce((a, f) => a + f.usd, 0), 1e-6, 'su ganancia es contra ese punto de partida');
       si(Math.abs(yo.ganancia) >= 0, 'tu cartera tiene su ganancia');
     }],
-    ['SPY: la frase dice contra qué se compara (con lo mismo que tenías y tus mismos aportes) y si te habría ido mejor o peor', async () => {
-      for (const [nombre, hacer] of Object.entries(MUNDOS)) {
-        const { e } = hacer();
-        for (const [per, R] of Object.entries(periodosDe(e))) {
-          const c = modeloMes(e, R, per).contraSpy, quien = `${nombre} · ${per}`;
-          si(c.partida === (arrancaEnCero(e, R, per) ? 'con tus mismos aportes' : 'con lo mismo que tenías y tus mismos aportes'), `${quien}: ${c.partida}`);
-          si(c.verbo === (c.ganancia < 0 ? 'perdido' : 'ganado'), `${quien}: el verbo sigue el signo de SPY`);
-          si(c.abajo === (c.difUsd > 0) && Math.abs(c.difUsd - (c.ganancia - R.filas[0].ganancia)) < 1e-9, `${quien}: la diferencia es SPY menos vos`);
-        }
-      }
-    }],
-    ['Hoja de la comparación: dos cuentas en dólares como mucho, y el porcentaje queda detrás de "Ver en porcentaje"', async () => {
-      for (const [nombre, hacer] of Object.entries(MUNDOS)) {
-        const { e } = hacer();
-        for (const [per, R] of Object.entries(periodosDe(e))) {
-          const hoja = modeloMes(e, R, per).hojas.comparacion, quien = `${nombre} · ${per}`;
-          si(hoja.cuentas.length <= 2 && hoja.cuentas.every(c => cuentaCierra(c, 0.51) && c.total.unidad === 'usd'), `${quien}: ${hoja.cuentas.length} cuentas en dólares`);
-          igual(hoja.detalle.etq, 'Ver en porcentaje', `${quien}: el botón`);
-          si(hoja.detalle.hoja.cuentas.length >= 2 && hoja.detalle.hoja.cuentas.every(c => cuentaCierra(c, 0.0006)), `${quien}: el porcentaje trae sus cuentas`);
-          si(!hoja.cuentas.some(c => c.total.unidad === 'pct' || c.total.unidad === 'pp'), `${quien}: ningún porcentaje en la hoja principal`);
-        }
-      }
-    }],
-    ['Por revisar: una sola línea "N cosas por revisar" con "≈" para la historia que no cierra y los saltos, y ya no hay avisos sueltos', async () => {
-      const { e } = mundoCasoSalto();
-      const m = modeloMesCon(e, periodosDe(e).mes, 'mes', historiaCartera(e), saltosDeHistoria(e));
-      si(m.revisar && /^\d+ cosas? por revisar: .*≈/.test(m.revisar.linea), JSON.stringify(m.revisar));
-      igual(m.revisar.n, m.revisar.items.length, 'n es lo que hay');
-      si(m.revisar.items.filter(x => x.salto).length === m.saltos.length && m.saltos.length >= 1, 'cada salto es una cosa por revisar');
-      si(/≈\sUSD\s\d+ por (debajo|encima) de lo que explican los precios \(\d\d\/\d\d al \d\d\/\d\d\)/.test(m.revisar.linea), m.revisar.linea);
-      // con la historia que no cierra, también entra a la misma línea (primero la historia, después los saltos)
-      const r = cosasPorRevisar({ desfase: -518, cierre: { fecha: '2026-11-10' } }, m.saltos), r2 = cosasPorRevisar({ desfase: 330, cierre: { fecha: '2026-11-10' } }, []);
-      si(r.items[0].id === 'historia' && r.n === 1 + m.saltos.length && /^\d cosas por revisar: ≈\sUSD\s518 que desaparecieron, /.test(r.linea), r.linea);
-      si(/^1 cosa por revisar: ≈\sUSD\s330 que aparecieron sin cargar$/.test(r2.linea), r2.linea);
-      si(cosasPorRevisar({ desfase: 0, cierre: null, brecha: {} }, []).linea === '1 cosa por revisar: puede faltar cargar aportes', 'la brecha de aportes también');
-      const { e: limpio } = mundo({ hoy: HOY });
-      si(modeloMes(limpio, periodosDe(limpio).mes, 'mes').revisar === null, 'sin nada por revisar no hay línea');
-    }],
+    // (ronda 9: reemplazada por las pruebas de la cuenta simple en js/pruebas_ronda9.js) SPY: la frase dice contra qué se compara (con lo mismo que tenías y tus mismos aportes) y 
+    // (ronda 9: reemplazada por las pruebas de la cuenta simple en js/pruebas_ronda9.js) Hoja de la comparación: dos cuentas en dólares como mucho, y el porcentaje queda detrás de
+    // (ronda 9: reemplazada por las pruebas de la cuenta simple en js/pruebas_ronda9.js) Por revisar: una sola línea "N cosas por revisar" con "≈" para la historia que no cierra y
     ['Vocabulario: no queda "Plata de más" ni "Falta plata en tu historia" en el modelo de Mes', async () => {
       for (const [nombre, hacer] of Object.entries(MUNDOS)) {
         const { e } = hacer();
@@ -393,10 +293,10 @@ function etapa7() {
       const con = armar({ saltos: [0, 0, 0, -480, 0, 0] }).e;
       igual(saltosDeHistoria(con).map(s => [s.f, Math.round(s.usd)]), [['2026-11-19', -480]], 'el retiro real sí se ve, con su monto');
     }],
-    ['Aporte: el bloque YPF no se lista como "no recibe" y un satélite caro se explica una sola vez, con sus números', async () => {
+    ['Aporte: lo cargado como "Sin compras" (YPFD) no se lista como "no recibe" y un satélite caro se explica una sola vez, con sus números', async () => {
       const { e } = mundoSatelites({ nucleo: 0.77, ajustar: x => { x.ext.mercado.cedears.precios.NVDA[0] = Math.round(150 * 1060 / 24 * 1.04); } });
       const paso = planificador(e, e.hoy).pasos.find(p => p.id.startsWith('aporte-')), todo = [paso.porque, ...paso.como].join('\n');
-      si(!/ON1/.test(todo) && !/bloque YPF/.test(todo), 'YPF no aparece como satélite que no recibe');
+      si(!/ON1/.test(todo) && !/YPFD/.test(todo), 'YPFD (sin compras) no aparece como satélite que no recibe');
       si(/PAMP: no recibe/.test(todo), 'los satélites que de verdad no reciben siguen con su motivo');
       igual((todo.match(/NVDA[^\n]*caro contra su precio justo/g) || []).length, 1, 'NVDA caro: su explicación con números sale una sola vez en todo el paso');
       si(/Hoy salteá NVDA: está 4,0% caro contra su precio justo/.test(todo) && /Ningún satélite recibe: NVDA está caro hoy/.test(todo), 'es la de lo salteado por precio, con sus números; arriba solo se lo nombra');
@@ -566,14 +466,11 @@ function etapa10() {
       const { e: con } = mundoCasoSalto({}, [{ id: 801, ts: '2026-11-12T15:00:00.000Z', tipo: 'retiro', fecha: '2026-11-12', usd: 100, descontar: false }]);
       const c = avisosDeSalto(con, periodosDe(con).mes, saltosDeHistoria(con)).find(a => a.baja).hoja.cuentas[0];
       si(c.filas.some(f => f.etq === 'Aportes y retiros cargados' && f.valor === -100) && cuentaCierra(c, 0.01), JSON.stringify(c.filas));
-      const linea = modeloMesCon(e, periodosDe(e).mes, 'mes', historiaCartera(e), saltosDeHistoria(e)).revisar.linea;
-      si(/por debajo de lo que explican los precios \(\d\d\/11 al 12\/11\)/.test(linea) && !/una baja|una suba/.test(linea), linea);
+      // ronda 9: los saltos del período van en la cuenta como "sin explicar" (con su hoja) en lugar de la línea de "Revisar"
+      const mm = modeloMesCon(e, periodosDe(e).mes, 'mes', historiaCartera(e), saltosDeHistoria(e)), resto = mm.puente.pasos.find(p => p.id === 'sin_explicar');
+      si(resto && mm.revisar === null && resto.hoja.cuentas[0].filas.length === 2, JSON.stringify(resto?.hoja.cuentas[0].filas));
     }],
-    ['SPY: la hoja de la comparación dice que la inflación de EE.UU. afecta igual a tu cartera y a SPY', async () => {
-      const { e } = mundo({ hoy: HOY }), m = modeloMes(e, periodosDe(e).mes, 'mes');
-      si(m.hojas.comparacion.parrafos.includes('La inflación de EE.UU. afecta igual a tu cartera y a SPY: no cambia la diferencia.'), JSON.stringify(m.hojas.comparacion.parrafos));
-      igual(m.hojas.comparacion.parrafos.length, 1, 'una sola línea');
-    }],
+    // (ronda 9: reemplazada por las pruebas de la cuenta simple en js/pruebas_ronda9.js) SPY: la hoja de la comparación dice que la inflación de EE.UU. afecta igual a tu cartera y
   ];
 }
 

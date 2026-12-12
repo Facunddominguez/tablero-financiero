@@ -142,9 +142,11 @@ export function benchmarks(estado, flujos) {
 export function benchmarksDelPeriodo(estado, historia, per) {
   const todos = historia.puntos;
   if (!todos.length) return [];
-  const k = inicioDelPeriodo(todos.map(p => p.f), estado.hoy, per), f0 = todos[k].f, inicio = per === 'mes' ? estado.hoy.slice(0, 7) + '-01' : estado.hoy.slice(0, 4) + '-01-01';
-  const cero = per === 'todo' || f0 >= inicio;
-  const flujos = cero ? historia.flujos : [{ fecha: f0, usd: todos[k].v, inicial: true }, ...historia.flujos.filter(a => a.fecha > f0)];
+  const k = inicioDelPeriodo(todos.map(p => p.f), estado.hoy, per, todos.map(p => !!p.rec)), f0 = todos[k].f, inicio = per === 'mes' ? estado.hoy.slice(0, 7) + '-01' : estado.hoy.slice(0, 4) + '-01-01';
+  const cero = per === 'todo' || (k === 0 && f0 >= inicio);
+  // Ronda 9: con tus mismos aportes, los que cargaste (sin las compras sin aporte, que el tablero estima): como "pusiste" y como Cartera y Contador.
+  const cargados = historia.flujos.filter(a => !a.implicito);
+  const flujos = cero ? cargados : [{ fecha: f0, usd: todos[k].v, inicial: true }, ...cargados.filter(a => a.fecha > f0)];
   return benchmarks(estado, flujos);
 }
 
@@ -218,8 +220,17 @@ export function curvaPorcentual(puntos, aportes) {
 export function flujosVisibles(estado) {
   const d = estado.datos;
   // En los registros diarios un aporte aparece el día en que se cargó en la app si se cargó con fecha anterior.
-  const momentos = new Map((d.eventos || []).filter(e => e.tipo === 'aporte' && e.ts).map(e => [e.id, e.ts]));
+  const eventos = d.eventos || [], momentos = new Map(eventos.filter(e => e.tipo === 'aporte' && e.ts).map(e => [e.id, e.ts]));
+  // Ronda 9: una edición (anular + el aporte nuevo, en la misma tanda) conserva el momento en que se cargó el original: si no, el aporte
+  // "aparecería" el día de la edición y los registros de en medio quedarían corridos.
+  for (const an of eventos.filter(e => e.tipo === 'anular' && e.ts && momentos.has(e.ref))) {
+    const tanda = an.ts.slice(0, -4), original = momentos.get(an.ref);
+    for (const r of eventos) if (r.tipo === 'aporte' && r.id !== an.ref && r.ts?.slice(0, -4) === tanda && original < momentos.get(r.id)) momentos.set(r.id, original);
+  }
+  // Un aporte que ya se sumó a los registros de su fecha en adelante (al cargarlo se rehicieron, ver app.js) cuenta en su fecha.
+  const rehechos = new Set(Object.values(d.snapshots || {}).flatMap(s => s.con || []));
   return (d.cashflows_externos_usd || []).map(a => {
+    if (a.evento && rehechos.has(a.evento)) return { fecha: a.fecha, usd: a.usd };
     const ts = a.evento && momentos.get(a.evento), cargado = ts ? fechas.deMomento(ts) : null;
     return { fecha: cargado && cargado > a.fecha ? cargado : a.fecha, usd: a.usd };
   });
@@ -365,7 +376,7 @@ export function saltosDeHistoria(estado, { minimoUsd = 100, minimoPct = 0.02 } =
 // su valor en dólares de cada día es lo mismo dividido por el MEP de ese día (el del registro diario; si falta, el del histórico). Así una baja del
 // MEP del 5% con la reserva en pesos no parece un retiro.
 // (una ON cotizada en pesos pero atada al dólar no entra: su valor en dólares no depende del MEP)
-const enPesosSinSerie = p => p && p.moneda === 'ARS' && (p.tipo === 'fci' || p.grupo === 'renta_fija');
+const enPesosSinSerie = p => p && p.moneda === 'ARS' && (p.tipo === 'fci' || (p.grupo === 'renta_fija' && p.tipo !== 'on'));
 export function explicadoPorPrecios(estado) {
   const d = estado.datos, hist = estado.historico;
   if (!hist?.fechas?.length) return null;
@@ -382,29 +393,34 @@ export function explicadoPorPrecios(estado) {
     return serie && i >= 0 && serie[i] > 0 ? serie[i] : estado.mep;
   };
   const pesosDeLote = lotes.map((l, j) => { const p = enPesos[j] ? posDe(l.ticker) : null; return p && p.cantidad > 0 ? l.cantidad * p.valor_usd * estado.mep / p.cantidad : 0; });
+  // Ronda 9: un fondo en pesos crece por su cuotaparte (el interés). Si los dos registros guardaron la cuotaparte (`f`), su valor en pesos de cada
+  // día sale de ella; si no, queda como antes (los mismos pesos los dos días).
+  const cuota = (t, f) => f >= estado.hoy ? posDe(t)?.precio : guardados[f]?.f?.[t];
   const cajaArs = Math.max(0, d.caja?.ARS || 0);
   return (desde, hasta) => {
-    let precio = 0, pesos = cajaArs;
+    let precio = 0, pesos = cajaArs, fondos = 0;
     lotes.forEach((l, j) => {
       if (l.fecha_compra > desde) return;
-      if (precios[j]) precio += l.cantidad * (precios[j](hasta) - precios[j](desde));
+      if (precios[j]) { precio += l.cantidad * (precios[j](hasta) - precios[j](desde)); return; }
+      const hoy = posDe(l.ticker)?.precio, a = cuota(l.ticker, desde), b = cuota(l.ticker, hasta);
+      if (hoy > 0 && a > 0 && b > 0) fondos += pesosDeLote[j] * (b / hoy / mepDe(hasta) - a / hoy / mepDe(desde));
       else pesos += pesosDeLote[j];
     });
-    return precio + (pesos > 0 ? pesos * (1 / mepDe(hasta) - 1 / mepDe(desde)) : 0);
+    return precio + fondos + (pesos > 0 ? pesos * (1 / mepDe(hasta) - 1 / mepDe(desde)) : 0);
   };
 }
 
-// ---------- Por bloque, en el mismo período (ronda 8) ----------
-// Lo que ganaste o perdiste en el período, en dólares, bloque por bloque, con la misma vara que el resultado de arriba: lo que valía al arrancar
-// (los lotes que ya tenías, a los precios de ese día, con el mismo `precioLote` que `explicadoPorPrecios`) más lo que compraste en el período,
-// contra lo que vale al cerrar más lo cobrado (dividendos y cupones; la amortización devuelve capital y no cuenta). Núcleo, satélites e YPF salen de
-// los lotes; "reserva, caja y otros" es lo que queda del resultado: la reserva de emergencia y la renta fija en pesos (también por lotes) y, en un
-// renglón aparte con nombre, la caja, lo vendido y las diferencias entre los registros diarios y los precios de cada día.
-// Suma exacto: los bloques más "reserva, caja y otros" dan `total` (la ganancia de tu cartera en el período).
+// ---------- Por bloque, en el mismo período (ronda 8; ronda 9: todos los bloques y "sin explicar") ----------
+// Lo que ganaron o perdieron tus inversiones en el período, en dólares, bloque por bloque: lo que valía al arrancar (los lotes que ya tenías, a los
+// precios de ese día, con el mismo `precioLote` que `explicadoPorPrecios`) más lo que compraste en el período, contra lo que vale al cerrar más lo
+// cobrado (dividendos y cupones; la amortización devuelve capital y no cuenta) y lo vendido (el resultado de cada venta). Núcleo, satélites,
+// renta fija y reserva salen de los lotes; `inversiones` es su suma. `sinExplicar` es lo que queda del resultado (`total`): la caja, plata que
+// entró o salió sin cargar y lo que difiere entre los registros diarios y los precios de cada día. Suma exacto: inversiones + sinExplicar = total.
+// `cero` (desde el inicio, o un período que empieza con los datos): todo lo que tenés entra a lo que pagaste, también lo del primer día.
 // En cada bloque, `dolar` es lo que sumó o restó el canje (CCL contra MEP) a los CEDEAR y las acciones locales; `precio`, el resto (null sin datos del canje).
 // null si no hay histórico de precios.
-export const BLOQUES_DEL_PERIODO = [['nucleo', 'Núcleo', ['nucleo']], ['satelites', 'Satélites', ['satelite']], ['ypf', 'YPF', ['ypf']]];
-export function bloquesDelPeriodo(estado, total, f0, fin) {
+export const BLOQUES_DEL_PERIODO = [['nucleo', 'Núcleo', ['nucleo']], ['satelites', 'Satélites', ['satelite']], ['renta_fija', 'Renta fija', ['renta_fija']], ['reserva', 'Reserva de emergencia', ['emergencia']]];
+export function bloquesDelPeriodo(estado, total, f0, fin, { cero = false } = {}) {
   const d = estado.datos, hist = estado.historico;
   if (!hist?.fechas?.length || !(f0 < fin)) return null;
   const canje = canjeDe(estado), iHoy = indice(hist, estado.hoy, 'valuacion');
@@ -412,31 +428,38 @@ export function bloquesDelPeriodo(estado, total, f0, fin) {
   const lotes = (d.lotes_costo || []).filter(l => l.fecha_compra && l.cantidad > 0 && l.fecha_compra <= fin);
   const conCanje = lotes.map(l => precioLote(estado, l, iHoy, undefined, canje)), sinCanje = lotes.map(l => precioLote(estado, l, iHoy, undefined, null));
   const cobros = (d.cobros || []).filter(c => c.clase !== 'amortizacion' && c.fecha > f0 && c.fecha <= fin);
+  // lo vendido en el período: lo que cobraste menos lo que valía al arrancar (o, si arranca en cero o no queda un lote igual para valuarlo, menos lo que costó)
+  const ventas = (d.realizados || []).filter(v => v.fecha > f0 && v.fecha <= fin && Number.isFinite(v.neto_usd)).map(v => {
+    const molde = !cero && lotes.findIndex(l => l.ticker === v.ticker && l.fecha_compra <= f0), p = molde >= 0 && molde !== false ? conCanje[molde] : null;
+    return { ...v, resultado_usd: p ? v.neto_usd - v.cantidad * p(f0) : v.resultado_usd };
+  });
   const del = grupos => {
     let inicio = 0, compras = 0, cierre = 0, dolar = 0;
     lotes.forEach((l, k) => {
       if (!grupos.includes(grupoDe[l.ticker])) return;
-      const costo = costoLoteUSD(l), p = conCanje[k], q = sinCanje[k], viejo = l.fecha_compra <= f0, desde = viejo ? f0 : l.fecha_compra;
+      const costo = costoLoteUSD(l), p = conCanje[k], q = sinCanje[k], viejo = !cero && l.fecha_compra <= f0, desde = viejo ? f0 : l.fecha_compra;
       const valor = f => p ? l.cantidad * p(f) : costo;
       if (viejo) inicio += valor(f0); else compras += costo;
       cierre += valor(fin);
       if (p && q) dolar += l.cantidad * ((p(fin) - p(desde)) - (q(fin) - q(desde)));
     });
     const cobrado = suma(cobros.filter(c => grupos.includes(grupoDe[c.ticker])), c => c.usd || 0);
-    const ganancia = cierre + cobrado - inicio - compras;
-    return { inicio, compras, cierre, cobrado, ganancia, dolar: canje ? dolar : null, precio: canje ? ganancia - dolar : null };
+    const vendido = suma(ventas.filter(v => grupos.includes(grupoDe[v.ticker] || v.grupo)), v => v.resultado_usd);
+    const ganancia = cierre + cobrado + vendido - inicio - compras;
+    return { inicio, compras, cierre, cobrado, vendido, ganancia, dolar: canje ? dolar : null, precio: canje ? ganancia - dolar : null };
   };
-  const bloques = BLOQUES_DEL_PERIODO.map(([id, nombre, grupos]) => ({ id, nombre, ...del(grupos) }));
-  const reserva = del(['emergencia']), renta = del(['renta_fija']);
-  const enBloques = suma(bloques, b => b.ganancia), restoTotal = total - enBloques;
-  const caja = restoTotal - reserva.ganancia - renta.ganancia;
-  return {
-    f0, fin, total, bloques,
-    resto: {
-      id: 'resto', nombre: 'Reserva, caja y otros', ganancia: restoTotal,
-      partes: [{ id: 'reserva', nombre: 'Reserva de emergencia', ganancia: reserva.ganancia }, { id: 'renta_fija', nombre: 'Renta fija en pesos', ganancia: renta.ganancia }, { id: 'caja', nombre: 'Caja, lo vendido y diferencias', ganancia: caja }],
-    },
-  };
+  const bloques = BLOQUES_DEL_PERIODO.map(([id, nombre, grupos]) => ({ id, nombre, ...del(grupos) })).filter(b => Math.abs(b.inicio) + Math.abs(b.compras) + Math.abs(b.cierre) > 0.005);
+  const inversiones = suma(bloques, b => b.ganancia);
+  return { f0, fin, total, bloques, inversiones, sinExplicar: total - inversiones };
+}
+
+// La historia hasta una fecha (para mirar un mes que ya cerró): los mismos arreglos, cortados en el último punto de ese día o antes.
+export function historiaHasta(h, fecha) {
+  const n = h.puntos.filter(p => p.f <= fecha).length;
+  if (n === h.puntos.length) return h;
+  const corte = x => Array.isArray(x) ? x.slice(0, n) : x;
+  return { ...h, puntos: h.puntos.slice(0, n), indice: corte(h.indice), ganancia: corte(h.ganancia), indiceCanje: corte(h.indiceCanje), gananciaCanje: corte(h.gananciaCanje),
+    entradas: h.entradas.filter(a => a.f <= fecha), flujos: h.flujos.filter(a => a.fecha <= fecha) };
 }
 
 // Parte de la cartera en CEDEARs y acciones locales en la fecha de cada registro diario: la guardada en el registro (x);
@@ -558,7 +581,7 @@ function precioLote(estado, l, iHoy, ancla, canje) {
 //            aportado, implicito, inflacion, canje: { desde, hasta }, dias, f0 }.
 export function resumenPeriodo(estado, historia, per) {
   const todos = historia.puntos, bench = benchmarksDelPeriodo(estado, historia, per);
-  const k = inicioDelPeriodo(todos.map(p => p.f), estado.hoy, per);
+  const k = inicioDelPeriodo(todos.map(p => p.f), estado.hoy, per, todos.map(p => !!p.rec));
   const puntos = todos.slice(k);
   if (puntos.length < 2) return { puntos, k };
   const f0 = puntos[0].f, fin = puntos[puntos.length - 1].f, dias = fechas.dias(f0, fin);
@@ -584,38 +607,57 @@ export function resumenPeriodo(estado, historia, per) {
     return a ? curvaPorcentual(puntos.map(p => ({ f: p.f, v: a(p.f) })), a.flujos).at(-1) : null;
   };
   const canje = canjeDe(estado);
+  // Aportes: en "desde el inicio" van todos (también el primero); en el mes o el año, los que entraron en el período.
+  const delPeriodo = historia.flujos.filter(a => (per === 'todo' || a.fecha > f0) && a.fecha <= fin);
+  // Ronda 9: tu cartera se mide con la cuenta simple: resultado = tenés − (lo que tenías al arrancar + lo que pusiste). Cada compra entra a lo que
+  // pagaste: lo estimado (el aporte implícito y la diferencia de lo reconstruido) no se suma a "pusiste". El porcentaje es resultado ÷ esa plata.
+  const pusiste = suma(delPeriodo.filter(a => !a.implicito), a => a.usd), inicio = per === 'todo' ? 0 : puntos[0].v, tenes = puntos[puntos.length - 1].v;
+  const resultado = tenes - inicio - pusiste, plataProm = plataPromedio(historia, k);
+  // El porcentaje de tu cartera: en un mes, sobre la plata promedio (la que estuvo adentro, contada por días); en un año o desde el inicio,
+  // sobre lo que tenías al arrancar más lo que pusiste (la plata promedio de dos años engaña cuando casi todo entró al final).
+  const sobreTodo = inicio + pusiste > 0 ? resultado / (inicio + pusiste) : null;
+  const rendTuyo = per === 'mes' ? (rendimientoSobrePlata(resultado, plataProm) ?? sobreTodo) : sobreTodo;
+  // Descontando la inflación de EE.UU. (en plata, no por tiempo): lo que tenías y cada aporte, llevados a dólares del último IPC publicado.
+  const fac = def ? def.factor : null, baseReal = fac ? inicio * fac(f0) + suma(delPeriodo.filter(a => !a.implicito), a => a.usd * fac(a.fecha)) : null;
+  const realUsd = fac && def.ultimo > f0.slice(0, 7) ? tenes - baseReal : null;
   const filas = nombres.map((nombre, i) => {
-    const rend = pct[i][pct[i].length - 1];
+    const rend = i === 0 ? (rendTuyo ?? pct[0][pct[0].length - 1]) : pct[i][pct[i].length - 1];
     const activos = sinCanje(i);
     const ganancia = i === 0
-      ? historia.ganancia[historia.ganancia.length - 1] - historia.ganancia[k]
+      ? resultado
       : usd[i][usd[i].length - 1] - usd[i][0] - suma(bench[i - 1].valorEn.flujos.filter(enTramo), a => a.usd);
     // Solo para tu cartera: en dólares, cuánto fue el dólar de los CEDEAR (el canje de cada tramo sobre lo expuesto) y cuánto el precio de tus papeles (el resto), y la plata promedio.
     const dolar = i === 0 && historia.gananciaCanje ? historia.gananciaCanje[historia.gananciaCanje.length - 1] - historia.gananciaCanje[k] : null;
-    const plata = i === 0 ? plataPromedio(historia, k) : null;
+    const plata = i === 0 ? plataProm : null;
     return {
       nombre, rend, ganancia, activos, efecto_canje: activos == null ? null : rend - activos,
-      ...(i === 0 ? { plata, rend_plata: rendimientoSobrePlata(ganancia, plata), ganancia_dolar: dolar, ganancia_precio: dolar == null ? null : ganancia - dolar } : {}),
+      ...(i === 0 ? { plata, rend_plata: rendimientoSobrePlata(ganancia, plata), rend_tiempo: pct[0][pct[0].length - 1], ganancia_dolar: dolar, ganancia_precio: dolar == null ? null : ganancia - dolar,
+        ganancia_real: realUsd, real_plata: realUsd != null && baseReal > 0 ? realUsd / baseReal : null } : {}),
       anual: dias >= 365 ? Math.pow(1 + rend, 365 / dias) - 1 : null,
       real: inflacion ? (1 + rend) / (1 + inflacion.valor) - 1 : null,
     };
   });
-  // Aportes: en "desde el inicio" van todos (también el primero); en el mes o el año, los que entraron en el período.
-  const delPeriodo = historia.flujos.filter(a => (per === 'todo' || a.fecha > f0) && a.fecha <= fin);
   return {
-    puntos, k, nombres, usd, pct, filas, inflacion, dias, f0, bench,
+    puntos, k, nombres, usd, pct, filas, inflacion, dias, f0, bench, pusiste, inicio, tenes,
     canje: canje ? { desde: canje(f0) - 1, hasta: canje(fin) - 1 } : null,
     aportado: suma(delPeriodo, a => a.usd), implicito: suma(delPeriodo.filter(a => a.implicito), a => a.usd),
   };
 }
 
 // Índice del primer punto de un período: el último anterior al inicio (así el primer día cuenta) o el primero.
-export function inicioDelPeriodo(fechasPuntos, hoy, per) {
+export function inicioDelPeriodo(fechasPuntos, hoy, per, recs = null) {
   if (per === 'todo' || !fechasPuntos.length) return 0;
   const inicio = per === 'mes' ? hoy.slice(0, 7) + '-01' : hoy.slice(0, 4) + '-01-01';
   let k = 0;
   fechasPuntos.forEach((f, i) => { if (f < inicio) k = i; });
-  return fechasPuntos[k] < inicio ? k : 0;
+  if (fechasPuntos[k] >= inicio) return 0;
+  // Ronda 9: si ese punto es estimado y hay un registro real en los primeros 5 días del período, el período arranca en el registro
+  // (así noviembre arranca en el resumen de Balanz del 05/11 y no en un valor calculado del 30/10).
+  if (recs?.[k]) {
+    const tope = fechas.sumar(inicio, 4), j = fechasPuntos.findIndex((f, i) => i > k && !recs[i] && f <= tope);
+    if (j > 0 && j < fechasPuntos.length - 1) return j; // (si es el último punto, el período quedaría sin nada que medir)
+  }
+  return k;
 }
 
 // Costos explícitos (gastos de compra y venta) de los últimos 12 meses sobre el patrimonio medio (regla C3).
@@ -672,7 +714,7 @@ function rendimientoDesdeCompra(estado, que) {
   };
   const grupos = (nombre, gs) => filaDe(nombre, estado.posiciones.filter(p => gs.includes(p.grupo)));
   if (que === 'activos') return estado.posiciones.filter(p => p.grupo !== 'emergencia').map(p => filaDe(p.ticker, [p])).filter(Boolean);
-  return [grupos('Largo plazo (todo)', ['nucleo', 'satelite', 'ypf', 'renta_fija']), grupos('Núcleo', ['nucleo']), grupos('Satélites', ['satelite']), grupos('YPF', ['ypf']), grupos('Renta fija en pesos', ['renta_fija'])].filter(Boolean);
+  return [grupos('Largo plazo (todo)', ['nucleo', 'satelite', 'renta_fija']), grupos('Núcleo', ['nucleo']), grupos('Satélites', ['satelite']), grupos('Renta fija', ['renta_fija'])].filter(Boolean);
 }
 
 // Lo mismo, por bloque (como siempre): un arreglo de filas. Ronda 8: además `desde_compra` (ganancia ÷ costo), `dias` (la compra más vieja)
@@ -680,3 +722,21 @@ function rendimientoDesdeCompra(estado, que) {
 export const rendimientoPorBloque = estado => rendimientoDesdeCompra(estado, 'bloques');
 // Ronda 8: la misma cuenta, por activo (sin la reserva de emergencia). Vive en Cartera.
 export const rendimientoPorActivo = estado => rendimientoDesdeCompra(estado, 'activos');
+
+// ---------- Ronda 9: el largo plazo contra SPY ----------
+// Rendimiento por tiempo del largo plazo (sin la reserva de emergencia) entre dos registros diarios, con lo que guarda cada registro (`lp`).
+// Lo que entra al largo plazo en cada tramo: los aportes (con la fecha en que se ven, como en la historia) menos lo que se compró para la reserva.
+// null si algún día del período no tiene registro con largo plazo (antes del primer registro todo es estimado).
+export function rendimientoLargoPlazo(estado, historia, f0, fin) {
+  const snaps = estado.datos.snapshots || {}, fs = Object.keys(snaps).filter(f => f >= f0 && f <= fin).sort();
+  if (fs[0] !== f0 || fs.at(-1) !== fin || fs.length < 2 || fs.some(f => !(snaps[f].lp > 0))) return null;
+  const grupo = Object.fromEntries(estado.posiciones.map(p => [p.ticker, p.grupo]));
+  const reserva = (estado.datos.lotes_costo || []).filter(l => grupo[l.ticker] === 'emergencia');
+  let I = 1;
+  for (let i = 1; i < fs.length; i++) {
+    const a = fs[i - 1], b = fs[i];
+    const entro = suma(historia.entradas.filter(x => x.f > a && x.f <= b), x => x.usd) - suma(reserva.filter(l => l.fecha_compra > a && l.fecha_compra <= b), costoLoteUSD);
+    I *= (snaps[b].lp - entro) / snaps[a].lp;
+  }
+  return I - 1;
+}

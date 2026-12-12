@@ -5,6 +5,11 @@ import { sinRepetir } from '../semana.js';
 
 export const DIAS_VIGENTE = 14;
 
+// La hoja se abre sola una sola vez por navegación: un nuevo dibujo de la pantalla (sincronizar, actualizar precios) no la reabre.
+let yaAbierto = null;
+export const nuevaNavegacion = () => { yaAbierto = null; };
+export function abrirUnaVez(id) { if (yaAbierto === id) return false; yaAbierto = id; return true; }
+
 // El resumen publicado, si es reciente y todavía no lo marcaste leído.
 export function resumenSinLeer(e) {
   const r = e.resumen;
@@ -31,6 +36,6 @@ export function seccionResumen(ctx, { abierto = false, semana = null } = {}) {
       h('div.acciones.izq', boton('Marcar como leído', () => { d.close(); ctx.registrar({ tipo: 'resumen_leido', resumen: r.id, fecha: ctx.estado.hoy }); }, 'chico'))), { clase: 'hoja-abajo' });
   };
   const linea = h('p.resumen-linea', { 'aria-label': 'Resumen del sábado' }, h('strong', `Resumen del sábado ${fmt.fecha(r.id).slice(0, 5)}`), ' · ', h('button.enlace', { type: 'button', onclick: abrir }, 'Ver'));
-  if (abierto) setTimeout(() => { if (linea.isConnected) abrir(); }, 0);
+  if (abierto && abrirUnaVez(r.id)) setTimeout(() => { if (linea.isConnected) abrir(); }, 0);
   return linea;
 }
