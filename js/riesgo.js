@@ -113,7 +113,7 @@ export function itemsDeRiesgo(e, { conEmergencia = false } = {}) {
   const hist = historiaRiesgo(e), par = parametros(e), base = new Map(e.datos.posiciones.map(p => [p.ticker, p]));
   const items = e.posiciones.filter(p => conEmergencia || p.grupo !== 'emergencia').map(p => ({
     ticker: p.ticker, grupo: p.grupo, tipo: p.tipo, moneda: p.moneda, usd: p.valor_usd,
-    argentino: !!base.get(p.ticker)?.riesgo_ar || p.tipo === 'accion_ar' || p.grupo === 'ypf',
+    argentino: !!base.get(p.ticker)?.riesgo_ar || p.tipo === 'accion_ar' || p.tipo === 'on',
     ...medida(p, hist, par),
   }));
   // La caja: los pesos se mueven con el MEP; los dólares no tienen riesgo.
@@ -156,7 +156,7 @@ export function riesgo(e) {
     serie: x.serie || null, supuesto: x.fija || null, usd: x.usd, peso: w[i], parte: varianza > 0 ? w[i] * marginal[i] / varianza : 0,
     vol_anual: Math.sqrt(Math.max(0, sigma(i, i)) * anual),
   }]));
-  const bloques = ['nucleo', 'satelite', 'ypf', 'renta_fija', 'caja'].map(g => {
+  const bloques = ['nucleo', 'satelite', 'renta_fija', 'caja'].map(g => {
     const de = items.filter(x => x.grupo === g);
     return de.length ? { clave: g, nombre: NOMBRE_GRUPO[g], usd: suma(de, x => x.usd), peso: suma(de, x => x.usd) / V, riesgo: suma(de, x => posiciones[x.ticker].parte) } : null;
   }).filter(Boolean);

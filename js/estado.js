@@ -5,8 +5,10 @@ import { claveFantasma, DIAS_ENTRE_SENALES } from './diario.js';
 import { fundir } from './supuestos.js';
 export { ADR_DE_LOCAL };
 
-const GRUPO = { nucleo: 'nucleo', satelite: 'satelite', satelite_argentina: 'satelite', satelite_volatil: 'satelite', satelite_ypf: 'ypf', renta_fija_ars: 'renta_fija', emergencia: 'emergencia' };
-export const NOMBRE_GRUPO = { nucleo: 'Núcleo', satelite: 'Satélites', ypf: 'YPF', renta_fija: 'Renta fija ARS', emergencia: 'Emergencia', caja: 'Caja' };
+const GRUPO = { nucleo: 'nucleo', satelite: 'satelite', satelite_argentina: 'satelite', satelite_volatil: 'satelite', renta_fija_ars: 'renta_fija', emergencia: 'emergencia' };
+export const NOMBRE_GRUPO = { nucleo: 'Núcleo', satelite: 'Satélites', renta_fija: 'Renta fija', emergencia: 'Emergencia', caja: 'Caja' };
+// Riesgo argentino por tipo: las ON cuentan siempre (no depende de que estén marcadas); lo demás, según su marca.
+export const esRiesgoArgentino = p => !!p.riesgo_ar || p.tipo === 'on';
 export const grupoDe = bloque => GRUPO[bloque] || 'satelite';
 
 // ¿Tiene la forma de los datos del tablero (un respaldo sin cifrar)?
@@ -14,13 +16,13 @@ export const esRespaldoPlano = o => !!o && Array.isArray(o.posiciones) && Array.
 
 
 // Todos los tickers con los que puede aparecer algo que ya tenés: el propio, el subyacente del CEDEAR,
-// el ADR de una acción local y, para el bloque YPF (acciones u ON), el ADR de YPF.
+// el ADR de una acción local y, para una ON, el de su empresa (`empresa`: YPF para YM43O).
 // Devuelve un Map: ticker con que aparece → ticker con que lo tenés (para decir "como PAMP").
 export function tickersPropios(posiciones) {
   const m = new Map();
   for (const p of posiciones) {
     for (const t of [p.ticker, p.subyacente, p.ticker_subyacente_usa, ADR_DE_LOCAL[p.ticker]]) if (t && !m.has(t)) m.set(t, p.ticker);
-    if ((p.grupo === 'ypf' || p.bloque === 'satelite_ypf') && !m.has('YPF')) m.set('YPF', p.ticker);
+    if (p.empresa && !m.has(p.empresa)) m.set(p.empresa, p.ticker);
   }
   return m;
 }
@@ -84,6 +86,25 @@ function sumarCompra(d, c, fecha, mep, nota) {
   d.lotes_costo.push({ ticker: c.ticker, cantidad: c.cantidad, fecha_compra: fecha, precio_compra: c.precio, moneda: c.moneda || 'ARS', gastos: c.gastos || 0, operacion: nota, mep_dia: mep });
 }
 
+// Una empresa: lo que suman sus acciones y sus bonos (R6). Sale de `empresa` si la posición lo trae (una ON), del ADR de la acción local, del subyacente o del ticker.
+export const empresaDe = p => p.empresa || ADR_DE_LOCAL[p.ticker] || p.subyacente || p.ticker_subyacente_usa || p.ticker;
+
+// Datos de antes de la ronda 9: YPF era un grupo aparte. Ahora es un papel más: la acción (YPFD) va a Satélites (Argentina) y la ON (YM43O) a Renta fija,
+// las dos "sin compras" y atadas a su empresa; R6 pasa a ser un tope por empresa. Se hace al abrir los datos: no hay nada que migrar a mano.
+const BLOQUE_VIEJO_YPF = 'satelite_ypf', TOPE_POR_EMPRESA = 0.10;
+function sinGrupoYpf(d) {
+  for (const p of d.posiciones || []) if (p.bloque === BLOQUE_VIEJO_YPF) {
+    p.empresa = p.empresa || 'YPF';
+    p.bloque = p.tipo === 'on' ? 'renta_fija_ars' : 'satelite_argentina';
+    d.objetivos_por_activo[p.ticker] = { accion: 'Sin compras', recibe_aportes: false, ...(d.objetivos_por_activo[p.ticker] || {}) };
+  }
+  const r6 = (d.reglas || []).find(r => r.id === 'R6');
+  if (r6 && r6.tope == null) {
+    Object.assign(r6, { tope: TOPE_POR_EMPRESA, politica: 'Límite por empresa', accion: 'No comprar más de esa empresa (acciones ni bonos)' });
+    for (const k of ['objetivo', 'maximo_aceptado', 'accion_maximo']) delete r6[k];
+  }
+}
+
 // Aplica los eventos (ordenados por momento) sobre una copia de los datos base.
 export function aplicarEventos(base, eventosLocales = []) {
   const d = clon(sinRetirados(base));
@@ -93,6 +114,7 @@ export function aplicarEventos(base, eventosLocales = []) {
   d.senales_radar = d.senales_radar || {}; // empresa → cuándo se anotó sola su última señal
   d.saltos_descartados = d.saltos_descartados || []; // fechas de saltos del valor que dijiste que no eran un retiro ni un aporte
   d.objetivos_por_activo = d.objetivos_por_activo || {};
+  sinGrupoYpf(d);
   const vistos = new Set();
   const cronologicos = [...(base.eventos || []), ...eventosLocales]
     .filter(e => !eventoRetirado(e) && !vistos.has(e.id) && vistos.add(e.id))
@@ -313,7 +335,7 @@ export function valuar(datos, ext = {}, hoy = fechas.hoy()) {
     const lotes = datos.lotes_costo.filter(l => l.ticker === p.ticker);
     const costo_usd = suma(lotes, costoLoteUSD);
     return {
-      ticker: p.ticker, descripcion: p.descripcion, tipo: p.tipo, bloque: p.bloque, grupo: grupoDe(p.bloque),
+      ticker: p.ticker, descripcion: p.descripcion, tipo: p.tipo, bloque: p.bloque, grupo: grupoDe(p.bloque), empresa: empresaDe(p),
       subyacente: p.ticker_subyacente_usa, cantidad: p.cantidad, precio, moneda: p.moneda_precio,
       precio_ars: enUSD ? precio * mep : precio, valor_usd,
       var_dia_usd: valor_usd - valor_usd / (1 + variacion / 100), var_dia_pct: variacion / 100,
@@ -329,8 +351,7 @@ export function valuar(datos, ext = {}, hoy = fechas.hoy()) {
   const total_usd = suma(posiciones, p => p.valor_usd) + caja_usd;
   const emergencia_usd = de('emergencia');
   const lp_usd = total_usd - emergencia_usd;
-  const nucleo_usd = de('nucleo'), ypf_usd = de('ypf');
-  const satelites_usd = de('satelite') + ypf_usd;
+  const nucleo_usd = de('nucleo'), satelites_usd = de('satelite');
   for (const p of posiciones) p.pct_lp = p.grupo === 'emergencia' ? null : p.valor_usd / lp_usd;
 
   const pesos_nucleo = {};
@@ -341,20 +362,28 @@ export function valuar(datos, ext = {}, hoy = fechas.hoy()) {
   // Gasto de referencia: el promedio real de los últimos tres cierres de mes; si todavía no hay tres, el habitual.
   const cierres = Object.entries(datos.meses || {}).filter(([, m]) => m.origen === 'cierre' && m.gasto > 0).sort().slice(-3).map(([, m]) => m.gasto);
   const gasto_ref = cierres.length >= 3 ? suma(cierres) / cierres.length : datos.perfil.gasto_habitual_mensual_usd;
-  const argentina_usd = suma(datos.posiciones.map((p, i) => p.riesgo_ar ? posiciones[i].valor_usd : 0));
+  // las ON argentinas cuentan como riesgo argentino por su tipo, estén o no marcadas
+  const argentina_usd = suma(datos.posiciones.map((p, i) => esRiesgoArgentino(p) ? posiciones[i].valor_usd : 0));
+  // lo que pesa cada empresa fuera del núcleo, sumando acciones y bonos (R6); los fondos y la reserva no son una empresa
+  const porEmpresa = new Map();
+  for (const p of posiciones) if (p.grupo !== 'nucleo' && p.grupo !== 'emergencia' && p.tipo !== 'fci') {
+    const x = porEmpresa.get(p.empresa) || { empresa: p.empresa, usd: 0, tickers: [] };
+    x.usd += p.valor_usd; x.tickers.push(p.ticker); porEmpresa.set(p.empresa, x);
+  }
+  const empresas = [...porEmpresa.values()].map(x => ({ ...x, pct_lp: x.usd / lp_usd })).sort((a, b) => b.usd - a.usd);
   const invertible_usd = total_usd - datos.emergencia.meses_min * datos.perfil.gasto_habitual_mensual_usd;
   const var_dia_usd = suma(posiciones, p => p.var_dia_usd);
   const viejos = m ? ['fx', 'cedears', 'acciones', 'ons', 'fci'].filter(k => m[k]?.stale) : [];
 
   return {
     hoy, datos, mep, ccl, posiciones, caja_usd, total_usd, total_ars: total_usd * mep,
-    emergencia_usd, lp_usd, nucleo_usd, ypf_usd, satelites_usd, renta_fija_usd: de('renta_fija'),
-    nucleo_lp: nucleo_usd / lp_usd, ypf_lp: ypf_usd / lp_usd, satelites_lp: satelites_usd / lp_usd,
+    emergencia_usd, lp_usd, nucleo_usd, satelites_usd, renta_fija_usd: de('renta_fija'),
+    nucleo_lp: nucleo_usd / lp_usd, satelites_lp: satelites_usd / lp_usd, renta_fija_lp: de('renta_fija') / lp_usd, empresas,
     meses_emergencia: emergencia_usd / gasto_ref, gasto_ref,
     // Riesgo argentino sobre el patrimonio invertible (total menos la emergencia mínima)
     argentina_usd, invertible_usd, argentina_pct: invertible_usd > 0 ? argentina_usd / invertible_usd : 0,
     cambio_mep: cambioMep,
-    tesis_activas: posiciones.filter(p => p.grupo === 'satelite').length + (posiciones.some(p => p.grupo === 'ypf' && p.tipo !== 'on') ? 1 : 0),
+    tesis_activas: posiciones.filter(p => p.grupo === 'satelite').length,
     pesos_nucleo, var_dia_usd, var_dia_pct: total_usd - var_dia_usd ? var_dia_usd / (total_usd - var_dia_usd) : 0,
     precios: { origen: m ? 'mercado' : 'archivo', generado: m?.generado || null, fecha_archivo: datos.meta.fecha_snapshot, viejos, fecha_fci: m?.fci?.fecha || null },
     fecha_resumen: datos.meta.fecha_resumen || datos.meta.fecha_snapshot,
@@ -383,5 +412,5 @@ export function porGrupo(e) {
   const g = {};
   for (const p of e.posiciones) g[p.grupo] = (g[p.grupo] || 0) + p.valor_usd;
   g.caja = e.caja_usd;
-  return ['nucleo', 'satelite', 'ypf', 'renta_fija', 'emergencia', 'caja'].map(k => ({ clave: k, nombre: NOMBRE_GRUPO[k], usd: g[k] || 0, pct: (g[k] || 0) / e.total_usd }));
+  return ['nucleo', 'satelite', 'renta_fija', 'emergencia', 'caja'].map(k => ({ clave: k, nombre: NOMBRE_GRUPO[k], usd: g[k] || 0, pct: (g[k] || 0) / e.total_usd }));
 }

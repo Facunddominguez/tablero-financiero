@@ -1,7 +1,11 @@
 // Pruebas públicas de la ronda 9 (sin datos privados): números claros y YPF como un papel más.
 // Corren junto con js/pruebas_publicas.js. Cada etapa agrega las suyas.
-import { igual, si } from './pruebas_ronda2.js';
-import { readFileSync } from 'node:fs';
+import { igual, si, cerca, mundo } from './pruebas_ronda2.js';
+import { mundoSatelites } from './pruebas_ronda5.js';
+import { aplicarEventos, valuar, empresaDe, porGrupo, NOMBRE_GRUPO } from './estado.js';
+import { evaluarReglas, repartirAporteTotal } from './motor.js';
+import { ejemplo } from './ejemplo.js';
+import { readFileSync, readdirSync } from 'node:fs';
 
 const leer = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 
@@ -51,6 +55,73 @@ function etapa5() {
   ];
 }
 
+
+// ---------- Etapa 4 · YPF como un papel más ----------
+// Datos como los de antes de la ronda 9 (INVENTADOS): YPFD y la ON de YPF en un bloque aparte y R6 como "Bloque YPF".
+const viejos = () => {
+  const { datos, ext } = ejemplo({ hoy: '2026-11-30' });
+  datos.posiciones.find(p => p.ticker === 'YPFD').bloque = 'satelite_ypf';
+  Object.assign(datos.posiciones.find(p => p.ticker === 'ON1'), { bloque: 'satelite_ypf' }); delete datos.posiciones.find(p => p.ticker === 'ON1').empresa;
+  delete datos.objetivos_por_activo.YPFD; delete datos.objetivos_por_activo.ON1;
+  Object.assign(datos.reglas.find(r => r.id === 'R6'), { politica: 'Bloque YPF', objetivo: 0.1, maximo_aceptado: 0.2 }); delete datos.reglas.find(r => r.id === 'R6').tope;
+  return { datos, ext };
+};
+const jsDe = () => readdirSync(new URL('./', import.meta.url)).filter(f => f.endsWith('.js') && !f.startsWith('pruebas'))
+  .map(f => [f, leer('./' + f)]).concat(readdirSync(new URL('./ui/', import.meta.url)).map(f => ['ui/' + f, leer('./ui/' + f)]));
+
+function etapa4() {
+  return [
+    ['Datos viejos: YPFD pasa a Satélites (Argentina), la ON a Renta fija, las dos "sin compras" y atadas a YPF; R6 pasa a tope por empresa', async () => {
+      const { datos } = viejos(), d = aplicarEventos(datos);
+      const por = t => d.posiciones.find(p => p.ticker === t);
+      igual([por('YPFD').bloque, por('ON1').bloque, por('YPFD').empresa, por('ON1').empresa], ['satelite_argentina', 'renta_fija_ars', 'YPF', 'YPF'], 'bloques y empresa');
+      igual([d.objetivos_por_activo.YPFD, d.objetivos_por_activo.ON1], [{ accion: 'Sin compras', recibe_aportes: false }, { accion: 'Sin compras', recibe_aportes: false }], 'sin compras en objetivos_por_activo');
+      const R6 = d.reglas.find(r => r.id === 'R6');
+      igual([R6.tope, R6.politica, 'objetivo' in R6, 'maximo_aceptado' in R6], [0.1, 'Límite por empresa', false, false], 'R6');
+      igual(aplicarEventos(d).reglas.find(r => r.id === 'R6'), R6, 'migrar dos veces da lo mismo');
+    }],
+    ['Los grupos son núcleo, satélites, renta fija, emergencia y caja: no hay grupo "ypf" y el de renta fija se llama "Renta fija"', async () => {
+      const { e } = mundo();
+      igual(porGrupo(e).map(g => g.nombre), ['Núcleo', 'Satélites', 'Renta fija', 'Emergencia', 'Caja'], 'nombres');
+      igual(e.posiciones.map(p => [p.ticker, p.grupo]).filter(([t]) => ['YPFD', 'ON1'].includes(t)), [['YPFD', 'satelite'], ['ON1', 'renta_fija']], 'YPFD satélite, ON renta fija');
+      si(!('ypf_lp' in e) && !('ypf_usd' in e) && !('ypf' in NOMBRE_GRUPO), 'sin campos de YPF en el estado');
+    }],
+    ['No queda el grupo "ypf" en js/ (fuera de las pruebas): ni como grupo, ni ypf_lp, ni el hito, ni el bloque', async () => {
+      const malos = [];
+      for (const [f, t] of jsDe()) {
+        for (const l of t.split('\n')) if (/['"]ypf['"]|ypf_(lp|usd)|\.ypf\b|hitos\.ypf|grupo === 'ypf'|Bloque YPF/.test(l)) malos.push(`${f}: ${l.trim().slice(0, 80)}`);
+      }
+      igual(malos, [], 'restos del grupo ypf');
+    }],
+    ['R6 es un tope por empresa: YPFD + la ON de YPF suman contra el 10% del largo plazo y avisan; las demás empresas no', async () => {
+      const { e } = mundoSatelites({ ypf: 0.08, on: 0.044 });
+      const ypf = e.empresas.find(x => x.empresa === 'YPF');
+      cerca(ypf.pct_lp, 0.124, 0.002, 'YPF = acción + bono');
+      igual(ypf.tickers.sort(), ['ON1', 'YPFD'], 'qué suma');
+      const r6 = evaluarReglas(e).find(r => r.id === 'R6');
+      igual([r6.nivel, r6.activa, r6.politica], ['alerta', true, 'Límite por empresa'], 'R6 avisa');
+      si(/YPF 12,\d%/.test(r6.detalle) && /YPFD \+ ON1|ON1 \+ YPFD/.test(r6.detalle) && /10%/.test(r6.detalle), r6.detalle);
+      const { e: e2 } = mundoSatelites({ ypf: 0.05, on: 0.03 });
+      igual(evaluarReglas(e2).find(r => r.id === 'R6').nivel, 'ok', 'YPF 8% está bajo el tope');
+      si(!e.empresas.some(x => ['SPY', 'EFA', 'EEM', 'IWM', 'FCIP', 'FCID'].includes(x.empresa)), 'ni el núcleo ni los fondos son una empresa');
+    }],
+    ['R5 cuenta solo los satélites (con YPFD, sin la ON) y R6B cuenta las ON argentinas por su tipo', async () => {
+      const { e } = mundoSatelites({ nvda: 0.03, pamp: 0.03, ypf: 0.08, on: 0.05 });
+      cerca(e.satelites_lp, 0.14, 0.003, 'satélites = NVDA + PAMP + YPFD');
+      cerca(e.renta_fija_lp, 0.05, 0.003, 'la ON está en renta fija');
+      const R5 = evaluarReglas(e).find(r => r.id === 'R5');
+      si(R5.nivel === 'ok' && !/YPF/.test(R5.detalle), R5.detalle);
+      const { e: e2 } = mundoSatelites({ on: 0.1, ajustar: x => { x.datos.posiciones.find(p => p.ticker === 'ON1').riesgo_ar = false; } });
+      const sinMarca = e2.argentina_usd, { e: e3 } = mundoSatelites({ on: 0.1 });
+      cerca(sinMarca, e3.argentina_usd, 1e-9, 'una ON sin marca riesgo_ar cuenta igual: es de tipo ON');
+    }],
+    ['Cartera, Informes y Hoy: el tercer medidor de Hoy es Satélites contra el objetivo de R5', async () => {
+      const hoy = leer('./ui/hoy.js');
+      si(/ind\('Satélites'/.test(hoy) && /R5/.test(hoy) && !/ind\('YPF'/.test(hoy), 'Hoy muestra Núcleo, Emergencia y Satélites');
+    }],
+  ];
+}
+
 export function pruebasRonda9() {
-  return [...etapa5()];
+  return [...etapa4(), ...etapa5()];
 }

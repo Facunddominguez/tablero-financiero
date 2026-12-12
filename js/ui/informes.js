@@ -124,7 +124,7 @@ function trimestral(ctx) {
   const br = brechaAportes(e);
   const [yo, spy] = T.filas || [];
   const tasa = f => f.anual ?? f.rend, cual = T.dias >= 365 ? 'por año' : `en total desde el ${fmt.fecha(T.f0)}`;
-  const sat = e.posiciones.filter(p => p.grupo === 'satelite' || p.grupo === 'ypf');
+  const sat = e.posiciones.filter(p => p.grupo === 'satelite');
   const fuera = sat.filter(p => { const b = d.objetivos_por_activo[p.ticker]?.banda; return b && (p.pct_lp < b[0] || p.pct_lp > b[1]); });
   const item = (bien, titulo, detalle) => h('li', h('span.' + (bien ? 'sube' : 'baja'), bien ? '✓' : '!'), h('div', h('strong', titulo), h('small', detalle)));
   const t = Math.ceil(fechas.nMes(e.hoy) / 3);

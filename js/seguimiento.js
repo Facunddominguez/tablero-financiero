@@ -7,10 +7,10 @@ export const NOTA_SEGUIMIENTO = 'Lo escribe la app al sincronizar. Solo tickers:
 const TIPOS_SIN_MERCADO = ['fci'];
 
 // Ticker con el que se lo busca en EE.UU. (null si no cotiza allá o no se sabe).
-export function subyacenteUsa(e, ticker, { tipo, grupo, subyacente } = {}) {
+export function subyacenteUsa(e, ticker, { tipo, empresa, subyacente } = {}) {
   if (TIPOS_SIN_MERCADO.includes(tipo)) return null;
-  // Una obligación negociable se sigue por su emisor: el bloque YPF, por el ADR de YPF.
-  if (tipo === 'on') return grupo === 'ypf' ? 'YPF' : ADR_DE_LOCAL[subyacente] || null;
+  // Una obligación negociable se sigue por su emisor (`empresa`, como YPF para YM43O) o por el subyacente que tenga cargado.
+  if (tipo === 'on') return (empresa && empresa !== ticker ? empresa : null) || ADR_DE_LOCAL[subyacente] || null;
   if (tipo === 'accion_ar') return ADR_DE_LOCAL[ticker] || ADR_DE_LOCAL[subyacente] || null;
   if (ADR_DE_LOCAL[ticker]) return ADR_DE_LOCAL[ticker];
   const info = e.ratios?.[ticker];
@@ -35,7 +35,7 @@ export function tickersASeguir(e) {
     }
     x.en.add(de);
   };
-  for (const p of e.posiciones) if (p.cantidad > 0) sumar(p.ticker, 'cartera', { tipo: p.tipo, grupo: p.grupo, subyacente: p.subyacente });
+  for (const p of e.posiciones) if (p.cantidad > 0) sumar(p.ticker, 'cartera', { tipo: p.tipo, empresa: p.empresa, subyacente: p.subyacente });
   for (const w of e.datos.watchlist || []) sumar(w.ticker, 'watchlist');
   for (const f of e.datos.fantasmas || []) sumar(f.ticker, 'fantasma');
   return [...mapa.values()].map(x => ({ t: x.t, tipo: x.tipo, usa: x.usa || null, en: ORDEN.filter(o => x.en.has(o)) }))

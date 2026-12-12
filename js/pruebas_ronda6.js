@@ -171,7 +171,7 @@ function etapa4() {
       for (const [nombre, hacer] of Object.entries(MUNDOS)) {
         const { e } = hacer(), crudas = rendimientoPorBloque(e).filter(f => !/^Largo plazo/.test(f.nombre)), filas = modeloBloques(rendimientoPorBloque(e));
         igual(filas.map(f => f.nombre), crudas.map(f => f.nombre.replace(' (todo)', '')), nombre + ': los bloques');
-        si(['Núcleo', 'Satélites', 'YPF'].every(n => filas.some(f => f.nombre === n)) && !filas.some(f => /Largo plazo/.test(f.nombre)), nombre + ': núcleo, satélites y YPF, sin la fila de largo plazo');
+        si(['Núcleo', 'Satélites'].every(n => filas.some(f => f.nombre === n)) && !filas.some(f => /Largo plazo/.test(f.nombre)), nombre + ': núcleo y satélites, sin la fila de largo plazo');
         filas.forEach((f, i) => {
           const c = crudas[i];
           cerca(f.ganancia, c.valor - c.costo, 1e-9, `${nombre} · ${f.nombre}: ganancia`);

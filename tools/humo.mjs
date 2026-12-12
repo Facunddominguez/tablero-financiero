@@ -25,6 +25,7 @@ await prueba('Hoy: pasos con "Detalle", tres líneas de "Para saber" a lo sumo y
   requiere(lineas >= 1 && lineas <= 3, lineas + ' líneas');
   requiere(await pagina.locator('.paso-detalle').count() >= 1, 'sin Detalle');
   requiere(await pagina.locator('.indicadores.compactos .indicador').count() === 3, 'indicadores');
+  requiere((await pagina.locator('.indicadores.compactos .indicador-etq').allTextContents()).join() === 'Núcleo,Emergencia,Satélites', 'el tercer medidor es Satélites');
   requiere(!/Reglas que mandan hoy/i.test(t), 'las reglas siguen en Hoy');
 });
 await prueba('Hoy: "Detalle" abre el precio justo y la hora de los precios', async () => {

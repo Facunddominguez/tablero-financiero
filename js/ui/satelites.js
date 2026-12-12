@@ -9,7 +9,7 @@ const color = (n, txt) => h('span.' + (signoClase(n) || 'plano'), txt);
 
 export function tablaSatelites(ctx) {
   const e = ctx.estado, d = e.datos, R5 = d.reglas.find(r => r.id === 'R5');
-  const sat = e.posiciones.filter(p => p.grupo === 'satelite' || p.grupo === 'ypf').sort((a, b) => b.pct_lp - a.pct_lp);
+  const sat = e.posiciones.filter(p => p.grupo === 'satelite').sort((a, b) => b.pct_lp - a.pct_lp);
   const campos = new Map(); // ticker → { objetivo, recibe }
   const salida = h('div.salida-objetivos');
   const leer = () => Object.fromEntries([...campos].map(([t, c]) => [t, {
@@ -25,7 +25,6 @@ export function tablaSatelites(ctx) {
     poner(salida, h('p.nota', r.suma != null ? `Los objetivos de los satélites suman ${fmt.pct(r.suma)} de LP${r.maximo != null ? ` (el objetivo de ${nombreRegla(e, 'R5')} es ${fmt.pct(r.maximo, 0)})` : ''}.` : ''), r.error ? aviso(r.error, 'alerta') : null);
   };
   const celdaObjetivo = p => {
-    if (p.grupo === 'ypf') return d.reglas.find(r => r.id === 'R6')?.objetivo != null ? `${fmt.pct(d.reglas.find(r => r.id === 'R6').objetivo, 0)} (${nombreRegla(e, 'R6')})` : '—';
     const o = d.objetivos_por_activo?.[p.ticker]?.objetivo;
     const f = entrada({ value: o > 0 ? mostrar(o) : '', placeholder: '—', 'aria-label': `Objetivo de ${p.ticker}, % de LP`, oninput: resumen });
     return f;
@@ -40,14 +39,13 @@ export function tablaSatelites(ctx) {
       return x;
     } },
     { titulo: 'Recibe aportes', celda: p => {
-      if (p.grupo === 'ypf') return h('span.desglose', `No: sale por dilución (${nombreRegla(e, 'R6')})`);
       const f = h('input', { type: 'checkbox', checked: d.objetivos_por_activo?.[p.ticker]?.recibe_aportes !== false, 'aria-label': `${p.ticker} recibe aportes`, onchange: resumen });
       campos.get(p.ticker).recibe = f;
       return h('label.casilla.chica', f);
     } },
     { titulo: 'Banda', num: 1, celda: p => { const b = d.objetivos_por_activo?.[p.ticker]?.banda; return b ? `${fmt.pct(b[0], 0)}–${fmt.pct(b[1], 1)}` : '—'; } },
     { titulo: 'Resultado', num: 1, celda: p => p.pnl_pct == null ? '—' : color(p.pnl_pct, fmt.pctSigno(p.pnl_pct)) },
-    { titulo: 'Acción', celda: p => d.objetivos_por_activo?.[p.ticker]?.accion || (p.grupo === 'ypf' ? `Regla ${nombreRegla(e, 'R6')}` : '—') },
+    { titulo: 'Acción', celda: p => d.objetivos_por_activo?.[p.ticker]?.accion || '—' },
   ];
   const guardar = async () => {
     const r = revisar();

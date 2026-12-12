@@ -246,7 +246,7 @@ export function modeloMes(e, R, per, historia, saltos = []) {
 }
 
 // ---------- Por bloque (ronda 8) ----------
-// Lo que ganaste o perdiste en el período, bloque por bloque, en dólares. Núcleo, satélites e YPF salen de los lotes (bloquesDelPeriodo, js/finanzas.js);
+// Lo que ganaste o perdiste en el período, bloque por bloque, en dólares. Núcleo y satélites salen de los lotes (bloquesDelPeriodo, js/finanzas.js);
 // "Reserva, caja y otros" es lo que no se puede atribuir a un papel, con su nombre y sus partes en la hoja. Todo suma exacto el resultado de arriba.
 export function modeloPorBloque(e, R) {
   const yo = R.filas?.[0], fin = R.puntos[R.puntos.length - 1].f;
@@ -353,7 +353,7 @@ const PROBLEMAS = {
   R4: r => `${r.valor} ${r.nivel === 'violada' ? 'pasa el tope de un satélite' : 'cerca del tope de un satélite'}`,
   R4B: r => `${r.valor} ${r.nivel === 'violada' ? 'pasa el tope de un satélite volátil' : 'cerca del tope de un satélite volátil'}`,
   R5: () => 'satélites arriba de su objetivo',
-  R6: r => r.nivel === 'violada' ? 'YPF pasa el máximo aceptado' : 'YPF arriba de su objetivo',
+  R6: r => `${r.valor} una empresa arriba de su tope`,
   R6B: r => r.nivel === 'violada' ? 'riesgo argentino arriba del techo' : 'riesgo argentino arriba de su alerta',
   R7: r => r.valor === 'bloqueada' ? 'nuevas tesis bloqueadas por el núcleo bajo' : 'demasiadas tesis abiertas',
   R8: () => 'saldo deudor en la cuenta',
@@ -439,7 +439,7 @@ export function hojaComposicion(e, punto, titulo) {
     titulo,
     cuentas: [{ filas: [{ etq: 'Núcleo', valor: r.n, unidad: 'usd' }, { etq: 'Resto del largo plazo', valor: r.lp - r.n, unidad: 'usd', op: '+' }, { etq: 'Reserva de emergencia', valor: r.t - r.lp, unidad: 'usd', op: '+' }], total: { etq: 'Total', valor: r.t, unidad: 'usd' } }],
     lineas: r.mep > 0 ? [['Dólar MEP de ese día', fmt.num(r.mep, 2)]] : [],
-    nota: 'Es lo que guardó el registro diario de ese día. El resto del largo plazo incluye los satélites, YPF, la renta fija y la caja.',
+    nota: 'Es lo que guardó el registro diario de ese día. El resto del largo plazo incluye los satélites, la renta fija y la caja.',
   };
 }
 

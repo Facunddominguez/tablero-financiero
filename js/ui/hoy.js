@@ -128,17 +128,17 @@ function notaPreciosDetalle(ctx) {
     f.sugerir ? h('div.aviso.alerta', ctx.permiso ? botonPrecios(ctx) : h('small', 'Para pedir precios nuevos desde acá, activá la sincronización (⋯ → Sincronizar).')) : null);
 }
 
-// Núcleo, emergencia y YPF en una fila. Las fechas estimadas de cada objetivo están en Informes → Proyección.
+// Núcleo, emergencia y satélites en una fila. Las fechas estimadas de cada objetivo están en Informes → Proyección.
 function indicadores(e) {
-  const d = e.datos, [nMin, nMax] = d.nucleo.rango_LP, R6 = d.reglas.find(r => r.id === 'R6'), objYpf = R6?.objetivo ?? 0.1;
+  const d = e.datos, [nMin, nMax] = d.nucleo.rango_LP, R5 = d.reglas.find(r => r.id === 'R5'), objSat = R5?.objetivo ?? 0.2;
   const ind = (titulo, valor, meta, med) => h('a.indicador', { href: '#informes/proyeccion', title: 'Ver cuándo llega cada objetivo (Informes → Proyección)' }, h('p.indicador-etq', titulo), h('p.indicador-valor', valor), med, h('p.indicador-meta', meta));
   return h('section.indicadores.compactos', { 'aria-label': 'Indicadores' },
     ind('Núcleo', fmt.pct(e.nucleo_lp), `objetivo ${fmt.pct(d.nucleo.peso_en_LP_objetivo, 0)}`,
       medidor({ valor: e.nucleo_lp, objetivo: d.nucleo.peso_en_LP_objetivo, rango: [nMin, nMax], max: 1, estado: e.nucleo_lp < nMin ? 'alerta' : 'ok' })),
     ind('Emergencia', `${fmt.num(e.meses_emergencia, 1)} m`, `objetivo ${d.emergencia.meses_obj} meses`,
       medidor({ valor: e.meses_emergencia, objetivo: d.emergencia.meses_obj, rango: [d.emergencia.meses_min, d.emergencia.meses_obj * 4 / 3], max: d.emergencia.meses_obj * 4 / 3, estado: e.meses_emergencia < d.emergencia.meses_min ? 'mal' : 'ok' })),
-    ind('YPF', fmt.pct(e.ypf_lp), `objetivo ${fmt.pct(objYpf, 0)}`,
-      medidor({ valor: e.ypf_lp, objetivo: objYpf, max: 0.3, estado: e.ypf_lp > objYpf ? 'alerta' : 'ok' })));
+    ind('Satélites', fmt.pct(e.satelites_lp), `objetivo ${fmt.pct(objSat, 0)}`,
+      medidor({ valor: e.satelites_lp, objetivo: objSat, max: Math.max(0.3, (R5?.techo ?? 0) * 1.2), estado: e.satelites_lp > (R5?.alerta ?? objSat) ? 'alerta' : 'ok' })));
 }
 
 const PUNTO = { ok: 'ok', alerta: 'alerta', mal: 'mal', acento: 'acento', neutro: 'neutro' };

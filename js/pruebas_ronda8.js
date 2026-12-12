@@ -97,13 +97,13 @@ function etapa1() {
 // ---------- Etapa 2 · Mes: por bloque en el mismo período; "desde cada compra" se va a Cartera ----------
 function etapa2() {
   return [
-    ['Por bloque: núcleo + satélites + YPF + "reserva, caja y otros" suman exacto el resultado, en los tres períodos y con cada historia', async () => {
+    ['Por bloque: núcleo + satélites + "reserva, caja y otros" suman exacto el resultado, en los tres períodos y con cada historia', async () => {
       for (const [nombre, hacer] of Object.entries(MUNDOS)) {
         const { e } = hacer();
         for (const [per, R] of Object.entries(periodosDe(e))) {
           const m = modeloMes(e, R, per), B = m.porBloque, quien = `${nombre} · ${per}`;
           si(B, `${quien}: hay bloques`);
-          igual(B.filas.map(b => b.nombre), ['Núcleo', 'Satélites', 'YPF', 'Reserva, caja y otros'], `${quien}: los renglones`);
+          igual(B.filas.map(b => b.nombre), ['Núcleo', 'Satélites', 'Reserva, caja y otros'], `${quien}: los renglones`);
           cerca(B.filas.reduce((a, b) => a + b.ganancia, 0), R.filas[0].ganancia, 1e-9, `${quien}: suman el resultado`);
           cerca(resolverCuenta(m.hojas.bloques.cuentas[0]), R.filas[0].ganancia, 1e-9, `${quien}: la cuenta del total`);
           for (const b of B.filas) {
@@ -393,10 +393,10 @@ function etapa7() {
       const con = armar({ saltos: [0, 0, 0, -480, 0, 0] }).e;
       igual(saltosDeHistoria(con).map(s => [s.f, Math.round(s.usd)]), [['2026-11-19', -480]], 'el retiro real sí se ve, con su monto');
     }],
-    ['Aporte: el bloque YPF no se lista como "no recibe" y un satélite caro se explica una sola vez, con sus números', async () => {
+    ['Aporte: lo cargado como "Sin compras" (YPFD) no se lista como "no recibe" y un satélite caro se explica una sola vez, con sus números', async () => {
       const { e } = mundoSatelites({ nucleo: 0.77, ajustar: x => { x.ext.mercado.cedears.precios.NVDA[0] = Math.round(150 * 1060 / 24 * 1.04); } });
       const paso = planificador(e, e.hoy).pasos.find(p => p.id.startsWith('aporte-')), todo = [paso.porque, ...paso.como].join('\n');
-      si(!/ON1/.test(todo) && !/bloque YPF/.test(todo), 'YPF no aparece como satélite que no recibe');
+      si(!/ON1/.test(todo) && !/YPFD/.test(todo), 'YPFD (sin compras) no aparece como satélite que no recibe');
       si(/PAMP: no recibe/.test(todo), 'los satélites que de verdad no reciben siguen con su motivo');
       igual((todo.match(/NVDA[^\n]*caro contra su precio justo/g) || []).length, 1, 'NVDA caro: su explicación con números sale una sola vez en todo el paso');
       si(/Hoy salteá NVDA: está 4,0% caro contra su precio justo/.test(todo) && /Ningún satélite recibe: NVDA está caro hoy/.test(todo), 'es la de lo salteado por precio, con sus números; arriba solo se lo nombra');

@@ -4,17 +4,17 @@ import { igual, si, cerca, mundo } from './pruebas_ronda2.js';
 import { simular, modelo, baseReparto, repartoSimulado } from './simulacion.js';
 import { repartirAporte, repartirAporteTotal, cascadaAporte, planificador, evaluarReglas, accionesPorActivo, satelitesHabilitados, cambiosDeObjetivos } from './motor.js';
 
-// Ajusta la cartera de ejemplo ({ datos, ext }) para que el núcleo, los satélites y YPF pesen lo que se pida (fracción de LP);
+// Ajusta la cartera de ejemplo ({ datos, ext }) para que el núcleo, los satélites (YPFD es uno) y la ON de YPF (renta fija) pesen lo que se pida (fracción de LP);
 // lo que falta para completar `lp` queda en la caja. El resto del ejemplo no cambia. También lo usan las capturas (tools/sitio_ejemplo.mjs).
-export function ajustarSatelites(x, { lp = 6000, nucleo = 0.752, nvda = 0.035, pamp = 0.025, ypf = 0.08, hoy = '2026-11-30' } = {}) {
+export function ajustarSatelites(x, { lp = 6000, nucleo = 0.752, nvda = 0.035, pamp = 0.025, ypf = 0.08, on = 0, hoy = '2026-11-30' } = {}) {
   const base = mundo({ hoy });
   const precio = t => base.e.posiciones.find(p => p.ticker === t).precio_ars;
   const cantidad = (t, usd) => Math.max(1, Math.round(usd * base.e.mep / precio(t)));
-  const q = Object.fromEntries([...Object.entries(base.datos.nucleo.pesos_internos).map(([t, w]) => [t, cantidad(t, nucleo * lp * w)]), ['NVDA', cantidad('NVDA', nvda * lp)], ['PAMP', cantidad('PAMP', pamp * lp)], ['ON1', cantidad('ON1', ypf * lp)]]);
+  const q = Object.fromEntries([...Object.entries(base.datos.nucleo.pesos_internos).map(([t, w]) => [t, cantidad(t, nucleo * lp * w)]), ['NVDA', cantidad('NVDA', nvda * lp)], ['PAMP', cantidad('PAMP', pamp * lp)], ['YPFD', cantidad('YPFD', ypf * lp)], ['ON1', cantidad('ON1', on * lp)]]);
   for (const p of x.datos.posiciones) if (q[p.ticker] != null) p.cantidad = q[p.ticker];
   for (const p of x.datos.posiciones) if (p.ticker === 'FCIP') p.riesgo_ar = false; // para que R6B no tape lo demás
-  // lo que no es núcleo, satélites ni YPF queda en la caja (el largo plazo es `lp` en total)
-  x.datos.caja.USD_MEP = Math.max(0, lp * (1 - nucleo - nvda - pamp - ypf) - x.datos.caja.ARS / base.e.mep);
+  // lo que no es núcleo, satélites ni la ON queda en la caja (el largo plazo es `lp` en total)
+  x.datos.caja.USD_MEP = Math.max(0, lp * (1 - nucleo - nvda - pamp - ypf - on) - x.datos.caja.ARS / base.e.mep);
   return x;
 }
 // Mundo de ejemplo ya valuado con esos pesos. `ajustar` puede tocar datos y archivos después; `eventos` se aplican encima.
@@ -62,7 +62,7 @@ function etapa1b() {
   return [
     ['Aporte en cascada: un satélite en alerta de su regla de tope (R4 o R4B) no recibe, y los demás sí', async () => {
       // PAMP en R4 (alerta desde 10%) y NVDA en R4B (alerta desde 6%): los dos abajo de su objetivo, pero en alerta
-      const c = mundoSatelites({ pamp: 0.11, ypf: 0.02, ajustar: x => { x.datos.objetivos_por_activo.PAMP.objetivo = 0.15; } });
+      const c = mundoSatelites({ pamp: 0.12, ypf: 0.02, ajustar: x => { x.datos.objetivos_por_activo.PAMP.objetivo = 0.15; } });
       igual(c.e.posiciones.find(p => p.ticker === 'PAMP').pct_lp > 0.1, true, 'PAMP en alerta');
       let r = repartirAporteTotal(c.e, 600);
       igual(recibe(r), ['NVDA'], 'NVDA sí, PAMP no');
@@ -87,12 +87,14 @@ function etapa1b() {
       const sats = e.satelites_usd + r.reparto.satelites_usd;
       si(r.reparto.satelites_usd > 0 && sats / (e.lp_usd + A) <= 0.2 + 1e-9, `satélites después: ${sats / (e.lp_usd + A)}`);
     }],
-    ['Aporte en cascada: YPF nunca recibe, ni abajo de su objetivo', async () => {
-      const { e } = mundoSatelites({ ypf: 0.05, ajustar: x => { x.datos.objetivos_por_activo.ON1 = { objetivo: 0.1 }; } });
-      si(e.ypf_lp < 0.1, 'YPF abajo del objetivo de R6');
+    ['Aporte en cascada: YPFD (sin compras) y la ON de YPF (renta fija) nunca reciben, ni abajo de un objetivo', async () => {
+      const { e } = mundoSatelites({ ypf: 0.05, on: 0.03, ajustar: x => { x.datos.objetivos_por_activo.YPFD = { objetivo: 0.1, accion: 'Sin compras', recibe_aportes: false }; x.datos.objetivos_por_activo.ON1 = { objetivo: 0.1 }; } });
+      si(e.posiciones.find(p => p.ticker === 'YPFD').pct_lp < 0.1, 'YPFD abajo de su objetivo');
       const r = repartirAporteTotal(e, 600);
-      si(!recibe(r).includes('ON1') && /YPF/.test(motivoDe(r, 'ON1')), motivoDe(r, 'ON1'));
-      si(r.compras.every(c => c.ticker !== 'ON1'), 'sin compras de la ON');
+      si(!recibe(r).includes('YPFD') && !recibe(r).includes('ON1'), 'ninguno recibe: ' + recibe(r));
+      si(/Recibe aportes/.test(motivoDe(r, 'YPFD')) && r.excluidos.find(x => x.ticker === 'YPFD').sin_compras, 'YPFD: por qué no, y marcado "sin compras"');
+      si(!r.excluidos.some(x => x.ticker === 'ON1'), 'la ON es renta fija: no es un satélite que "no recibe"');
+      si(r.compras.every(c => c.ticker !== 'ON1' && c.ticker !== 'YPFD'), 'sin compras de la acción ni de la ON');
     }],
     ['Aporte en cascada: una acción con riesgo_ar no recibe si R6B no está en ok, ni pasa el objetivo de R6B', async () => {
       const { e } = mundoSatelites({ ajustar: x => { x.datos.posiciones.find(p => p.ticker === 'FCIP').riesgo_ar = true; x.datos.objetivos_por_activo.PAMP.objetivo = 0.05; } });
@@ -142,7 +144,7 @@ function etapa1b() {
       const paso = planificador(e, e.hoy).pasos.find(p => p.id.startsWith('aporte-'));
       si(/El núcleo está en su objetivo \(75%\)/.test(paso.porque) && /a NVDA/.test(paso.porque), paso.porque);
       si(paso.accion.compras.some(c => c.ticker === 'NVDA') && /NVDA/.test(paso.compacto.principal), paso.compacto.principal);
-      si(!paso.como.some(c => /^ON1: no recibe/.test(c)), 'el bloque YPF no se lista como "no recibe" (ronda 8)');
+      si(!paso.como.some(c => /^(ON1|YPFD): no recibe/.test(c)), 'YPFD (sin compras) no se lista como "no recibe" (ronda 8)');
       si(paso.como.some(c => /^[A-Z0-9]+: no recibe/.test(c)), 'el detalle dice quién no recibe');
       const acc = accionesPorActivo(e);
       si(/Recibe aportes hasta 5,0%/.test(acc.NVDA) && /Sostener/.test(acc.SPY), JSON.stringify(acc));
@@ -265,7 +267,7 @@ function etapa4() {
     }],
     ['Proyección: hito "núcleo en su objetivo" con su fecha, entre los de siempre', async () => {
       const sim = simular(mundo({ ajustar: x => { x.datos.supuestos = SIN_VOLATILIDAD; x.ext.calendario = { flujos: [] }; } }).e, { escenarios: 5 });
-      igual(Object.keys(sim.hitos), ['nucleo', 'nucleo_objetivo', 'satelites', 'ypf', 'tesis'], 'los hitos de siempre más uno');
+      igual(Object.keys(sim.hitos), ['nucleo', 'nucleo_objetivo', 'satelites', 'tesis'], 'los hitos de siempre más uno');
       const h = sim.hitos.nucleo_objetivo;
       si(!h.cumplida && h.regla === 'R3' && /Núcleo en su objetivo \(75%\)/.test(h.meta), JSON.stringify(h));
       si(h.m50 > sim.hitos.nucleo.m50 && /^\d{4}-\d{2}-\d{2}$/.test(h.f50), 'llega al objetivo después de entrar al rango: ' + JSON.stringify(h));

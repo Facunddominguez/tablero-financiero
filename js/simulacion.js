@@ -181,7 +181,7 @@ export function repartoSimulado(base, v, aporte, cobros = 0) {
     total += x;
     if (g === 'emergencia') continue;
     lp += x;
-    if (g === 'nucleo') n += x; else if (g === 'satelite' || g === 'ypf') sat += x;
+    if (g === 'nucleo') n += x; else if (g === 'satelite') sat += x;
   }
   for (const i of argI) arg += v[i];
   for (let k = 0; k < sats.length; k++) sats[k].valor = v[satI[k]];
@@ -202,21 +202,20 @@ export function baseReparto(e, items) {
 // ---------- simulación ----------
 const cuantil = (ordenados, q) => ordenados[Math.max(0, Math.min(ordenados.length - 1, Math.ceil(q * ordenados.length - TOL) - 1))];
 
-// Reglas que se miden: cada una con su condición sobre (núcleo, satélites, YPF, largo plazo).
+// Reglas que se miden: cada una con su condición sobre (núcleo, satélites, largo plazo).
 function metas(e) {
-  const d = e.datos, nMin = d.nucleo.rango_LP[0], objN = d.nucleo.peso_en_LP_objetivo, R5 = d.reglas.find(r => r.id === 'R5'), R6 = d.reglas.find(r => r.id === 'R6');
-  const techo = R5?.techo, ypf = R6?.objetivo;
+  const d = e.datos, nMin = d.nucleo.rango_LP[0], objN = d.nucleo.peso_en_LP_objetivo, R5 = d.reglas.find(r => r.id === 'R5');
+  const techo = R5?.techo;
   return [
-    { id: 'nucleo', regla: 'R3', meta: `Núcleo en su rango (desde ${fmt.pct(nMin, 0)})`, ok: (n, s, y, lp) => n >= nMin * lp - TOL },
-    { id: 'nucleo_objetivo', regla: 'R3', meta: `Núcleo en su objetivo (${fmt.pct(objN, 0)}): desde ahí parte del aporte va a los satélites`, ok: (n, s, y, lp) => n >= objN * lp - TOL },
-    techo != null && { id: 'satelites', regla: 'R5', meta: `Satélites bajo el techo (${fmt.pct(techo, 0)})`, ok: (n, s, y, lp) => s <= techo * lp + TOL },
-    ypf != null && { id: 'ypf', regla: 'R6', meta: `YPF en su objetivo (${fmt.pct(ypf, 0)})`, ok: (n, s, y, lp) => y <= ypf * lp + TOL },
-    { id: 'tesis', regla: 'R7', meta: 'Lugar para una tesis nueva (núcleo en rango y satélites bajo el techo)', ok: (n, s, y, lp) => n >= nMin * lp - TOL && (techo == null || s <= techo * lp + TOL) },
+    { id: 'nucleo', regla: 'R3', meta: `Núcleo en su rango (desde ${fmt.pct(nMin, 0)})`, ok: (n, s, lp) => n >= nMin * lp - TOL },
+    { id: 'nucleo_objetivo', regla: 'R3', meta: `Núcleo en su objetivo (${fmt.pct(objN, 0)}): desde ahí parte del aporte va a los satélites`, ok: (n, s, lp) => n >= objN * lp - TOL },
+    techo != null && { id: 'satelites', regla: 'R5', meta: `Satélites bajo el techo (${fmt.pct(techo, 0)})`, ok: (n, s, lp) => s <= techo * lp + TOL },
+    { id: 'tesis', regla: 'R7', meta: 'Lugar para una tesis nueva (núcleo en rango y satélites bajo el techo)', ok: (n, s, lp) => n >= nMin * lp - TOL && (techo == null || s <= techo * lp + TOL) },
   ].filter(Boolean);
 }
 
 const memo = new WeakMap();
-// { aporte, escenarios, hitos: { nucleo, nucleo_objetivo, satelites, ypf, tesis }, a_satelites, abanico: [{ mes, fecha, p10, p50, p90, aportado }],
+// { aporte, escenarios, hitos: { nucleo, nucleo_objetivo, satelites, tesis }, a_satelites, abanico: [{ mes, fecha, p10, p50, p90, aportado }],
 //   anios: [{ anios, ... }], objetivos, modelo } o null si faltan supuestos o no hay cartera.
 export function simular(e, { escenarios = ESCENARIOS, semilla = SEMILLA, horizonte = HORIZONTE_MESES } = {}) {
   const defecto = escenarios === ESCENARIOS && semilla === SEMILLA && horizonte === HORIZONTE_MESES;
@@ -252,15 +251,15 @@ function correr(e, N, semilla, H) {
   const z = new Float64Array(nF), y = new Float64Array(nF), v = new Float64Array(nI), deficit = new Float64Array(nI);
   const normal = normales(semilla);
   const medir = () => {
-    let n = 0, s = 0, ypf = 0, lp = 0, total = 0;
+    let n = 0, s = 0, lp = 0, total = 0;
     for (let i = 0; i < nI; i++) {
       const x = v[i], g = grupo[i];
       total += x;
       if (g === 'emergencia') continue;
       lp += x;
-      if (g === 'nucleo') n += x; else if (g === 'satelite') s += x; else if (g === 'ypf') { ypf += x; s += x; }
+      if (g === 'nucleo') n += x; else if (g === 'satelite') s += x;
     }
-    return { n, s, ypf, lp, total };
+    return { n, s, lp, total };
   };
 
   for (let c = 0; c < N; c++) {
@@ -286,7 +285,7 @@ function correr(e, N, semilla, H) {
         for (const i of nucleoI) v[i] += total > 0 ? entra * deficit[i] / total : entra * pesos[items[i].ticker];
       }
       const t = medir();
-      for (let r = 0; r < reglas.length; r++) if (primera[r][c] === Infinity && reglas[r].ok(t.n, t.s, t.ypf, t.lp)) { primera[r][c] = k; faltan--; }
+      for (let r = 0; r < reglas.length; r++) if (primera[r][c] === Infinity && reglas[r].ok(t.n, t.s, t.lp)) { primera[r][c] = k; faltan--; }
       if (columna[k] >= 0) totales[columna[k]][c] = t.total;
       if (!faltan && k >= ultimo) break;
     }

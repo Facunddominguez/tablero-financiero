@@ -11,13 +11,14 @@ export function ejemplo({ hoy = '2026-11-30' } = {}) {
     pos('IWM', 'nucleo', 10, 28000),
     pos('NVDA', 'satelite_volatil', 50, 6500, { riesgo_ar: false }),
     { ticker: 'PAMP', descripcion: 'Acción local de ejemplo', tipo: 'accion_ar', cantidad: 100, precio: 4000, moneda_precio: 'ARS', bloque: 'satelite_argentina', ticker_subyacente_usa: 'PAMP', riesgo_ar: true },
-    { ticker: 'ON1', descripcion: 'Obligación negociable de ejemplo', tipo: 'on', cantidad: 500, precio: 1030, moneda_precio: 'ARS', bloque: 'satelite_ypf', ticker_subyacente_usa: null, riesgo_ar: true },
+    { ticker: 'YPFD', descripcion: 'Acción local de ejemplo (la empresa de la ON)', tipo: 'accion_ar', cantidad: 10, precio: 3000, moneda_precio: 'ARS', bloque: 'satelite_argentina', ticker_subyacente_usa: 'YPFD', riesgo_ar: true },
+    { ticker: 'ON1', descripcion: 'Obligación negociable de ejemplo', tipo: 'on', cantidad: 500, precio: 1030, moneda_precio: 'ARS', bloque: 'renta_fija_ars', ticker_subyacente_usa: null, empresa: 'YPF', riesgo_ar: true },
     { ticker: 'FCIP', descripcion: 'Fondo en pesos de ejemplo', tipo: 'fci', cantidad: 1500000, precio: 1.2, moneda_precio: 'ARS', bloque: 'emergencia', ticker_subyacente_usa: null, riesgo_ar: true, fci_nombre: 'Fondo Pesos Ejemplo' },
     { ticker: 'FCID', descripcion: 'Fondo en dólares de ejemplo', tipo: 'fci', cantidad: 2500, precio: 1.1, moneda_precio: 'USD', bloque: 'emergencia', ticker_subyacente_usa: null, fci_nombre: 'Fondo Dolar Ejemplo' },
   ];
   const lotes = [
     lote('SPY', 150, '2026-03-02', 10000), lote('EFA', 100, '2026-03-02', 5200), lote('EEM', 25, '2026-04-06', 10000), lote('IWM', 10, '2026-04-06', 25000),
-    lote('NVDA', 50, '2026-05-04', 5000, 950), lote('PAMP', 100, '2026-06-01', 3500, 950), lote('ON1', 500, '2026-06-01', 950, 950),
+    lote('NVDA', 50, '2026-05-04', 5000, 950), lote('PAMP', 100, '2026-06-01', 3500, 950), lote('ON1', 500, '2026-06-01', 950, 950), lote('YPFD', 10, '2026-06-01', 2800, 950),
     lote('FCIP', 1500000, '2026-03-02', 1, 900), { ticker: 'FCID', cantidad: 2500, fecha_compra: '2026-03-02', precio_compra: 1.05, moneda: 'USD', gastos: 0, mep_dia: 900 },
   ];
   const regla = (id, politica, extra = {}) => ({ id, politica, accion: 'Seguir la política', ...extra });
@@ -31,11 +32,11 @@ export function ejemplo({ hoy = '2026-11-30' } = {}) {
     reglas: [
       regla('R1', 'Fondo de emergencia'), regla('R2', 'Ahorro mínimo'), regla('R3', 'Núcleo en rango'), regla('R3B-E', 'Banda interna del núcleo'),
       regla('R4', 'Tope por satélite', { alerta: 0.1, duro: 0.15 }), regla('R4B', 'Tope por satélite volátil', { alerta: 0.06, duro: 0.1 }),
-      regla('R5', 'Satélites en total', { objetivo: 0.2, alerta: 0.22, techo: 0.25 }), regla('R6', 'Bloque YPF', { objetivo: 0.1, maximo_aceptado: 0.2 }),
+      regla('R5', 'Satélites en total', { objetivo: 0.2, alerta: 0.22, techo: 0.25 }), regla('R6', 'Límite por empresa', { tope: 0.1 }),
       regla('R6B', 'Riesgo argentino', { objetivo: 0.2, alerta: 0.25, techo: 0.3 }),
       regla('R7', 'Tesis nuevas', { max_tesis: 5 }), regla('C1', 'Costo de entrada', { max: 0.0075 }), regla('C3', 'Costo anual', { alerta: 0.01, auditoria: 0.015 }),
     ],
-    objetivos_por_activo: { NVDA: { objetivo: 0.05, banda: [0.03, 0.07] }, PAMP: { objetivo: 0.03 } }, objetivos_externos: [],
+    objetivos_por_activo: { NVDA: { objetivo: 0.05, banda: [0.03, 0.07] }, PAMP: { objetivo: 0.03 }, ON1: { accion: 'Sin compras', recibe_aportes: false }, YPFD: { accion: 'Sin compras', recibe_aportes: false } }, objetivos_externos: [],
     cashflows_externos_usd: [{ fecha: '2026-03-02', usd: 7000 }, { fecha: '2026-04-06', usd: 600 }, { fecha: '2026-05-04', usd: 300 }, { fecha: '2026-06-01', usd: 1000 }],
     watchlist: [{ ticker: 'AAPL', tema: 'Ejemplo', prioridad: 'media', max_inicial: 0.03 }, { ticker: 'KO', tema: 'Ejemplo', prioridad: 'baja', max_inicial: 0.02 }],
     config_ejemplo: true,

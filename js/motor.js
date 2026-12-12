@@ -68,20 +68,21 @@ export function evaluarReglas(e) {
     else fila(id, 'ok', mayor ? `máx. ${mayor.ticker} ${fmt.pct(mayor.pct_lp)}` : '—', `Ninguno supera la alerta de ${fmt.pct(r.alerta, 0)}.`);
   }
 
-  // R5 · Satélites totales (incluye YPF). Pasar el techo no dispara ventas: pide un plan de normalización con aportes.
+  // R5 · Satélites totales (YPFD es uno más; los bonos están en la renta fija). Pasar el techo no dispara ventas: pide un plan de normalización con aportes.
   if (R.R5) {
     const sobreTecho = e.satelites_lp > R.R5.techo;
     fila('R5', e.satelites_lp > R.R5.alerta ? 'alerta' : 'ok', fmt.pct(e.satelites_lp),
-      `Los satélites suman ${fmt.pct(e.satelites_lp)} de LP (YPF ${fmt.pct(e.ypf_lp)} + resto ${fmt.pct(e.satelites_lp - e.ypf_lp)}); objetivo ${fmt.pct(R.R5.objetivo, 0)}, techo ${fmt.pct(R.R5.techo, 0)}.${sobreTecho && pr.satelites ? ` ${pr.satelites.texto}` : ''}`,
+      `Los satélites suman ${fmt.pct(e.satelites_lp)} de LP; objetivo ${fmt.pct(R.R5.objetivo, 0)}, techo ${fmt.pct(R.R5.techo, 0)}.${sobreTecho && pr.satelites ? ` ${pr.satelites.texto}` : ''}`,
       sobreTecho ? (R.R5.accion_techo || R.R5.accion) : undefined);
   }
 
-  // R6 · YPF consolidada: exceso aceptado mientras no pase el máximo; sale por dilución
+  // R6 · Límite por empresa: ninguna empresa fuera del núcleo pasa el tope (10% del largo plazo), sumando sus acciones y sus bonos.
+  // No dispara ventas: avisa y deja de comprarle a esa empresa. YPF ya no es un caso aparte.
   if (R.R6) {
-    const r = R.R6, pasado = r.maximo_aceptado != null && e.ypf_lp > r.maximo_aceptado;
-    fila('R6', pasado ? 'violada' : e.ypf_lp > r.objetivo ? 'alerta' : 'ok', fmt.pct(e.ypf_lp),
-      `YPF consolidada es ${fmt.pct(e.ypf_lp)} de LP (objetivo ${fmt.pct(r.objetivo, 0)}${r.maximo_aceptado != null ? `; exceso aceptado hasta ${fmt.pct(r.maximo_aceptado, 0)}` : ''}).${e.ypf_lp > r.objetivo && pr.ypf ? ` ${pr.ypf.texto}` : ''}`,
-      pasado ? r.accion_maximo : undefined);
+    const tope = R.R6.tope ?? 0.10, pasadas = (e.empresas || []).filter(x => x.pct_lp > tope), mayor = (e.empresas || [])[0];
+    const nombres = pasadas.map(x => `${x.empresa} ${fmt.pct(x.pct_lp)}${x.tickers.length > 1 ? ` (${x.tickers.join(' + ')})` : ''}`).join(', ');
+    if (pasadas.length) fila('R6', 'alerta', fmt.pct(pasadas[0].pct_lp), `Pasa el tope de ${fmt.pct(tope, 0)} del largo plazo por empresa (acciones y bonos juntos): ${nombres}.`, R.R6.accion);
+    else fila('R6', 'ok', mayor ? `máx. ${mayor.empresa} ${fmt.pct(mayor.pct_lp)}` : '—', `Ninguna empresa fuera del núcleo supera el ${fmt.pct(tope, 0)} del largo plazo.`);
   }
 
   // R6B · Argentina total, sobre el patrimonio invertible
@@ -153,7 +154,6 @@ export function proyeccion(e, hoy = e.hoy) {
     satelites: R5 ? bajo(e.satelites_usd, R5.techo, `los satélites bajan del ${fmt.pct(R5.techo, 0)}`) : null,
     satelites_alerta: R5 ? bajo(e.satelites_usd, R5.alerta, `los satélites bajan del ${fmt.pct(R5.alerta, 0)}`) : null,
     satelites_objetivo: R5 ? bajo(e.satelites_usd, R5.objetivo, `los satélites llegan a su objetivo de ${fmt.pct(R5.objetivo, 0)}`) : null,
-    ypf: R6 ? bajo(e.ypf_usd, R6.objetivo, `YPF baja a su objetivo de ${fmt.pct(R6.objetivo, 0)}`) : null,
   };
 }
 
@@ -179,7 +179,7 @@ export function movimientosFuertes(e) {
     }
   };
   for (const p of e.posiciones) {
-    const g = p.tipo === 'on' ? 'on' : p.grupo === 'nucleo' ? 'nucleo' : (p.grupo === 'satelite' || p.grupo === 'ypf') && p.tipo !== 'fci' ? 'satelite' : null;
+    const g = p.tipo === 'on' ? 'on' : p.grupo === 'nucleo' ? 'nucleo' : p.grupo === 'satelite' && p.tipo !== 'fci' ? 'satelite' : null;
     if (!g) continue;
     const serie = p.tipo === 'cedear' ? e.ratios?.[p.ticker]?.usa || p.subyacente || p.ticker : p.tipo === 'accion_ar' ? ADR_DE_LOCAL[p.ticker] : null;
     revisar(p.ticker, p.dia_usd_pct, g, serie, ['critico', 'aviso'], p.tipo === 'cedear' ? () => porQueSeMovio(e, p.ticker, p.dia_usd_pct) : null);
@@ -202,7 +202,6 @@ export function accionesPorActivo(e, reglas = evaluarReglas(e)) {
   const recibe = Object.fromEntries(c.satelites.map(s => [s.ticker, s]));
   for (const p of e.posiciones) {
     if (p.grupo === 'nucleo') out[p.ticker] = c.estado === 'objetivo' ? 'Sostener el objetivo con los aportes' : R.R3?.activa ? 'Recibe los aportes' : 'Aportar según pesos';
-    else if (p.grupo === 'ypf') out[p.ticker] = R.R6?.activa ? 'Cero compras; cupones y dividendos al núcleo' : 'Mantener';
     else if (p.grupo === 'emergencia') out[p.ticker] = e.emergencia_usd < d.emergencia.objetivo_usd ? 'Reponer' : 'Reserva: no tocar';
     else if (recibe[p.ticker]) out[p.ticker] = `Recibe aportes hasta ${fmt.pct(recibe[p.ticker].objetivo)} de LP`;
     else out[p.ticker] = d.objetivos_por_activo[p.ticker]?.accion || 'Mantener';
@@ -307,7 +306,7 @@ const puntos = x => fmt.num(x * 100, 1);
 
 // El reparto en dólares, sin unidades enteras ni precios: lo usan el aporte del mes y la proyección, con las mismas reglas.
 //   usd, lp, nucleo, objNucleo      el aporte, el largo plazo y el núcleo de hoy (USD) y el objetivo del núcleo (fracción de LP)
-//   satTotal, objSatTotal           los satélites de hoy (con YPF) y el objetivo de R5 (null: sin regla)
+//   satTotal, objSatTotal           los satélites de hoy (YPFD incluido) y el objetivo de R5 (null: sin regla)
 //   arg: { usd, invertible, objetivo, alerta } | null     el riesgo argentino y R6B
 //   sats: [{ ticker, valor, objetivo, alerta, regla, argentino, excluir, caro, motivoCaro, unidadUsd }]
 //   minimo, apagado                  monto mínimo por satélite; interruptor general
@@ -323,7 +322,7 @@ export function cascadaAporte({ usd, lp, nucleo, objNucleo, satTotal, objSatTota
   const argTope = arg ? arg.objetivo * (arg.invertible + usd) - arg.usd : Infinity;
   const excluidos = [], habilitados = [];
   // los motivos son frases: la proyección corre esto miles de veces y no las necesita (explicar: false)
-  const sale = (s, motivo, extra = null) => { if (explicar) excluidos.push({ ticker: s.ticker, motivo: typeof motivo === 'function' ? motivo() : motivo, ...extra }); };
+  const sale = (s, motivo, extra = null) => { if (explicar) excluidos.push({ ticker: s.ticker, motivo: typeof motivo === 'function' ? motivo() : motivo, sin_compras: !!s.sinCompras, ...extra }); };
   for (const s of sats) {
     const x = pct(s.valor);
     if (apagado) sale(s, 'los aportes a satélites están apagados');
@@ -363,12 +362,11 @@ export function cascadaAporte({ usd, lp, nucleo, objNucleo, satTotal, objSatTota
 export function plantillaCascada(e) {
   const d = e.datos, R = id => d.reglas.find(r => r.id === id);
   const riesgoAr = new Set(d.posiciones.filter(p => p.riesgo_ar).map(p => p.ticker));
-  const sats = e.posiciones.filter(p => p.grupo === 'satelite' || p.grupo === 'ypf').map(p => {
+  const sats = e.posiciones.filter(p => p.grupo === 'satelite').map(p => {
     const o = d.objetivos_por_activo?.[p.ticker], regla = p.bloque === 'satelite_volatil' ? 'R4B' : 'R4';
     return {
-      ticker: p.ticker, valor: 0, objetivo: o?.objetivo ?? null, alerta: R(regla)?.alerta ?? null, regla, argentino: riesgoAr.has(p.ticker),
-      excluir: p.grupo === 'ypf' ? 'es del bloque YPF: sale por dilución (R6)'
-        : o?.recibe_aportes === false ? 'tiene "Recibe aportes" en no'
+      ticker: p.ticker, valor: 0, objetivo: o?.objetivo ?? null, alerta: R(regla)?.alerta ?? null, regla, argentino: riesgoAr.has(p.ticker), sinCompras: o?.accion === 'Sin compras',
+      excluir: o?.recibe_aportes === false ? 'tiene "Recibe aportes" en no'
           : !['cedear', 'accion_ar'].includes(p.tipo) ? 'solo se compran CEDEAR y acciones locales'
             : !(p.precio_ars > 0) ? 'no tiene precio' : null,
       caro: false, motivoCaro: null, unidadUsd: 0,
@@ -398,7 +396,7 @@ function entradaCascada(e, usd) {
   };
 }
 
-// Satélites que hoy podrían recibir aportes (sin mirar montos): tienen objetivo, están abajo de él, sus reglas están en orden y no son de YPF.
+// Satélites que hoy podrían recibir aportes (sin mirar montos): tienen objetivo, están abajo de él y sus reglas están en orden.
 export const satelitesHabilitados = e => cascadaAporte(entradaCascada(e, 0)).habilitados;
 
 // Cómo se van a repartir los aportes en general (sin un monto): para la nota de Aportar y para R3.
@@ -412,10 +410,10 @@ export function situacionAporte(e) {
   return { estado: c.estado, habilitados: c.habilitados, motivo, texto };
 }
 
-// En una frase por qué ningún satélite recibe nada. YPF nunca recibe, así que no entra en la cuenta.
+// En una frase por qué ningún satélite recibe nada.
 function motivoSinSatelites(c) {
-  const x = c.excluidos.filter(m => !/^es del bloque YPF/.test(m.motivo));
-  if (!x.length) return 'no hay satélites en la cartera fuera de YPF';
+  const x = c.excluidos.filter(m => !m.sin_compras); // lo que cargaste como "Sin compras" (YPFD) no se explica: ya lo decidiste
+  if (!x.length) return 'no hay satélites en la cartera';
   if (x.every(m => m.motivo === 'no tiene objetivo cargado')) return 'ningún satélite tiene objetivo cargado';
   if (x.length > 1 && x.every(m => m.motivo === x[0].motivo)) return `ningún satélite puede recibir: ${x[0].motivo}`;
   // un satélite caro se explica una sola vez, con sus números, en lo salteado por precio: acá solo se nombra
@@ -519,12 +517,11 @@ export function lineaVenta(e, p, cantidad) {
 }
 // La ventana, las compras, lo salteado por precio y, si no hay precio justo por el horario, por qué.
 // Por qué cada satélite que no recibe (solo cuando el núcleo ya está en su objetivo; antes no hay nada que explicar).
-// El bloque YPF no es un satélite que "no recibe": tiene su propio bloque y nunca entra en el reparto, así que no se lista. Un satélite caro ya está
-// explicado arriba, en lo salteado por precio: no se explica dos veces.
+// Un satélite caro ya está explicado arriba, en lo salteado por precio: no se explica dos veces.
 const detalleSatelites = rep => {
   const sin = rep.sin_objetivo || [];
   const lista = (rep.reparto?.estado === 'objetivo' || rep.satelites?.length)
-    ? (rep.excluidos || []).filter(x => !/^es del bloque YPF/.test(x.motivo) && !sin.includes(x.ticker) && !(rep.salteados || []).some(s => s.ticker === x.ticker)).map(x => `${x.ticker}: no recibe, ${x.motivo}`) : [];
+    ? (rep.excluidos || []).filter(x => !x.sin_compras && !sin.includes(x.ticker) && !(rep.salteados || []).some(s => s.ticker === x.ticker)).map(x => `${x.ticker}: no recibe, ${x.motivo}`) : [];
   return sin.length ? [...lista, `${unidos(sin)} no ${sin.length > 1 ? 'tienen' : 'tiene'} objetivo cargado: cargalo en Informes → Trimestral → Satélites para que ${sin.length > 1 ? 'reciban' : 'reciba'} aportes`] : lista;
 };
 const comoComprar = (e, hoy, rep) => [textoVentana(e.feriados, hoy), ...rep.compras.map(textoCompra), ...(rep.salteados || []).map(s => s.motivo), avisoPrecioJusto(e)].filter(Boolean);

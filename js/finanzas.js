@@ -365,7 +365,7 @@ export function saltosDeHistoria(estado, { minimoUsd = 100, minimoPct = 0.02 } =
 // su valor en dólares de cada día es lo mismo dividido por el MEP de ese día (el del registro diario; si falta, el del histórico). Así una baja del
 // MEP del 5% con la reserva en pesos no parece un retiro.
 // (una ON cotizada en pesos pero atada al dólar no entra: su valor en dólares no depende del MEP)
-const enPesosSinSerie = p => p && p.moneda === 'ARS' && (p.tipo === 'fci' || p.grupo === 'renta_fija');
+const enPesosSinSerie = p => p && p.moneda === 'ARS' && (p.tipo === 'fci' || (p.grupo === 'renta_fija' && p.tipo !== 'on'));
 export function explicadoPorPrecios(estado) {
   const d = estado.datos, hist = estado.historico;
   if (!hist?.fechas?.length) return null;
@@ -397,13 +397,13 @@ export function explicadoPorPrecios(estado) {
 // ---------- Por bloque, en el mismo período (ronda 8) ----------
 // Lo que ganaste o perdiste en el período, en dólares, bloque por bloque, con la misma vara que el resultado de arriba: lo que valía al arrancar
 // (los lotes que ya tenías, a los precios de ese día, con el mismo `precioLote` que `explicadoPorPrecios`) más lo que compraste en el período,
-// contra lo que vale al cerrar más lo cobrado (dividendos y cupones; la amortización devuelve capital y no cuenta). Núcleo, satélites e YPF salen de
+// contra lo que vale al cerrar más lo cobrado (dividendos y cupones; la amortización devuelve capital y no cuenta). Núcleo y satélites salen de
 // los lotes; "reserva, caja y otros" es lo que queda del resultado: la reserva de emergencia y la renta fija en pesos (también por lotes) y, en un
 // renglón aparte con nombre, la caja, lo vendido y las diferencias entre los registros diarios y los precios de cada día.
 // Suma exacto: los bloques más "reserva, caja y otros" dan `total` (la ganancia de tu cartera en el período).
 // En cada bloque, `dolar` es lo que sumó o restó el canje (CCL contra MEP) a los CEDEAR y las acciones locales; `precio`, el resto (null sin datos del canje).
 // null si no hay histórico de precios.
-export const BLOQUES_DEL_PERIODO = [['nucleo', 'Núcleo', ['nucleo']], ['satelites', 'Satélites', ['satelite']], ['ypf', 'YPF', ['ypf']]];
+export const BLOQUES_DEL_PERIODO = [['nucleo', 'Núcleo', ['nucleo']], ['satelites', 'Satélites', ['satelite']]];
 export function bloquesDelPeriodo(estado, total, f0, fin) {
   const d = estado.datos, hist = estado.historico;
   if (!hist?.fechas?.length || !(f0 < fin)) return null;
@@ -434,7 +434,7 @@ export function bloquesDelPeriodo(estado, total, f0, fin) {
     f0, fin, total, bloques,
     resto: {
       id: 'resto', nombre: 'Reserva, caja y otros', ganancia: restoTotal,
-      partes: [{ id: 'reserva', nombre: 'Reserva de emergencia', ganancia: reserva.ganancia }, { id: 'renta_fija', nombre: 'Renta fija en pesos', ganancia: renta.ganancia }, { id: 'caja', nombre: 'Caja, lo vendido y diferencias', ganancia: caja }],
+      partes: [{ id: 'reserva', nombre: 'Reserva de emergencia', ganancia: reserva.ganancia }, { id: 'renta_fija', nombre: 'Renta fija', ganancia: renta.ganancia }, { id: 'caja', nombre: 'Caja, lo vendido y diferencias', ganancia: caja }],
     },
   };
 }
@@ -672,7 +672,7 @@ function rendimientoDesdeCompra(estado, que) {
   };
   const grupos = (nombre, gs) => filaDe(nombre, estado.posiciones.filter(p => gs.includes(p.grupo)));
   if (que === 'activos') return estado.posiciones.filter(p => p.grupo !== 'emergencia').map(p => filaDe(p.ticker, [p])).filter(Boolean);
-  return [grupos('Largo plazo (todo)', ['nucleo', 'satelite', 'ypf', 'renta_fija']), grupos('Núcleo', ['nucleo']), grupos('Satélites', ['satelite']), grupos('YPF', ['ypf']), grupos('Renta fija en pesos', ['renta_fija'])].filter(Boolean);
+  return [grupos('Largo plazo (todo)', ['nucleo', 'satelite', 'renta_fija']), grupos('Núcleo', ['nucleo']), grupos('Satélites', ['satelite']), grupos('Renta fija', ['renta_fija'])].filter(Boolean);
 }
 
 // Lo mismo, por bloque (como siempre): un arreglo de filas. Ronda 8: además `desde_compra` (ganancia ÷ costo), `dias` (la compra más vieja)
