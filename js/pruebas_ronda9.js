@@ -12,7 +12,8 @@ function conDocumento(fn) {
   globalThis.document = { createElement(tag) {
     if (/[#.\s]/.test(tag)) { const e = new Error(`"${tag}" no es un nombre de etiqueta válido`); e.name = 'InvalidCharacterError'; throw e; }
     const attrs = {};
-    return { tagName: tag.toUpperCase(), className: '', id: '', attrs, dataset: {}, setAttribute(k, v) { attrs[k] = v; }, addEventListener() {}, append() {} };
+    const e = { tagName: tag.toUpperCase(), className: '', id: '', attrs, dataset: {}, setAttribute(k, v) { attrs[k] = v; if (k === 'id') e.id = v; }, addEventListener() {}, append() {} };
+    return e;
   } };
   try { return fn(); } finally { if (antes === undefined) delete globalThis.document; else globalThis.document = antes; if (antesNode === undefined) delete globalThis.Node; else globalThis.Node = antesNode; }
 }
