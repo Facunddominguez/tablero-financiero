@@ -432,5 +432,7 @@ export function porGrupo(e) {
   const g = {};
   for (const p of e.posiciones) g[p.grupo] = (g[p.grupo] || 0) + p.valor_usd;
   g.caja = e.caja_usd;
-  return ['nucleo', 'satelite', 'renta_fija', 'emergencia', 'caja'].map(k => ({ clave: k, nombre: NOMBRE_GRUPO[k], usd: g[k] || 0, pct: (g[k] || 0) / e.total_usd }));
+  return ['nucleo', 'satelite', 'renta_fija', 'emergencia', 'caja'].map(k => ({ clave: k, nombre: NOMBRE_GRUPO[k], usd: g[k] || 0, pct: (g[k] || 0) / e.total_usd,
+    // núcleo, satélites y renta fija se miden siempre contra el largo plazo (la reserva de emergencia queda afuera)
+    pct_lp: k === 'emergencia' ? null : (g[k] || 0) / e.lp_usd }));
 }

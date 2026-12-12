@@ -142,6 +142,13 @@ function etapa4() {
       const sinMarca = e2.argentina_usd, { e: e3 } = mundoSatelites({ on: 0.1 });
       cerca(sinMarca, e3.argentina_usd, 1e-9, 'una ON sin marca riesgo_ar cuenta igual: es de tipo ON');
     }],
+    ['Núcleo y satélites siempre como % del largo plazo: el anillo de Cartera usa pct_lp y la reserva queda afuera', async () => {
+      const { e } = mundo(), g = Object.fromEntries(porGrupo(e).map(x => [x.clave, x]));
+      cerca(g.nucleo.pct_lp, e.nucleo_lp, 1e-12, 'núcleo'); cerca(g.satelite.pct_lp, e.satelites_lp, 1e-12, 'satélites'); cerca(g.renta_fija.pct_lp, e.renta_fija_lp, 1e-12, 'renta fija');
+      igual(g.emergencia.pct_lp, null, 'la reserva no es parte del largo plazo');
+      si(Math.abs(g.nucleo.pct - g.nucleo.pct_lp) > 1e-6, 'no es el % del total');
+      si(/fmt\.pct\(g\.pct_lp\)/.test(leer('./ui/cartera.js')), 'la leyenda muestra pct_lp');
+    }],
     ['Cartera, Informes y Hoy: el tercer medidor de Hoy es Satélites contra el objetivo de R5', async () => {
       const hoy = leer('./ui/hoy.js');
       si(/ind\('Satélites'/.test(hoy) && /R5/.test(hoy) && !/ind\('YPF'/.test(hoy), 'Hoy muestra Núcleo, Emergencia y Satélites');

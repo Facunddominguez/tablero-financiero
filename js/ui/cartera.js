@@ -15,8 +15,8 @@ function anillo(e) {
   const lienzo = h('canvas', { role: 'img', 'aria-label': 'Distribución del patrimonio por bloque' });
   const centro = h('div.anillo-centro', h('span.anillo-etq', 'Largo plazo'), h('span.anillo-num', fmt.usd(e.lp_usd)));
   const marcas = grupos.map((g, i) => h('span.marca', { style: `background:var(--serie-${i + 1})` }));
-  const leyenda = h('table.leyenda', h('tbody', grupos.map((g, i) => h('tr', { dataset: { i } },
-    h('td', marcas[i], g.nombre), h('td.num', fmt.usd(g.usd)), h('td.num', fmt.pct(g.pct))))));
+  const leyenda = h('table.leyenda', { 'aria-label': 'Cada bloque como % del largo plazo (la reserva de emergencia queda afuera)' }, h('tbody', grupos.map((g, i) => h('tr', { dataset: { i } },
+    h('td', marcas[i], g.nombre), h('td.num', fmt.usd(g.usd)), h('td.num', g.pct_lp == null ? '—' : fmt.pct(g.pct_lp))))));
   cargarScript(CDN.chart).then(() => {
     if (!lienzo.isConnected) return;
     const c = coloresSeries();
@@ -26,7 +26,7 @@ function anillo(e) {
       data: { labels: grupos.map(g => g.nombre), datasets: [{ data: grupos.map(g => Math.max(0, g.usd)), backgroundColor: c.series.slice(0, grupos.length), borderColor: c.superficie, borderWidth: 2, borderRadius: 4, hoverOffset: 6 }] },
       options: {
         cutout: '68%', animation: false, responsive: true, maintainAspectRatio: true,
-        plugins: { legend: { display: false }, tooltip: { callbacks: { label: x => ` ${fmt.usd(x.parsed)} · ${fmt.pct(x.parsed / e.total_usd)} del total` }, bodyFont: { family: c.num } } },
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: x => ` ${fmt.usd(x.parsed)} · ${grupos[x.dataIndex].pct_lp == null ? fmt.pct(x.parsed / e.total_usd) + ' del total' : fmt.pct(grupos[x.dataIndex].pct_lp) + ' del largo plazo'}` }, bodyFont: { family: c.num } } },
       },
     });
   }).catch(() => lienzo.replaceWith(h('p.nota', 'No se pudo cargar el gráfico; la tabla de al lado tiene los mismos datos.')));
