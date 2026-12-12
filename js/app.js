@@ -6,7 +6,7 @@ import { guardarCifrado, leerCifrado, bloqueo } from './seguridad.js';
 import { sincronizar, leerRemoto, repoDeUbicacion, actualizarMercado, leerArchivosMercado, probarActions, publicarSeguimiento, DIFERIDOS } from './sync.js';
 import { seguimiento } from './seguimiento.js';
 import { eventosSenales } from './directivos.js';
-import { aplicarEventos, valuar, snapshotDe, sinRetirados, eventoRetirado } from './estado.js';
+import { aplicarEventos, valuar, snapshotDe, sinRetirados, eventoRetirado, registroBase, preciosDelDia } from './estado.js';
 import { planificador } from './motor.js';
 import { vistaHoy } from './ui/hoy.js';
 import { vistaCartera } from './ui/cartera.js';
@@ -57,12 +57,11 @@ const persistir = (k, v) => guardarCifrado(k, v, S.clave, S.sobre.salt).catch(()
 
 async function guardarSnapshot() {
   const base = S.base.meta.fecha_snapshot;
-  if (!S.estado.datos.snapshots[base]) {
-    const limpio = clon(S.base); limpio.eventos = [];
-    S.snaps[base] = snapshotDe(valuar(aplicarEventos(limpio), {}, base));
-  }
-  // Solo con precios de mercado: con los del archivo base el punto del día quedaría corrido (si no cargó el mercado).
-  if (S.estado.precios?.origen === 'mercado') S.snaps[S.estado.hoy] = snapshotDe(S.estado);
+  // El registro base se valúa con el MEP de mercado de ese día; si quedó guardado con el del resumen, se rehace.
+  const guardado = S.estado.datos.snapshots[base], nuevo = !guardado || S.ext.historico ? registroBase(S.base, S.ext.historico) : null;
+  if (nuevo && (!guardado || (S.ext.historico && guardado.mep !== nuevo.mep))) S.snaps[base] = nuevo;
+  // Solo con precios de ese mismo día: con los del archivo base o los de ayer el punto del día quedaría corrido.
+  if (preciosDelDia(S.estado)) S.snaps[S.estado.hoy] = snapshotDe(S.estado);
   S.estado.datos.snapshots = { ...S.estado.datos.snapshots, ...S.snaps };
   await persistir('snapshots', S.snaps);
 }

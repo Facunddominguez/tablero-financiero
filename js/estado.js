@@ -407,6 +407,26 @@ export const snapshotDe = e => {
   return { t: r(e.total_usd), lp: r(e.lp_usd), n: r(e.nucleo_usd), x: r(suma((e.posiciones || []).filter(expuestoAlCanje), p => p.valor_usd)), mep: e.mep, ccl: e.ccl };
 };
 
+// Dólar MEP de mercado de un día, de la serie diaria del histórico (null si ese día no está).
+export function mepDeMercado(historico, fecha) {
+  const i = historico?.fechas?.indexOf(fecha);
+  const v = i >= 0 ? historico.series?.MEP?.[i] : null;
+  return v > 0 ? v : null;
+}
+
+// El primer registro diario (el del resumen base): los precios son los del archivo, pero el dólar es el MEP de mercado de ese día y no el que
+// puso el broker en el resumen (1.580,90 contra 1.549,95 el 05/11/2026). Sin MEP de ese día en el histórico, queda el del resumen.
+export function registroBase(base, historico) {
+  const limpio = clon(base); limpio.eventos = [];
+  const mep = mepDeMercado(historico, base.meta.fecha_snapshot);
+  if (mep) limpio.meta = { ...limpio.meta, tc_snapshot: { ...limpio.meta.tc_snapshot, mep } };
+  return snapshotDe(valuar(aplicarEventos(limpio), {}, base.meta.fecha_snapshot));
+}
+
+// ¿Los precios de este estado son de su propio día? Solo entonces se guarda el registro del día: con los de ayer (un sábado, o antes de que el
+// Action corra) el punto quedaría con la fecha de hoy y los precios de otro día.
+export const preciosDelDia = e => e.precios?.origen === 'mercado' && !!e.precios.generado && fechas.deMomento(e.precios.generado) === e.hoy;
+
 // Totales por grupo para el anillo de Cartera.
 export function porGrupo(e) {
   const g = {};

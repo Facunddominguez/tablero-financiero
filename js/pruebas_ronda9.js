@@ -2,7 +2,7 @@
 // Corren junto con js/pruebas_publicas.js. Cada etapa agrega las suyas.
 import { igual, si, cerca, mundo } from './pruebas_ronda2.js';
 import { mundoSatelites } from './pruebas_ronda5.js';
-import { aplicarEventos, valuar, empresaDe, porGrupo, NOMBRE_GRUPO } from './estado.js';
+import { aplicarEventos, valuar, empresaDe, porGrupo, NOMBRE_GRUPO, registroBase, mepDeMercado, preciosDelDia } from './estado.js';
 import { evaluarReglas, repartirAporteTotal } from './motor.js';
 import { ejemplo } from './ejemplo.js';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -55,6 +55,33 @@ function etapa5() {
   ];
 }
 
+
+// ---------- Etapa 1 · Datos ----------
+function etapa1() {
+  return [
+    ['Registro base: se valúa con el MEP de mercado de ese día y no con el del resumen del broker', async () => {
+      const { datos, ext } = ejemplo({ hoy: '2026-11-30' }), f = datos.meta.fecha_snapshot, mepResumen = datos.meta.tc_snapshot.mep;
+      const mepMercado = mepDeMercado(ext.historico, f);
+      si(mepMercado > 0 && mepMercado !== mepResumen, `el ejemplo tiene dos MEP distintos ese día: ${mepMercado} y ${mepResumen}`);
+      const viejo = registroBase(datos, null), nuevo = registroBase(datos, ext.historico);
+      // en el ejemplo solo los fondos en dólares y la caja en dólares no dependen del MEP: USD 2.500 × 1,1 y USD 120
+      const enDolares = 2500 * 1.1 + 120, enPesos = (viejo.t - enDolares) * mepResumen;
+      cerca(viejo.mep, mepResumen, 1e-9, 'sin histórico queda el del resumen');
+      cerca(nuevo.mep, mepMercado, 1e-9, 'el registro guarda el MEP de mercado');
+      cerca(nuevo.t, enPesos / mepMercado + enDolares, 0.011, 'valor = pesos ÷ MEP de mercado + dólares');
+      si(Math.abs(nuevo.t - viejo.t) > 1, 'el cambio de MEP mueve el registro');
+      igual(mepDeMercado(ext.historico, '1999-01-01'), null, 'un día sin MEP en el histórico');
+    }],
+    ['Registro del día: solo se guarda si los precios son de ese día', async () => {
+      const e = (generado, hoy, origen = 'mercado') => ({ hoy, precios: { origen, generado } });
+      igual(preciosDelDia(e('2026-12-11T20:30:00Z', '2026-12-11')), true, 'precios de hoy');
+      igual(preciosDelDia(e('2026-12-10T20:30:00Z', '2026-12-11')), false, 'precios de ayer: no se guarda');
+      igual(preciosDelDia(e('2026-12-11T20:30:00Z', '2026-12-12')), false, 'sábado con los del viernes: no se guarda');
+      igual(preciosDelDia(e(null, '2026-12-11', 'archivo')), false, 'precios del archivo base: no se guarda');
+      si(/preciosDelDia\(S\.estado\)/.test(leer('./app.js')), 'app.js usa preciosDelDia para guardar el registro');
+    }],
+  ];
+}
 
 // ---------- Etapa 4 · YPF como un papel más ----------
 // Datos como los de antes de la ronda 9 (INVENTADOS): YPFD y la ON de YPF en un bloque aparte y R6 como "Bloque YPF".
@@ -123,5 +150,5 @@ function etapa4() {
 }
 
 export function pruebasRonda9() {
-  return [...etapa4(), ...etapa5()];
+  return [...etapa1(), ...etapa4(), ...etapa5()];
 }
