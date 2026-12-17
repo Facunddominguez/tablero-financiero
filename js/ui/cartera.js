@@ -39,13 +39,17 @@ export function vistaCartera(ctx) {
   const r = riesgo(e);
   const filas = e.posiciones.map(p => {
     const objetivo = objetivoDe(e, p);
-    return { ...p, objetivo, desvio: objetivo != null && p.pct_lp != null ? p.pct_lp - objetivo : null, accion: acciones[p.ticker], nombre_grupo: NOMBRE_GRUPO[p.grupo], pct_riesgo: p.grupo === 'emergencia' ? null : r?.posiciones[p.ticker]?.parte ?? null };
+    // Los fondos no tienen variación diaria y sin precio de mercado no hay con qué compararlo: ahí va "—", no 0.
+    const hay = p.precio_de_mercado && p.tipo !== 'fci';
+    return { ...p, hoy_pct: hay ? p.var_dia_pct : null, hoy_usd: hay ? p.var_dia_usd : null, objetivo, desvio: objetivo != null && p.pct_lp != null ? p.pct_lp - objetivo : null, accion: acciones[p.ticker], nombre_grupo: NOMBRE_GRUPO[p.grupo], pct_riesgo: p.grupo === 'emergencia' ? null : r?.posiciones[p.ticker]?.parte ?? null };
   });
   const cols = [
     { k: 'ticker', t: 'Activo', movil: 1, celda: f => h('div.activo', h('strong', f.ticker), h('small', f.descripcion)) },
     { k: 'nombre_grupo', t: 'Bloque', celda: f => f.nombre_grupo },
     { k: 'cantidad', t: 'Cantidad', num: 1, celda: f => fmt.cant(f.cantidad) },
     { k: 'valor_usd', t: 'Valor USD', num: 1, movil: 1, celda: f => fmt.num(f.valor_usd) },
+    { k: 'hoy_pct', t: 'Hoy %', num: 1, movil: 1, celda: f => f.hoy_pct == null ? '—' : h('span.' + (signoClase(f.hoy_pct) || 'plano'), fmt.pctSigno(f.hoy_pct, 2)) },
+    { k: 'hoy_usd', t: 'Hoy USD', num: 1, celda: f => f.hoy_usd == null ? '—' : h('span.' + (signoClase(f.hoy_usd) || 'plano'), fmt.signo(f.hoy_usd)) },
     { k: 'pct_lp', t: '% LP', num: 1, movil: 1, celda: f => f.pct_lp == null ? '—' : fmt.pct(f.pct_lp) },
     { k: 'pct_riesgo', t: '% del riesgo', num: 1, movil: 1, celda: f => f.pct_riesgo == null ? '—' : parteRiesgo(f.pct_riesgo) },
     { k: 'objetivo', t: 'Objetivo', num: 1, celda: f => f.objetivo == null ? '—' : fmt.pct(f.objetivo) },
@@ -78,6 +82,8 @@ export function vistaCartera(ctx) {
     anillo(e),
     tablaCartera(cab, cuerpo, cols, sel, {
       ticker: 'Total con caja', valor_usd: fmt.num(e.total_usd),
+      hoy_pct: h('span.' + (signoClase(e.var_dia_usd) || 'plano'), fmt.pctSigno(e.var_dia_pct, 2)),
+      hoy_usd: h('span.' + (signoClase(e.var_dia_usd) || 'plano'), fmt.signo(e.var_dia_usd)),
       pnl_usd: h('span.' + (signoClase(pnl) || 'plano'), fmt.signo(pnl)),
       pnl_pct: h('span.' + (signoClase(pnl) || 'plano'), fmt.pctSigno(costo ? pnl / costo : 0)),
     }),

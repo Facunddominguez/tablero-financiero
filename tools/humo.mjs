@@ -86,7 +86,7 @@ await prueba('Informes: cinco pestañas; Trimestral pide el clima y trae semáfo
   requiere(pedidos().includes('data/clima.json'), 'no pidió el clima');
 });
 await prueba('Cartera y Proyección andan', async () => {
-  await ir('cartera'); requiere(/% del riesgo/.test(await texto()), 'cartera');
+  await ir('cartera'); requiere(/% del riesgo/.test(await texto()) && /Hoy %/i.test(await texto()), 'cartera');
   await ir('informes/proyeccion'); requiere(/Proyección|abanico|Patrimonio/i.test(await texto()), 'proyección');
 });
 await prueba('Menú: dos grupos y "Fuentes y fechas" trae lo que necesita', async () => {
