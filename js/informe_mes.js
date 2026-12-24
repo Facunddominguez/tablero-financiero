@@ -5,7 +5,7 @@ import { fmt, fechas, suma } from './util.js';
 import { porGrupo } from './estado.js';
 import { brechaAportes, tramosHistoria, bloquesDelPeriodo, rendimientoLargoPlazo, xirr } from './finanzas.js';
 
-export const PERIODOS = [['mes', 'Mes'], ['anio', 'Año'], ['todo', 'Desde el inicio']];
+export const PERIODOS = [['mes', 'Mes'], ['anio', 'Este año'], ['todo', 'Desde el inicio']];
 
 // "30/10" (sin el año si es el de hoy).
 export const fechaCorta = (f, hoy) => f.slice(0, 4) === hoy.slice(0, 4) ? `${f.slice(8, 10)}/${f.slice(5, 7)}` : fmt.fecha(f);
@@ -23,12 +23,12 @@ export const ajusteDelPeriodo = (historia, R) => {
 // ahí todo lo que había en el primer punto cuenta como plata que pusiste.
 export const arrancaEnCero = (e, R, per) => per === 'todo' || nombrePeriodo(e, R, per).parcial;
 
-// Año y Desde el inicio miden exactamente lo mismo cuando los datos empiezan después del 1/1 (los dos arrancan en el primer punto).
-// Devuelve el motivo para dejar Año deshabilitado, o null.
+// Este año y Desde el inicio miden lo mismo cuando los datos empiezan después del 1/1 (los dos arrancan en el primer punto).
+// Devuelve el aviso para "Este año" (que en ese caso muestra Desde el inicio), o null.
 export function periodoDeshabilitado(e, historia) {
   const fs = historia.puntos.map(p => p.f);
   if (fs.length < 2 || fs[0] < e.hoy.slice(0, 4) + '-01-01') return null;
-  return { anio: `Tus datos empiezan el ${fmt.fecha(fs[0])}: Año y Desde el inicio miden lo mismo, así que se muestra Desde el inicio.` };
+  return { anio: `Tus datos empiezan el ${fmt.fecha(fs[0])}: Este año y Desde el inicio miden lo mismo.` };
 }
 
 // La hoja del resultado de tu cartera en el período (ronda 9: la cuenta simple). Resultado = tenés − lo que tenías al arrancar − lo que pusiste.
@@ -136,7 +136,7 @@ export function hojaPlataSinCargar(e, historia, ajuste = null) {
         : 'revisá en tu lista de aportes si alguno está repetido o con un monto mayor al real.'}`,
     ].filter(Boolean),
     acciones: [{ etq: 'Cargar un aporte viejo', id: 'aporte_viejo', clase: 'chico.primario' }, { etq: 'Ver mis aportes cargados', id: 'ver_aportes', clase: 'chico.fantasma' }],
-    nota: 'Mientras tanto, tu patrimonio de hoy y el resultado del mes están bien; con un aporte viejo sin cargar, Año y Desde el inicio son aproximados.',
+    nota: 'Mientras tanto, tu patrimonio de hoy y el resultado del mes están bien; con un aporte viejo sin cargar, Este año y Desde el inicio son aproximados.',
   };
 }
 
@@ -159,12 +159,13 @@ export function tasaDeAhorro(e) {
   };
 }
 
-// Ronda 10: "Desde el inicio", vos contra SPY con la misma plata puesta los mismos días. Tres renglones: valor hoy, ganancia (sobre lo que pusiste) y
-// por año (XIRR: la tasa anual de tu plata según la fecha de cada aporte; null con menos de un año, porque no dice nada).
-export function vosContraSpy(R, historia) {
+// Ronda 10: vos contra SPY con la misma plata puesta los mismos días, en los tres períodos. Valor, ganancia (la misma cuenta que "Resultado") y,
+// solo en Desde el inicio, por año (XIRR: la tasa anual de tu plata según la fecha de cada aporte; null con menos de un año, porque no dice nada;
+// en un mes o en el año en curso tampoco).
+export function vosContraSpy(R, historia, per = 'todo') {
   if (!R.bench?.length || R.bench[0].nombre !== 'SPY' || !R.pct_puesto) return null;
   const fin = R.puntos.at(-1).f, tenes = R.puntos.at(-1).v, spy = R.usd[1].at(-1);
-  const anual = (flujos, valor) => R.dias >= 365 ? xirr([...flujos.filter(a => a.fecha <= fin).map(a => ({ fecha: a.fecha, monto: -a.usd })), { fecha: fin, monto: valor }]) : null;
+  const anual = (flujos, valor) => per === 'todo' && R.dias >= 365 ? xirr([...flujos.filter(a => a.fecha <= fin).map(a => ({ fecha: a.fecha, monto: -a.usd })), { fecha: fin, monto: valor }]) : null;
   const vosAnual = anual(historia.flujos.filter(a => !a.implicito), tenes), spyAnual = anual(R.bench[0].valorEn.flujos, spy);
   const conAnual = vosAnual != null && spyAnual != null;
   return {
@@ -188,36 +189,35 @@ export function modeloMes(e, R, per, historia, saltos = [], { real = e } = {}) {
   const resultado = hojaResultado(e, R, historia, per);
   const puente = puenteDelPeriodo(e, R, historia, per, B, saltos);
 
-  // Contra SPY y el núcleo ideal. En un mes o un año: tu largo plazo (sin la reserva) en porcentaje por tiempo, contra lo mismo de SPY y del núcleo
-  // ideal, los mismos días. Si el período tiene días estimados (sin registro), la cartera entera. Desde el inicio: en dólares, con tus mismos aportes.
+  // Contra SPY y el núcleo ideal. En pantalla, en los tres períodos, la cartera entera en dólares con tus mismos aportes (vosContraSpy). En un mes o
+  // un año, la hoja trae además el rendimiento por tiempo de tu largo plazo (sin la reserva); si el período tiene días estimados, de la cartera entera.
   const lp = per === 'todo' ? null : rendimientoLargoPlazo(real, historia, R.f0, pn.f);
-  const nombreNuc = nuc ? nombreNucleo(nuc.nombre) : null;
-  const filasPct = [{ nombre: lp != null ? 'Tu largo plazo' : 'Tu cartera', rend: lp ?? yo.rend_tiempo }, ...(spy ? [{ nombre: 'SPY', rend: spy.rend }] : []), ...(nuc ? [{ nombre: nombreNuc[0].toUpperCase() + nombreNuc.slice(1), rend: nuc.rend }] : [])];
+  const nombreNuc = nuc ? nombreNucleo(nuc.nombre) : null, conMayuscula = t => t[0].toUpperCase() + t.slice(1);
+  const filasPct = [{ nombre: lp != null ? 'Tu largo plazo' : 'Tu cartera', rend: lp ?? yo.rend_tiempo }, ...(spy ? [{ nombre: 'SPY', rend: spy.rend }] : []), ...(nuc ? [{ nombre: conMayuscula(nombreNuc), rend: nuc.rend }] : [])];
   const spyUsd = spy ? R.usd[1].at(-1) : null, nucUsd = nuc ? R.usd[2].at(-1) : null;
   const reservaPct = real.total_usd > 0 ? real.emergencia_usd / real.total_usd : null;
-  const comparacion = spy ? (per === 'todo' ? {
-    titulo: 'Con SPY y tus mismos aportes',
-    cuentas: [{ titulo: 'En dólares, hoy', filas: [{ etq: 'SPY con tus mismos aportes', valor: spyUsd, unidad: 'usd' }, { etq: 'Tu cartera', valor: pn.v, unidad: 'usd', op: '−' }], total: { etq: spyUsd >= pn.v ? 'SPY, más que vos' : 'SPY, menos que vos', valor: spyUsd - pn.v, unidad: 'usd', abs: true } }],
-    lineas: [...(nuc ? [[`${filasPct.at(-1).nombre} con tus mismos aportes`, fmt.usd(nucUsd)]] : []), ...(reservaPct != null ? [['Reserva de emergencia, del total', fmt.pct(reservaPct, 0)]] : [])],
-    nota: 'SPY y el núcleo ideal simulan comprar CEDEARs con cada aporte tuyo, el mismo día, y reinvertir los dividendos, sin costos. Tu cartera incluye la reserva de emergencia, que no está para competir con SPY.',
-  } : {
-    titulo: lp != null ? 'Tu largo plazo contra SPY' : 'Tu cartera contra SPY',
-    cuentas: [],
-    lineas: filasPct.map(f => [f.nombre, fmt.pctSigno(f.rend, 1)]),
-    nota: lp != null
-      ? 'Rendimiento por tiempo: cuánto rindió cada dólar, sin importar cuándo pusiste la plata. El largo plazo deja afuera la reserva de emergencia, que no está para competir con SPY.'
-      : 'Rendimiento por tiempo de toda tu cartera, reserva incluida (el período tiene días estimados, sin registro diario, y ahí no se puede separar el largo plazo).',
-  }) : null;
+  const misma = per === 'todo' ? 'tus mismos aportes' : 'la misma plata';
+  const comparacion = spy ? {
+    titulo: `Con SPY y ${misma}`,
+    cuentas: [{ titulo: esHoy(e, pn.f) ? 'En dólares, hoy' : `En dólares, al ${fechaCorta(pn.f, e.hoy)}`, filas: [{ etq: `SPY con ${misma}`, valor: spyUsd, unidad: 'usd' }, { etq: 'Tu cartera', valor: pn.v, unidad: 'usd', op: '−' }], total: { etq: spyUsd >= pn.v ? 'SPY, más que vos' : 'SPY, menos que vos', valor: spyUsd - pn.v, unidad: 'usd', abs: true } }],
+    lineas: [...(nuc ? [[`${filasPct.at(-1).nombre} con ${misma}`, fmt.usd(nucUsd)]] : []),
+      ...(per === 'todo' ? [] : filasPct.map(f => [`${f.nombre}, por tiempo`, fmt.pctSigno(f.rend, 1)])),
+      ...(reservaPct != null ? [['Reserva de emergencia, del total', fmt.pct(reservaPct, 0)]] : [])],
+    nota: `SPY y el núcleo ideal simulan ${per === 'todo' || cero ? 'comprar CEDEARs con cada aporte tuyo' : 'arrancar con lo mismo que vos y comprar CEDEARs con cada aporte tuyo'}, el mismo día, y reinvertir los dividendos, sin costos. Tu cartera incluye la reserva de emergencia, que no está para competir con SPY.${per === 'todo' ? '' : lp != null
+      ? ' "Por tiempo" es cuánto rindió cada dólar sin importar cuándo pusiste la plata; el largo plazo deja afuera la reserva.'
+      : ' "Por tiempo" es cuánto rindió cada dólar sin importar cuándo pusiste la plata; acá, con la reserva (hay días estimados, sin registro diario, y no se puede separar).'}`,
+  } : null;
 
   const porBloque = modeloPorBloque(e, R, B, puente);
-  const versus = per === 'todo' ? vosContraSpy(R, historia) : null;
+  const versus = vosContraSpy(R, historia, per);
   const conReal = yo.ganancia_real != null;
   return {
     per, periodo, f0: R.f0, fin: pn.f, porBloque, puente, cero,
     frase: { texto: periodo.texto, verbo: yo.ganancia < 0 ? 'perdiste' : 'ganaste', ganancia: yo.ganancia, usd: Math.abs(yo.ganancia), rend: yo.rend,
       real: conReal ? yo.ganancia_real : null, realPct: conReal ? yo.real_plata : null },
-    // "Desde el inicio": el resumen de cuatro renglones (lo que pusiste, lo que tenés, el resultado y descontando inflación) y SPY con lo mismo.
-    resumen: per === 'todo' ? { pusiste: R.pusiste, tenes: pn.v, resultado: yo.ganancia, rend: yo.rend, real: conReal ? yo.ganancia_real : null, realPct: conReal ? yo.real_plata : null, spy: spyUsd, nucleo: nucUsd, reservaPct, versus } : null,
+    // Lo de arriba, igual en los tres períodos: lo que tenías, lo que pusiste, lo que tenés, el resultado (y descontando inflación) y vos contra SPY.
+    resumen: { inicio: puente.cero ? null : puente.inicio, pusiste: R.pusiste, tenes: pn.v, resultado: yo.ganancia, rend: yo.rend, real: conReal ? yo.ganancia_real : null, realPct: conReal ? yo.real_plata : null,
+      etqValor: esHoy(e, pn.f) ? 'Valor hoy' : `Valor al ${fechaCorta(pn.f, e.hoy)}`, spy: spyUsd, nucleo: nucUsd, reservaPct, versus },
     contra: spy ? { filas: filasPct, largoPlazo: lp != null, spy: spyUsd, nucleo: nucUsd, difUsd: spyUsd - pn.v, reservaPct } : null,
     hojas: { resultado, ...(comparacion ? { comparacion } : {}), ...(versus?.hojaAnual ? { por_anio: versus.hojaAnual } : {}), ...Object.fromEntries(puente.pasos.filter(p => p.hoja).map(p => ['puente_' + p.id, p.hoja])),
       ...(porBloque ? { bloques: porBloque.total.hoja, ...Object.fromEntries(porBloque.filas.map(b => ['bloque_' + b.id, b.hoja])) } : {}) },

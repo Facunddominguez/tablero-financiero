@@ -71,10 +71,22 @@ await prueba('Radar: Ideas, seguidas sin comprar y predicciones se arman al abri
   await pagina.waitForSelector('text=Qué tan bien predecís', { timeout: 10000 });
 });
 await prueba('Nombres viejos de pestañas: mensual, rendimiento, anual y diario', async () => {
-  await ir('informes/mensual'); requiere(/informes\/mes$/.test(await pagina.evaluate(() => location.hash)) && /(perdiste|ganaste) USD/.test(await texto()) && /Por bloque/i.test(await texto()), 'mensual');
+  await ir('informes/mensual'); requiere(/informes\/mes$/.test(await pagina.evaluate(() => location.hash)) && /Resultado/.test(await texto()) && /Por bloque/i.test(await texto()), 'mensual');
   await ir('informes/rendimiento'); requiere(/informes\/mes$/.test(await pagina.evaluate(() => location.hash)), 'rendimiento');
   await ir('informes/anual'); requiere(/informes\/contador$/.test(await pagina.evaluate(() => location.hash)) && /para el contador/.test(await texto()), 'anual');
   await ir('informes/diario'); await pagina.waitForSelector('text=Qué tan bien predecís', { timeout: 10000 }); requiere(/radar\/diario$/.test(await pagina.evaluate(() => location.hash)) && /Qué tan bien predecís/i.test(await texto()), 'diario');
+});
+await prueba('Rendimiento: Mes, Este año y Desde el inicio tienen el mismo formato (la cuenta, el resultado y vos contra SPY)', async () => {
+  await ir('informes/mes');
+  requiere((await pagina.locator('nav.selector a').first().innerText()).trim() === 'Rendimiento', 'la pestaña se llama Rendimiento');
+  const periodos = pagina.locator('.informe-mes [aria-label="Período"] button');
+  requiere((await periodos.allInnerTexts()).map(t => t.trim()).join() === 'Mes,Este año,Desde el inicio', 'períodos: ' + await periodos.allInnerTexts());
+  for (let i = 0; i < 3; i++) {
+    await periodos.nth(i).click(); await pagina.waitForTimeout(300);
+    const t = await texto(), quien = ['Mes', 'Este año', 'Desde el inicio'][i];
+    requiere(/Pusiste/.test(t) && /Tenés hoy/.test(t) && /Resultado/.test(t) && /Si hubieras puesto lo mismo en SPY/i.test(t) && /Valor hoy/.test(t), quien + ': no tiene la cuenta y la tabla contra SPY');
+    requiere(await pagina.locator('.informe-mes .mes-versus table').count() === 1, quien + ': una tabla contra SPY');
+  }
 });
 await prueba('Informes: cinco pestañas; Trimestral pide el clima y trae semáforo, clima y riesgo', async () => {
   await ir('informes/mes');

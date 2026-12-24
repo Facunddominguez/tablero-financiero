@@ -2,7 +2,7 @@
 // Corren junto con js/pruebas_publicas.js. Cada etapa agrega las suyas.
 import { igual, si, cerca, mundo } from './pruebas_ronda2.js';
 import { mundoSatelites } from './pruebas_ronda5.js';
-import { fmt } from './util.js';
+import { fmt, fechas } from './util.js';
 import { historiaCartera, resumenPeriodo, expuestoAlCanje, historiaHasta, bloquesDelPeriodo, rendimientoLargoPlazo, explicadoPorPrecios, saltosDeHistoria } from './finanzas.js';
 import { MUNDOS, mundoCasoSalto, modeloMes as modeloMesSimple } from './pruebas_ronda7.js';
 import { modeloMes, hojaResultado, puenteDelPeriodo, tramosDelPeriodo } from './informe_mes.js';
@@ -32,15 +32,35 @@ function conDocumento(fn) {
 // ---------- Etapa 5 · El resto ----------
 function etapa5() {
   return [
-    ['Gráfico Desde el inicio en %: cada día es lo que valía ÷ lo que habías puesto, y termina en el % de Resultado y en el de SPY con tus aportes', async () => {
-      const { seriesGrafico } = await import('./informe_mes.js');
+    ['Gráfico en %, en Mes, Este año y Desde el inicio: termina en el % de Resultado y, en SPY, en el de la tabla contra SPY', async () => {
+      const { seriesGrafico, modeloMes } = await import('./informe_mes.js');
       for (const [nombre, armar] of Object.entries(MUNDOS)) {
-        const m = await armar(), e = m.e || m.estado || m, R = resumenPeriodo(e, historiaCartera(e), 'todo');
-        if (R.puntos.length < 2) continue;
-        const S = seriesGrafico(R);
-        cerca(S.pct[0].at(-1), R.filas[0].rend * 100, 1e-9, nombre + ': tu cartera');
-        R.bench.forEach((b, i) => cerca(S.pct[i + 1].at(-1), (R.usd[i + 1].at(-1) / b.valorEn.flujos.reduce((a, x) => a + x.usd, 0) - 1) * 100, 1e-9, nombre + ': ' + b.nombre));
+        const m = await armar(), e = m.e || m.estado || m, H = historiaCartera(e);
+        for (const [fin, historia] of [[e.hoy, H], ['2026-10-31', historiaHasta(H, '2026-10-31')]]) {
+          const mirado = fin === e.hoy ? e : { ...e, hoy: fin, mesCerrado: true };
+          for (const per of fin === e.hoy ? ['mes', 'anio', 'todo'] : ['mes']) {
+            const R = resumenPeriodo(mirado, historia, per), quien = `${nombre} · ${per} al ${fin}`;
+            if (R.puntos.length < 2) continue;
+            const S = seriesGrafico(R), r = modeloMes(mirado, R, per, historia, [], { real: e }).resumen, v = r.versus;
+            cerca(S.pct[0].at(-1), R.filas[0].rend * 100, 1e-9, quien + ': tu cartera termina en el % de Resultado');
+            cerca(S.pct[1].at(-1), v.pct[1] * 100, 1e-9, quien + ': SPY termina en el % de la tabla');
+            igual([v.usd, v.pct[0]], [[R.puntos.at(-1).v, R.usd[1].at(-1)], R.filas[0].rend], quien + ': la tabla y la cuenta dicen lo mismo');
+            si(per === 'todo' || v.anual === null, quien + ': "por año" solo en Desde el inicio');
+            igual(r.inicio === null, per === 'todo' || !(R.inicio > 0), quien + ': "Tenías" solo si el período no arranca en cero');
+            // SPY con la misma cuenta que vos: lo que ganó sobre lo que puso (en un mes, sobre su plata promedio)
+            const f0 = R.f0, ult = R.puntos.at(-1).f, D = Math.max(1, fechas.dias(f0, ult)), flujos = R.bench[0].valorEn.flujos.filter(a => (per === 'todo' || a.fecha > f0) && a.fecha <= ult);
+            const base = per === 'todo' ? 0 : R.usd[1][0], puso = flujos.reduce((a, x) => a + x.usd, 0);
+            const sobre = per === 'mes' ? base + flujos.reduce((a, x) => a + x.usd * (D - fechas.dias(f0, x.fecha)) / D, 0) : base + puso;
+            cerca(v.pct[1], (R.usd[1].at(-1) - base - puso) / sobre, 1e-9, quien + ': el % de SPY');
+          }
+        }
       }
+    }],
+    ['Gráfico en % de un mes: el primer día es 0% y cada día es lo que ganaste hasta ahí sobre tu plata promedio', async () => {
+      const { e } = MUNDOS['caso real'](), H = historiaCartera(e), R = resumenPeriodo(e, H, 'mes');
+      cerca(R.pct_puesto[0][0], 0, 1e-12, 'el primer día');
+      const j = R.puntos.length - 2, corto = resumenPeriodo({ ...e, hoy: R.puntos[j].f }, historiaHasta(H, R.puntos[j].f), 'mes');
+      cerca(R.pct_puesto[0][j], corto.filas[0].rend, 1e-9, 'el anteúltimo día es el resultado que daba ese día');
     }],
     ['Vos contra SPY: la ganancia es la del resultado y la tasa por año pesa cada aporte por su tiempo', async () => {
       const { vosContraSpy } = await import('./informe_mes.js');

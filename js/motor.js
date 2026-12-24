@@ -623,7 +623,7 @@ export function planificador(e, hoy = e.hoy) {
     }
   }
   if (R.C1?.nivel === 'violada') agregar({ id: `c1-${mes}`, tipo: 'regla', titulo: 'Revisá las comisiones de compra', porque: `Regla C1: ${R.C1.detalle}`, como: ['Compará la comisión del último boleto con el tarifario de Balanz', 'Evitá órdenes chicas: el mínimo por operación sube el costo'] });
-  if (R.C3?.activa) agregar({ id: `c3-${anio}-T${Math.ceil(nMes / 3)}`, tipo: 'regla', titulo: 'Auditá los costos del año', porque: `Regla C3: ${R.C3.detalle}`, como: ['Abrí Informes → Mes y mirá el costo acumulado', 'Reducí la cantidad de operaciones o juntá compras'] });
+  if (R.C3?.activa) agregar({ id: `c3-${anio}-T${Math.ceil(nMes / 3)}`, tipo: 'regla', titulo: 'Auditá los costos del año', porque: `Regla C3: ${R.C3.detalle}`, como: ['Abrí Informes → Rendimiento y mirá el costo acumulado', 'Reducí la cantidad de operaciones o juntá compras'] });
 
   // 1 · Aporte mensual
   const cobro = fechas.diaDelMes(hoy, cfg.dia_cobro);
@@ -712,7 +712,7 @@ export function planificador(e, hoy = e.hoy) {
   if (br.relevante) agregar({
     id: 'revisar-aportes', tipo: 'pendiente', titulo: 'Revisá si falta cargar algún aporte',
     porque: `Lo que hoy tenés costó ${fmt.usd(br.costo)} y los aportes cargados suman ${fmt.usd(br.aportado)}: hay ${fmt.usd(br.brecha)} sin explicar. Puede faltar algún aporte, o parte se compró con ganancias de ventas anteriores. Si faltan aportes, el rendimiento anual que muestra Informes está inflado.`,
-    como: ['Mirá en Balanz → Movimientos los ingresos de dinero (transferencias desde el banco)', 'Compará con la lista de aportes de Informes → Mes', 'Cargá cada aporte que falte; si está todo bien, descartá este paso'],
+    como: ['Mirá en Balanz → Movimientos los ingresos de dinero (transferencias desde el banco)', 'Compará con la lista de aportes de Informes → Rendimiento', 'Cargá cada aporte que falte; si está todo bien, descartá este paso'],
     accion: { tipo: 'menu', seccion: 'movimiento', arg: 'aporte_historico', etiqueta: 'Cargar un aporte' },
   });
 
