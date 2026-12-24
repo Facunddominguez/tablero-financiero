@@ -505,3 +505,9 @@ El detalle y las decisiones están en `docs/ronda9.md`. Lo principal:
 - **Lo que los precios no explican** ya va dentro del Resultado, con la pregunta debajo (cargar retiro, ver la cuenta o No). Ahora también se pregunta en Desde el inicio.
 - **"Este año" nunca queda muerto**: si tus datos empiezan este año, muestra lo de Desde el inicio y lo dice.
 
+## Ronda 10.2: la misma plata, una sola vez
+
+- **El problema:** si un aporte figura con fecha posterior a la compra que pagó (pasa con las fechas estimadas), la reconstrucción anterior al primer registro diario tomaba la compra como aporte implícito y, al llegar el aporte, lo sumaba otra vez. "Este año" mostraba un resultado mucho peor que el real y en "Por bloque" quedaba una diferencia grande en "Caja y diferencias de lo estimado". "Desde el inicio" no se veía afectado.
+- **Aporte fechado antes del 1/1:** devuelve el implícito (`reconstruir` en js/finanzas.js), así no queda como caja de más.
+- **Aporte fechado después:** esa parte ya está en "lo que tenías" y no se vuelve a contar en "Pusiste" ni en SPY (`aportesDelPeriodo`). La hoja de "Pusiste" lo muestra restando.
+- Cambian los valores estimados anteriores al primer registro (gráfico y meses viejos) cuando había este desfase.

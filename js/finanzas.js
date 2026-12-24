@@ -146,7 +146,7 @@ export function benchmarksDelPeriodo(estado, historia, per) {
   const cero = per === 'todo' || (k === 0 && f0 >= inicio);
   // Ronda 9: con tus mismos aportes, los que cargaste (sin las compras sin aporte, que el tablero estima): como "pusiste" y como Cartera y Contador.
   const cargados = historia.flujos.filter(a => !a.implicito);
-  const flujos = cero ? cargados : [{ fecha: f0, usd: todos[k].v, inicial: true }, ...cargados.filter(a => a.fecha > f0)];
+  const flujos = cero ? cargados : [{ fecha: f0, usd: todos[k].v, inicial: true }, ...aportesDelPeriodo(historia, f0)];
   return benchmarks(estado, flujos);
 }
 
@@ -241,7 +241,7 @@ export function flujosVisibles(estado) {
 // desde su fecha de compra, valuados con el precio histórico de su subyacente en EE.UU. (escalado para que hoy
 // dé el valor real) o, si no hay serie (ON, FCI), en línea recta entre lo que costó y lo que vale hoy. Se suma
 // la caja estimada: aportes, cupones, dividendos y resultados de ventas cargados, menos lo que costaron las compras
-// (si una compra no tiene plata cargada que la cubra, se toma como aporte implícito).
+// (si una compra no tiene plata cargada que la cubra, se toma como aporte implícito; un aporte cargado después la reemplaza).
 // Devuelve { puntos: [{ f, v, rec }], indice, ganancia, indiceCanje, flujos, cierre }:
 //   indice/ganancia: factor y USD acumulados (los aportes no cuentan como ganancia);
 //   indiceCanje: cuánto de ese factor se debe al canje (null sin datos): en cada tramo, la parte de la cartera
@@ -249,7 +249,7 @@ export function flujosVisibles(estado) {
 //   gananciaCanje: lo mismo en dólares acumulados (esa parte del valor de partida de cada tramo × lo que se movió el canje);
 //                lo que queda de `ganancia` es lo que se debe al precio de tus papeles;
 //   entradas: la plata que el encadenado descontó de la ganancia, con su fecha: [{ f, usd }] (negativa si salió);
-//   flujos: aportes cargados en su fecha + implícitos (los mismos que se simulan en SPY y el núcleo);
+//   flujos: aportes cargados en su fecha + implícitos (negativos cuando un aporte posterior los reemplaza);
 //   cierre: lo estimado contra el primer registro diario, para avisar si no coinciden.
 export function historiaCartera(estado) {
   const d = estado.datos, hoy = estado.hoy;
@@ -311,6 +311,20 @@ export function plataPromedio(historia, k = 0, hasta = historia.puntos.length - 
 
 // La ganancia de un tramo sobre la plata que tenías (la plata promedio del tramo). null si no hay plata o es cero.
 export const rendimientoSobrePlata = (ganancia, plata) => plata > 0 ? ganancia / plata : null;
+
+// Los aportes cargados de un período que arranca después del primer día (los posteriores a f0), sin la parte que ya estaba adentro al arrancar:
+// una compra anterior a f0 sin su aporte se toma como implícita y ya está en "lo que tenías"; si el aporte figura después (fecha estimada), esa
+// plata no se cuenta de nuevo como puesta. Cada uno: { fecha, usd } (ya descontado; `yaAdentro`, lo que se le sacó).
+export function aportesDelPeriodo(historia, f0, fin = '9999-12-31') {
+  const antes = suma(historia.flujos.filter(a => a.implicito && a.fecha <= f0), a => a.usd);
+  const devuelto = -suma(historia.flujos.filter(a => a.implicito && a.usd < 0 && a.fecha > f0 && a.fecha <= fin), a => a.usd);
+  let resto = Math.max(0, Math.min(antes, devuelto));
+  return historia.flujos.filter(a => !a.implicito && a.fecha > f0 && a.fecha <= fin).map(a => {
+    const saca = Math.min(resto, Math.max(0, a.usd));
+    resto -= saca;
+    return saca > 0 ? { ...a, usd: a.usd - saca, yaAdentro: saca } : a;
+  });
+}
 
 // Los tramos de la historia desde el punto k: uno por cada par de registros (`porMes` false) o uno por mes (true, cada mes cierra en su último
 // registro). Los tramos se pegan sin huecos: la suma de la ganancia y de lo que entró es la del período entero.
@@ -533,10 +547,13 @@ function reconstruir(estado, hasta, canje) {
     const aportado = suma(aportes.filter(a => a.fecha <= f), a => a.usd);
     const ganado = suma(ganados.filter(g => g.fecha <= f), g => g.usd);
     const tramo = suma(aportes.filter(a => a.fecha <= f && (previa === null || a.fecha > previa)), a => a.usd);
-    const nuevoImplicito = Math.max(implicito, costoAcum - aportado - ganado);
-    const entraImplicito = nuevoImplicito - implicito;
-    if (entraImplicito > 1e-9) implicitos.push({ fecha: f, usd: entraImplicito, implicito: true });
-    implicito = nuevoImplicito;
+    // Si el aporte que pagó una compra aparece después (pasa con las fechas estimadas), primero devuelve lo que se había tomado como implícito:
+    // si no, la misma plata quedaba contada dos veces, como caja que nunca se usó. Solo un aporte lo devuelve: un cupón o una venta quedan en caja.
+    const devuelve = Math.min(implicito, Math.max(0, tramo));
+    const falta = Math.max(0, costoAcum - aportado - ganado - (implicito - devuelve));
+    for (const usd of [-devuelve, falta]) if (Math.abs(usd) > 1e-9) implicitos.push({ fecha: f, usd, implicito: true });
+    const entraImplicito = falta - devuelve;
+    implicito += entraImplicito;
     const caja = aportado + ganado - costoAcum + implicito;
     out.push({ f, v: tenencia + caja, x: expuesto, entra: tramo + entraImplicito + ajuste });
     previa = f;
@@ -577,7 +594,7 @@ function precioLote(estado, l, iHoy, ancla, canje) {
 // arrancar − lo que habías puesto hasta ahí) ÷ la misma base (un mes: tu plata promedio; un año o desde el inicio: lo que tenías más lo que
 // pusiste). Así el último punto es el % de "Resultado", en los tres períodos. SPY y el núcleo ideal, igual, con sus flujos. En los días estimados
 // una compra sin aporte cargado cuenta como puesta (está en el valor de ese día); en el último punto no, como en "Pusiste". null sin base.
-function curvasSobreLoPuesto(estado, historia, per, k, puntos, usd, bench) {
+function curvasSobreLoPuesto(estado, historia, per, k, puntos, usd, bench, yaAdentro) {
   const f0 = puntos[0].f, fin = puntos[puntos.length - 1].f, ultimo = puntos.length - 1;
   const delPeriodo = fecha => (per === 'todo' || fecha > f0) && fecha <= fin;
   const total = flujos => suma(flujos, a => a.usd);
@@ -588,8 +605,8 @@ function curvasSobreLoPuesto(estado, historia, per, k, puntos, usd, bench) {
   const implicitos = historia.flujos.filter(a => a.implicito && delPeriodo(a.fecha));
   const puestoHasta = j => {
     const { f, rec } = puntos[j];
-    if (j === ultimo) return total(cargados);
-    return rec ? total(cargados.filter(a => a.fecha <= f)) + total(implicitos.filter(a => a.fecha <= f)) : total(cargados.filter(a => a.vista <= f));
+    if (j === ultimo) return total(cargados) - yaAdentro;
+    return rec ? total(cargados.filter(a => a.fecha <= f)) + total(implicitos.filter(a => a.fecha <= f)) : total(cargados.filter(a => a.vista <= f)) - yaAdentro;
   };
   const inicio = per === 'todo' ? 0 : puntos[0].v;
   const tuya = puntos.map((p, j) => {
@@ -645,14 +662,15 @@ export function resumenPeriodo(estado, historia, per) {
   const delPeriodo = historia.flujos.filter(a => (per === 'todo' || a.fecha > f0) && a.fecha <= fin);
   // Ronda 9: tu cartera se mide con la cuenta simple: resultado = tenés − (lo que tenías al arrancar + lo que pusiste). Cada compra entra a lo que
   // pagaste: lo estimado (el aporte implícito y la diferencia de lo reconstruido) no se suma a "pusiste". El porcentaje es resultado ÷ esa plata.
-  const pusiste = suma(delPeriodo.filter(a => !a.implicito), a => a.usd), inicio = per === 'todo' ? 0 : puntos[0].v, tenes = puntos[puntos.length - 1].v;
+  const puestos = per === 'todo' ? delPeriodo.filter(a => !a.implicito) : aportesDelPeriodo(historia, f0, fin);
+  const pusiste = suma(puestos, a => a.usd), inicio = per === 'todo' ? 0 : puntos[0].v, tenes = puntos[puntos.length - 1].v;
   const resultado = tenes - inicio - pusiste, plataProm = plataPromedio(historia, k);
   // El porcentaje de tu cartera: en un mes, sobre la plata promedio (la que estuvo adentro, contada por días); en un año o desde el inicio,
   // sobre lo que tenías al arrancar más lo que pusiste (la plata promedio de dos años engaña cuando casi todo entró al final).
   const sobreTodo = inicio + pusiste > 0 ? resultado / (inicio + pusiste) : null;
   const rendTuyo = per === 'mes' ? (rendimientoSobrePlata(resultado, plataProm) ?? sobreTodo) : sobreTodo;
   // Descontando la inflación de EE.UU. (en plata, no por tiempo): lo que tenías y cada aporte, llevados a dólares del último IPC publicado.
-  const fac = def ? def.factor : null, baseReal = fac ? inicio * fac(f0) + suma(delPeriodo.filter(a => !a.implicito), a => a.usd * fac(a.fecha)) : null;
+  const fac = def ? def.factor : null, baseReal = fac ? inicio * fac(f0) + suma(puestos, a => a.usd * fac(a.fecha)) : null;
   const realUsd = fac && def.ultimo > f0.slice(0, 7) ? tenes - baseReal : null;
   const filas = nombres.map((nombre, i) => {
     const rend = i === 0 ? (rendTuyo ?? pct[0][pct[0].length - 1]) : pct[i][pct[i].length - 1];
@@ -672,7 +690,7 @@ export function resumenPeriodo(estado, historia, per) {
     };
   });
   return {
-    puntos, k, nombres, usd, pct, pct_puesto: curvasSobreLoPuesto(estado, historia, per, k, puntos, usd, bench), filas, inflacion, dias, f0, bench, pusiste, inicio, tenes,
+    puntos, k, nombres, usd, pct, pct_puesto: curvasSobreLoPuesto(estado, historia, per, k, puntos, usd, bench, suma(delPeriodo.filter(a => !a.implicito), a => a.usd) - pusiste), filas, inflacion, dias, f0, bench, pusiste, inicio, tenes,
     canje: canje ? { desde: canje(f0) - 1, hasta: canje(fin) - 1 } : null,
     aportado: suma(delPeriodo, a => a.usd), implicito: suma(delPeriodo.filter(a => a.implicito), a => a.usd),
   };
