@@ -61,6 +61,8 @@ async function guardarSnapshot() {
   // El registro base se valúa con el MEP de mercado de ese día; si quedó guardado con el del resumen, se rehace.
   const guardado = S.estado.datos.snapshots[base], nuevo = !guardado || S.ext.historico ? registroBase(S.base, S.ext.historico) : null;
   if (nuevo && (!guardado || (S.ext.historico && guardado.mep !== nuevo.mep))) S.snaps[base] = nuevo;
+  // Los registros rehechos (data/correcciones.json) reemplazan a los que había en este dispositivo, y así también se sincronizan.
+  for (const [f, s] of Object.entries(S.estado.datos.snapshots)) if (s.corregido) S.snaps[f] = s;
   // Solo con precios de ese mismo día: con los del archivo base o los de ayer el punto del día quedaría corrido.
   if (preciosDelDia(S.estado)) S.snaps[S.estado.hoy] = snapshotDe(S.estado);
   S.estado.datos.snapshots = { ...S.estado.datos.snapshots, ...S.snaps };
@@ -375,7 +377,7 @@ async function leerLocal(k, frase) {
 
 let vigilando = false;
 async function cargarTodo(frase) {
-  const publicos = { mercado: 'data/market.json', calendario: 'data/calendario.json', insiders: 'data/insiders.json', historico: 'data/historico.json', ratios: 'tools/cedear_ratios.json', feriados: 'data/feriados_eeuu.json', feriadosAr: 'data/feriados_ar.json', largoPlazo: 'data/largo_plazo.json', supuestos: 'data/supuestos.json', agenda: 'data/agenda.json', eventosFijos: 'data/eventos.json', iaUso: 'data/ia_uso.json', resumen: 'data/resumen.json', semaforo: 'data/semaforo.json' };
+  const publicos = { mercado: 'data/market.json', calendario: 'data/calendario.json', insiders: 'data/insiders.json', historico: 'data/historico.json', ratios: 'tools/cedear_ratios.json', feriados: 'data/feriados_eeuu.json', feriadosAr: 'data/feriados_ar.json', largoPlazo: 'data/largo_plazo.json', supuestos: 'data/supuestos.json', agenda: 'data/agenda.json', eventosFijos: 'data/eventos.json', iaUso: 'data/ia_uso.json', resumen: 'data/resumen.json', semaforo: 'data/semaforo.json', correcciones: 'data/correcciones.json' };
   const ext = Object.fromEntries(await Promise.all(Object.entries(publicos).map(async ([k, url]) => [k, await json(url)])));
   const [eventos, snaps, local, gh, sync] = [await leerLocal('eventos', frase), await leerLocal('snapshots', frase), await leerLocal('base_local', frase), await leerLocal('github', frase), await leerLocal('sync', frase)];
   // Un respaldo importado manda hasta que se suba.

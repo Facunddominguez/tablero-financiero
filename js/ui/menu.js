@@ -529,7 +529,7 @@ function fuentes(ctx) {
   const cuando = iso => !iso ? '—' : iso.length > 10 ? `${fmt.fecha(iso.slice(0, 10))} · ${fmt.hace(iso)}` : fmt.fecha(iso);
   const ultimoAporte = d.cashflows_externos_usd.filter(a => a.usd > 0).at(-1); // los retiros no son aportes
   const filas = [
-    ['Dólar MEP y CCL', 'dolarapi.com', m.fx?.fecha || m.fx?.actualizado, m.fx?.stale],
+    ['Dólar MEP y CCL', m.fx?.fuente || (m.fx?.desactualizado ? `dolarapi.com (vino mal: queda el último válido de ${Object.keys(m.fx.desactualizado).join(' y ').toUpperCase()})` : 'dolarapi.com'), m.fx?.fecha || m.fx?.actualizado, m.fx?.stale],
     ['CEDEARs', 'data912.com', m.cedears?.actualizado, m.cedears?.stale],
     ['Acciones argentinas', 'data912.com', m.acciones?.actualizado, m.acciones?.stale],
     ['Obligaciones negociables', 'data912.com', m.ons?.actualizado, m.ons?.stale],

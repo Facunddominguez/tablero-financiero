@@ -138,5 +138,18 @@ res.append(ok(sorted(x["ticker"] for x in b["items"]) == ["AAA", "BBB"] and all(
               "la bitácora no guarda el tope duro, precios ni textos, y olvida lo viejo"))
 res.append(ok(alertas.bitacora(b, al, "2026-11-16")["items"] == b["items"] and abs(b["items"][0]["cambio"]) > 0.05, "no repite el mismo aviso del día"))
 
+# ---------- el canje: avisa si se mueve más de 2 puntos en un día ----------
+def con_canje(mep, ccl):
+    m = mercado([10000, 0.0], [5000, 0.0], [1000, 0.0], mep=mep, mep_prev=1000.0)
+    m["fx"].update(ccl=ccl, ccl_prev=1055.0)
+    return m
+al, est = alertas.evaluar(cfg, con_canje(1000.0, 1074.0), {}, "2026-12-24")
+res.append(ok(al == [], "el canje se mueve 1,9 puntos: sin aviso"))
+al, est = alertas.evaluar(cfg, con_canje(1045.0, 1037.0), {}, "2026-12-24")
+canje = [a for a in al if a["tipo"] == "canje"]
+res.append(ok(len(canje) == 1 and "6,3 puntos" in canje[0]["titulo"], "el canje se mueve 6,3 puntos: avisa " + " | ".join(a["titulo"] for a in al)))
+res.append(ok(all(a["tipo"] != "canje" for a in alertas.evaluar(cfg, con_canje(1045.0, 1037.0), est, "2026-12-24")[0]), "el aviso del canje no se repite el mismo día"))
+res.append(ok(all(x["tipo"] != "canje" for x in alertas.bitacora({}, al, "2026-12-24")["items"]), "el canje no entra en la bitácora de precios"))
+
 print(f"\n{sum(res)}/{len(res)} pruebas de alertas pasan")
 sys.exit(0 if all(res) else 1)

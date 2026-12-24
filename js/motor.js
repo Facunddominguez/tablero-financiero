@@ -1,7 +1,7 @@
 // Motor: reglas y planificador. Funciones puras que solo leen el estado (los umbrales salen de los datos).
 import { fechas, fmt, suma } from './util.js';
 import { costoEntradaLote, costosAnuales, brechaAportes, volatilidadReciente, ADR_DE_LOCAL } from './finanzas.js';
-import { tickersPropios } from './estado.js';
+import { tickersPropios, SALTO_CANJE } from './estado.js';
 import { precioJusto, precioLimite, primaMaxima, conDolares, dolaresEnCaja, textoVentana, ventanaCorta, porQueSeMovio, avisoPrecioJusto, horaPrecios, paraVender, textoPrima } from './precios.js';
 
 const PRIORIDAD = { emergencia: 1, regla: 2, aporte: 3, flujo: 4, datos: 5, trimestral: 6, pendiente: 7, prediccion: 7, anual: 8, aviso: 9, senal: 10 };
@@ -766,6 +766,15 @@ export function planificador(e, hoy = e.hoy) {
         accion: { tipo: 'ratio', ticker: t, ratio: nuevo, anterior: viejo, lista: byma.lista_fecha },
       });
     }
+  }
+
+  // El canje casi no se mueve de un día al otro: un salto puede ser un dato mal (como el MEP del 24/12/2026) y cambia todo lo que está en pesos.
+  if (Math.abs(e.cambio_canje || 0) > SALTO_CANJE) {
+    agregar({
+      id: `canje-${hoy}`, tipo: 'aviso', informativo: true, etiqueta: 'Salto del canje',
+      titulo: `El canje se movió ${fmt.num(Math.abs(e.cambio_canje) * 100, 1)} puntos hoy`,
+      porque: `Pasó de ${fmt.pct(e.canje_prev)} a ${fmt.pct(e.ccl / e.mep - 1)} (contado con liqui contra MEP). Antes de operar, compará el MEP y el CCL con otra fuente.`,
+    });
   }
 
   for (const mv of movimientosFuertes(e)) {

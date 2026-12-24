@@ -41,6 +41,14 @@ function carteraConCanje(canjes, { precios = [100, 100], registros = false } = {
 }
 const periodoTodo = e => resumenPeriodo(e, historiaCartera(e), 'todo');
 
+// El 24/12/2026: la fuente dio un MEP 6% arriba. ext con los precios del ejemplo, el MEP roto y el cierre corregido.
+function diaDelMepRoto(mepMalo = 1060) {
+  const HOY = '2026-12-24', { datos, ext } = ejemplo({ hoy: HOY });
+  const conFx = fx => ({ ...ext, mercado: { ...ext.mercado, fx: { ...ext.mercado.fx, mep: 1000, ccl: 1050, mep_prev: 1000, ccl_prev: 1055, dia: HOY, ...fx } } });
+  const correcciones = { dolar: { [HOY]: { mep: 1000, ccl: 1050, fuente: 'cierre' } } };
+  return { HOY, datos, bueno: conFx({}), roto: conFx({ mep: mepMalo, stale: false }), correcciones };
+}
+
 // Estado mínimo para el reparto: dos ETF del núcleo con el mismo peso objetivo y precios sintéticos.
 // primas = cuánto más caro que su precio justo está cada CEDEAR (null: sin datos de precio justo).
 function estadoReparto({ primas = { AAA: 0, BBB: 0 }, cantidades = { AAA: 10, BBB: 10 }, hoy = '2026-11-30', viejo = false, usdD = null, cajaUSD = 0 } = {}) {
@@ -588,6 +596,35 @@ export function pruebasPublicas() {
       cerca(h.indice[1], 1.3, 1e-9, 'cupón y venta son ganancia');
       if (Math.abs(h.cierre.registrado - h.cierre.estimado) > 1e-9) throw new Error('el cierre debería coincidir');
       if (h.flujos.some(f => f.implicito)) throw new Error('no hay aportes implícitos');
+    }],
+
+    ['Dólar corregido: el MEP roto del día no baja la cartera y el registro diario guardado se rehace', async () => {
+      const { HOY, datos, bueno, roto, correcciones } = diaDelMepRoto();
+      const ok = valuar(datos, bueno, HOY), mal = valuar(datos, roto, HOY), bien = valuar(datos, { ...roto, correcciones }, HOY);
+      if (!(mal.total_usd < ok.total_usd * 0.97)) throw new Error('sin la corrección la cartera debería bajar fuerte');
+      cerca(bien.total_usd, ok.total_usd, 1e-6, 'con la corrección vale lo mismo');
+      cerca(bien.cambio_mep, 0, 1e-12, 'sin salto del MEP');
+      // el registro que se guardó con el MEP roto vuelve a dar lo que habría dado con el bueno
+      const guardado = snapshotDe(mal), esperado = snapshotDe(ok);
+      const rehecho = valuar({ ...datos, snapshots: { [HOY]: guardado } }, { ...roto, correcciones }, HOY).datos.snapshots[HOY];
+      for (const k of ['t', 'lp', 'n', 'x', 'mep', 'ccl']) cerca(rehecho[k], esperado[k], 0.05, 'registro rehecho: ' + k);
+      if (rehecho.corregido !== 'cierre') throw new Error('queda anotado que se corrigió');
+      const otra = valuar({ ...datos, snapshots: { [HOY]: rehecho } }, { ...roto, correcciones }, HOY).datos.snapshots[HOY];
+      if (otra !== rehecho) throw new Error('corregir dos veces no cambia nada');
+      // un registro guardado a otra hora con un dólar razonable no se toca
+      const antes = { ...esperado, mep: 997 };
+      if (valuar({ ...datos, snapshots: { [HOY]: antes } }, { ...roto, correcciones }, HOY).datos.snapshots[HOY] !== antes) throw new Error('menos de 1% de diferencia no se toca');
+    }],
+
+    ['Canje: avisa si se mueve más de 2 puntos en un día, y si solo el CCL quedó viejo lo dice', async () => {
+      const { HOY, datos, bueno, roto } = diaDelMepRoto();
+      const avisos = ext => planificador(valuar(datos, ext, HOY), HOY).pasos.filter(p => p.id.startsWith('canje-'));
+      if (avisos(bueno).length) throw new Error('medio punto no es un salto');
+      const [a] = avisos(roto);
+      if (!a || !a.informativo || !/6,4 puntos/.test(a.titulo)) throw new Error('falta el aviso del canje: ' + a?.titulo);
+      const viejo = { ...bueno, mercado: { ...bueno.mercado, fx: { ...bueno.mercado.fx, stale: true, desactualizado: { ccl: 'la fuente no lo trajo' } } } };
+      const e = valuar(datos, viejo, HOY);
+      if (e.precios.viejos.join() !== 'CCL' || e.ccl !== 1050 || e.mep !== 1000) throw new Error('el CCL viejo se marca y no se reemplaza por el MEP: ' + e.precios.viejos);
     }],
 
     ['Historia: un aporte con fecha posterior a la compra que pagó no queda contado dos veces', async () => {
