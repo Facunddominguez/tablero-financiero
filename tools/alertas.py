@@ -30,6 +30,9 @@ ADR_DE_LOCAL = {"PAMP": "PAM", "YPFD": "YPF", "TGSU2": "TGS", "TECO2": "TEO", "C
                 "GGAL": "GGAL", "BMA": "BMA", "BBAR": "BBAR", "SUPV": "SUPV", "CEPU": "CEPU", "EDN": "EDN", "LOMA": "LOMA"}
 
 
+SALTO_CANJE = 0.02  # puntos de canje de un día al otro que disparan el aviso (igual en js/estado.js)
+
+
 def _pct(x, dec=1):
     return f"{'+' if x > 0 else '−'}{abs(x) * 100:.{dec}f}%".replace(".", ",")
 
@@ -164,6 +167,17 @@ def evaluar(cfg, mercado, estado, hoy, historico=None, feriados=None, parametros
     cambio_mep = mep / mep_prev - 1 if mep_prev else 0.0
     alertas = []
     clave = lambda t: hashlib.sha256((cfg["sal"] + "|" + t).encode()).hexdigest()[:16]
+
+    # Canje (CCL contra MEP): más de 2 puntos en un día casi siempre es un dato mal, o algo para mirar antes de operar
+    ccl, ccl_prev = fx.get("ccl"), fx.get("ccl_prev")
+    if ccl and ccl_prev and mep_prev:
+        antes, ahora_canje = ccl_prev / mep_prev - 1, ccl / mep - 1
+        s = e.setdefault(clave("CANJE"), {})
+        if abs(ahora_canje - antes) > SALTO_CANJE and s.get("d") != hoy:
+            s["d"] = hoy
+            alertas.append({"tipo": "canje", "ticker": "CANJE", "cambio": ahora_canje - antes, "titulo": f"El canje se movió {_num(abs(ahora_canje - antes) * 100)} puntos hoy",
+                            "cuerpo": f"Pasó de {_num(antes * 100)}% a {_num(ahora_canje * 100)}% (contado con liqui contra MEP). Antes de operar, compará el MEP y el CCL con otra fuente.",
+                            "prioridad": 4})
 
     # Dólar MEP
     s = e.setdefault(clave("MEP"), {})

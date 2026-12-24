@@ -148,11 +148,11 @@ function etapa4() {
       const fetchFn = async url => { pedidos.push(url.split('/contents/')[1].split('?')[0]); return { ok: true, text: async () => '{"ok":1}' }; };
       const gh = { repo: 'a/b', token: 't' };
       const base = await leerArchivosMercado(gh, fetchFn);
-      si(pedidos.length === 8 && !pedidos.some(p => /noticias|directivos|clima|argentina\.json/.test(p)), pedidos.join());
-      igual(Object.keys(base).sort(), ['agenda', 'feriadosAr', 'historico', 'insiders', 'iaUso', 'largoPlazo', 'mercado', 'resumen'].sort(), 'claves');
+      si(pedidos.length === 9 && !pedidos.some(p => /noticias|directivos|clima|argentina\.json/.test(p)), pedidos.join());
+      igual(Object.keys(base).sort(), ['agenda', 'feriadosAr', 'historico', 'insiders', 'iaUso', 'largoPlazo', 'mercado', 'resumen', 'correcciones'].sort(), 'claves');
       pedidos.length = 0;
       const con = await leerArchivosMercado(gh, fetchFn, { extra: ['clima', 'noticias', 'inventado'] });
-      si(pedidos.length === 10 && pedidos.includes('data/clima.json') && pedidos.includes('data/noticias.json') && !con.inventado, pedidos.join());
+      si(pedidos.length === 11 && pedidos.includes('data/clima.json') && pedidos.includes('data/noticias.json') && !con.inventado, pedidos.join());
       pedidos.length = 0;
       const sola = await leerArchivosMercado(gh, fetchFn, { extra: ['directivos'], soloExtra: true });
       igual([pedidos, Object.keys(sola)], [['data/directivos.json'], ['directivos']], 'solo el pedido');

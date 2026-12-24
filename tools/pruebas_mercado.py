@@ -214,6 +214,55 @@ def canje_en_historico():
     assert nuevo["series"]["MEP"] == r["series"]["MEP"] + [None], "conserva lo anterior"
 
 
+def dolarapi(bolsa, ccl):
+    """Respuesta de dolarapi: bolsa y ccl son (compra, venta, fechaActualizacion) o None."""
+    filas = [{"casa": "oficial", "compra": 1600, "venta": 1655}]
+    for casa, v in (("bolsa", bolsa), ("contadoconliqui", ccl)):
+        if v:
+            filas.append({"casa": casa, "compra": v[0], "venta": v[1], "fechaActualizacion": v[2]})
+    mercado.bajar = lambda url, **k: json.dumps(filas)
+
+
+HOY_24 = "2026-12-24T20:05:00.000Z"
+AYER = {"mep": 1660.5, "mep_compra": 1652.6, "mep_venta": 1668.4, "ccl": 1750.05, "fecha": "2026-12-24T17:05:00.000Z"}
+
+
+def mep_roto():
+    dolarapi((1597, 1928.8, HOY_24), (1746, 1746.9, HOY_24))
+    r = mercado.fx(AYER, {})
+    assert r["mep"] == 1660.5 and r["ccl"] == 1746.45, r
+    assert "puntas rotas" in r["desactualizado"]["mep"] and "ccl" not in r["desactualizado"], r
+    # si el anterior también estaba roto (lo guardó la versión vieja), manda el último del histórico
+    roto = {"mep": 1762.9, "mep_compra": 1597, "mep_venta": 1928.8, "ccl": 1750.05}
+    r = mercado.fx(roto, {"fechas": ["2026-12-22", "2026-12-23"], "series": {"MEP": [1668.15, 1659.5]}})
+    assert r["mep"] == 1659.5 and r["mep_fecha"] == "2026-12-23", r
+
+
+def ccl_que_falta():
+    dolarapi((1665, 1666, HOY_24), None)
+    r = mercado.fx(AYER, {})
+    assert r["ccl"] == 1750.05 and r["mep"] == 1665.5, "queda el último CCL, nunca el MEP: %s" % r
+    assert r["desactualizado"] == {"ccl": "la fuente no lo trajo"}, r
+    try:
+        mercado.fx({}, {})
+        raise AssertionError("sin ningún CCL anterior no puede inventar uno")
+    except RuntimeError as e:
+        assert "CCL" in str(e), e
+    # un CCL que no cambió de fecha cuando el MEP sí, también es viejo
+    dolarapi((1665, 1666, HOY_24), (1750, 1750.1, "2026-12-23T20:05:00.000Z"))
+    assert "ccl" in mercado.fx(AYER, {})["desactualizado"]
+
+
+def correcciones_del_dolar():
+    c = {"2026-12-24": {"mep": 1664.79, "ccl": 1746.45, "fuente": "Ámbito"}}
+    r = mercado.corregir_fx({"dia": "2026-12-24", "mep": 1762.9, "mep_compra": 1597, "ccl": 1750.05, "stale": True, "desactualizado": {"mep": "x"}}, c)
+    assert (r["mep"], r["ccl"], r["stale"], r["fuente"]) == (1664.79, 1746.45, False, "Ámbito") and "mep_compra" not in r and "desactualizado" not in r, r
+    assert mercado.corregir_fx({"dia": "2026-12-23", "mep": 1}, c) == {"dia": "2026-12-23", "mep": 1}
+    h = mercado.corregir_historico({"fechas": ["2026-12-23", "2026-12-24"], "series": {"MEP": [1659.5, None], "CCL": [1750.05, None], "SPY": [1, 2]}}, c)
+    assert h["series"] == {"MEP": [1659.5, 1664.79], "CCL": [1750.05, 1746.45], "SPY": [1, 2]}, h
+    assert mercado.leer_correcciones()["2026-12-24"] == {"mep": 1664.79, "ccl": 1746.45, "fuente": "Ámbito, cierre del 24/12 (cargado a mano)"}
+
+
 # ---------- ronda 2 ----------
 
 def red_feriados(cambios=None):
@@ -559,6 +608,9 @@ prueba("Ratios: marca para revisar los que difieren más de 5%", ratios_a_revisa
 prueba("Ratios: el archivo oficial trae fuente, fecha y los ETF del núcleo", ratios_oficiales)
 prueba("Sección nueva de market.json: cada parte falla por separado", seccion_implicito)
 prueba("Histórico: suma MEP y CCL alineados con las fechas y conserva lo anterior si falla", canje_en_historico)
+prueba("Dólar: un MEP con puntas rotas no entra; queda el último válido y se marca", mep_roto)
+prueba("Dólar: si falta el CCL queda el último válido (nunca el MEP), marcado como desactualizado", ccl_que_falta)
+prueba("Dólar: los cierres corregidos a mano mandan en los precios del día y en el histórico", correcciones_del_dolar)
 prueba("Histórico: los tickers extra que fallan o tienen huecos no frenan a los de referencia", historico_extras)
 prueba("IPC de EE.UU.: lee el CSV de FRED, saltea meses sin dato y respeta la fecha de inicio", cpi_csv)
 prueba("IPC de EE.UU.: una respuesta vacía cuenta como falla", cpi_vacio)

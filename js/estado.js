@@ -319,8 +319,64 @@ function conRatiosAceptados(datos, ratios, mercado) {
   return { ratios: out, mercado: { ...mercado, ratios_byma: { ...mercado.ratios_byma, cambios: pendientes } } };
 }
 
+// ---------- dólar: correcciones y canje ----------
+export const SALTO_CANJE = 0.02; // puntos de canje de un día al otro que disparan el aviso (igual en tools/alertas.py)
+
+// Cierres cargados a mano para los días en que la fuente vino mal (data/correcciones.json: { dolar: { 'AAAA-MM-DD': { mep, ccl, fuente } } }).
+// Se aplican al dólar de hoy (si el día de los precios es uno corregido) y a las series MEP y CCL del histórico.
+export function corregirExt(ext) {
+  const c = ext.correcciones?.dolar;
+  if (!c || !Object.keys(c).length) return ext;
+  let { mercado, historico } = ext;
+  const hoy = c[mercado?.fx?.dia];
+  if (hoy) {
+    const { mep_compra, mep_venta, ccl_compra, ccl_venta, desactualizado, ...fx } = mercado.fx;
+    mercado = { ...mercado, fx: { ...fx, mep: hoy.mep, ccl: hoy.ccl, fuente: hoy.fuente, stale: false } };
+  }
+  if (historico?.series) {
+    const series = { ...historico.series };
+    for (const n of ['MEP', 'CCL']) if (series[n]) series[n] = series[n].map((v, i) => c[historico.fechas[i]]?.[n.toLowerCase()] ?? v);
+    historico = { ...historico, series };
+  }
+  return { ...ext, mercado, historico };
+}
+
+// Un registro diario guardado con un dólar que vino mal se rehace con el cierre corregido: lo que está en pesos vale (MEP guardado ÷ MEP bueno)
+// veces lo que decía, el dólar cable además acompaña el canje, y lo que está en dólares no cambia. Las proporciones salen de la cartera de `e`,
+// valuada con el dólar bueno (el registro no guarda cuánto había en cada moneda). Se toca solo si el MEP o el CCL difieren más de 1% del bueno.
+export function corregirRegistro(s, c, e) {
+  const lejos = (a, b) => a > 0 && b > 0 && Math.abs(a / b - 1) > 0.01;
+  if (!(s?.mep > 0) || !(lejos(s.mep, c.mep) || lejos(s.ccl, c.ccl))) return s;
+  // cuánto más (o menos) daba con el dólar guardado cada peso y cada dólar cable
+  const pesos = c.mep / s.mep - 1, canje = s.ccl > 0 ? (s.ccl / s.mep) / (c.ccl / c.mep) - 1 : 0;
+  const caja = (e.datos.caja?.ARS || 0) / e.mep, cable = (e.datos.caja?.USD_cable || 0) * e.ccl / e.mep;
+  const factor = (filtro, conCaja) => {
+    const lista = e.posiciones.filter(filtro), total = suma(lista, p => p.valor_usd) + (conCaja ? caja + cable + (e.datos.caja?.USD_MEP || 0) : 0);
+    if (!(total > 0)) return 1;
+    const enPesos = suma(lista.filter(p => p.moneda !== 'USD'), p => p.valor_usd) + (conCaja ? caja : 0);
+    return 1 / (1 + pesos * enPesos / total + (conCaja ? canje * cable / total : 0));
+  };
+  const r = (v, f) => v == null ? v : Math.round(v * f * 100) / 100;
+  return { ...s, t: r(s.t, factor(() => true, true)), lp: r(s.lp, factor(p => p.grupo !== 'emergencia', true)), n: r(s.n, factor(p => p.grupo === 'nucleo')),
+    ...(s.x != null ? { x: r(s.x, factor(expuestoAlCanje)) } : {}), mep: c.mep, ccl: c.ccl, corregido: c.fuente || true };
+}
+
+// Canje (CCL ÷ MEP − 1) del día anterior a `dia`: con el cierre de ayer que guarda el Action o, si no está, con el último del histórico
+// (de no más de 5 días atrás). null si no hay con qué comparar.
+export function canjeAnterior(fx, historico, dia) {
+  if (fx?.mep_prev > 0 && fx.ccl_prev > 0) return fx.ccl_prev / fx.mep_prev - 1;
+  const { MEP, CCL } = historico?.series || {};
+  if (!MEP || !CCL) return null;
+  for (let i = historico.fechas.length - 1; i >= 0; i--) {
+    if (historico.fechas[i] >= dia || !(MEP[i] > 0 && CCL[i] > 0)) continue;
+    return fechas.dias(historico.fechas[i], dia) <= 5 ? CCL[i] / MEP[i] - 1 : null;
+  }
+  return null;
+}
+
 // Valúa todo en USD MEP. ext = { mercado, calendario, insiders, historico, ratios, feriados, agenda, … } (cualquiera puede faltar).
 export function valuar(datos, ext = {}, hoy = fechas.hoy()) {
+  ext = corregirExt(ext);
   const { ratios, mercado: m } = conRatiosAceptados(datos, ext.ratios?.ratios || null, ext.mercado || null);
   const mep = m?.fx?.mep || datos.meta.tc_snapshot.mep;
   const ccl = m?.fx?.ccl || datos.meta.tc_snapshot.cable_usd;
@@ -373,7 +429,16 @@ export function valuar(datos, ext = {}, hoy = fechas.hoy()) {
   const empresas = [...porEmpresa.values()].map(x => ({ ...x, pct_lp: x.usd / lp_usd })).sort((a, b) => b.usd - a.usd);
   const invertible_usd = total_usd - datos.emergencia.meses_min * datos.perfil.gasto_habitual_mensual_usd;
   const var_dia_usd = suma(posiciones, p => p.var_dia_usd);
-  const viejos = m ? ['fx', 'cedears', 'acciones', 'ons', 'fci'].filter(k => m[k]?.stale) : [];
+  // si solo el MEP o el CCL quedaron con el último válido, se dice cuál
+  const viejos = m ? ['fx', 'cedears', 'acciones', 'ons', 'fci'].filter(k => m[k]?.stale)
+    .flatMap(k => k === 'fx' && m.fx.desactualizado ? Object.keys(m.fx.desactualizado).map(x => x.toUpperCase()) : [k]) : [];
+  const canje_prev = m?.fx ? canjeAnterior(m.fx, ext.historico, m.fx.dia || hoy) : null;
+  // registros diarios guardados con un dólar mal (data/correcciones.json)
+  const malos = Object.entries(ext.correcciones?.dolar || {}).filter(([f]) => datos.snapshots?.[f]);
+  if (malos.length) {
+    const cartera = { datos, posiciones, mep, ccl }, rehechos = malos.map(([f, c]) => [f, corregirRegistro(datos.snapshots[f], c, cartera)]);
+    datos = { ...datos, snapshots: { ...datos.snapshots, ...Object.fromEntries(rehechos) } };
+  }
 
   return {
     hoy, datos, mep, ccl, posiciones, caja_usd, total_usd, total_ars: total_usd * mep,
@@ -382,7 +447,7 @@ export function valuar(datos, ext = {}, hoy = fechas.hoy()) {
     meses_emergencia: emergencia_usd / gasto_ref, gasto_ref,
     // Riesgo argentino sobre el patrimonio invertible (total menos la emergencia mínima)
     argentina_usd, invertible_usd, argentina_pct: invertible_usd > 0 ? argentina_usd / invertible_usd : 0,
-    cambio_mep: cambioMep,
+    cambio_mep: cambioMep, canje_prev, cambio_canje: canje_prev == null ? 0 : ccl / mep - 1 - canje_prev,
     tesis_activas: posiciones.filter(p => p.grupo === 'satelite').length,
     pesos_nucleo, var_dia_usd, var_dia_pct: total_usd - var_dia_usd ? var_dia_usd / (total_usd - var_dia_usd) : 0,
     precios: { origen: m ? 'mercado' : 'archivo', generado: m?.generado || null, fecha_archivo: datos.meta.fecha_snapshot, viejos, fecha_fci: m?.fci?.fecha || null },

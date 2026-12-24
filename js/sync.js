@@ -124,7 +124,7 @@ export const LISTA_PERMISOS = 'https://github.com/settings/personal-access-token
 // GitHub atrasa o saltea las corridas programadas; desde la app se puede lanzar una y esperar el resultado.
 export const WORKFLOW = 'mercado.yml';
 export const WORKFLOW_RESUMEN = 'resumen.yml';
-const ARCHIVOS_MERCADO = { mercado: 'data/market.json', insiders: 'data/insiders.json', historico: 'data/historico.json', feriadosAr: 'data/feriados_ar.json', largoPlazo: 'data/largo_plazo.json', agenda: 'data/agenda.json', iaUso: 'data/ia_uso.json', resumen: 'data/resumen.json' };
+const ARCHIVOS_MERCADO = { mercado: 'data/market.json', insiders: 'data/insiders.json', historico: 'data/historico.json', feriadosAr: 'data/feriados_ar.json', largoPlazo: 'data/largo_plazo.json', agenda: 'data/agenda.json', iaUso: 'data/ia_uso.json', resumen: 'data/resumen.json', correcciones: 'data/correcciones.json' };
 // Los cuatro archivos grandes se piden recién cuando se abre la vista que los usa (js/app.js, `ctx.cargar`).
 export const DIFERIDOS = { noticias: 'data/noticias.json', directivos: 'data/directivos.json', clima: 'data/clima.json', argentina: 'data/argentina.json' };
 const SIN_ACTIONS = 'El permiso guardado en este dispositivo no deja pedir precios. Si generaste un permiso nuevo, hay que pegarlo acá (⋯ → Sincronizar → Cambiar el permiso). Si editaste el que ya tenías, revisá que en "Repository permissions" diga "Actions: Read and write" y que lo hayas guardado con "Update".';

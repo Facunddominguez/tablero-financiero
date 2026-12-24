@@ -511,3 +511,10 @@ El detalle y las decisiones están en `docs/ronda9.md`. Lo principal:
 - **Aporte fechado antes del 1/1:** devuelve el implícito (`reconstruir` en js/finanzas.js), así no queda como caja de más.
 - **Aporte fechado después:** esa parte ya está en "lo que tenías" y no se vuelve a contar en "Pusiste" ni en SPY (`aportesDelPeriodo`). La hoja de "Pusiste" lo muestra restando.
 - Cambian los valores estimados anteriores al primer registro (gráfico y meses viejos) cuando había este desfase.
+
+## Ronda 10.3: el MEP roto del 24/12/2026
+
+- **Qué pasó:** dolarapi devolvió el MEP con puntas 1.597 / 1.928,80 y se guardó el promedio, 1.762,90. Todo lo que está en pesos (cartera, SPY y núcleo con CEDEARs) "cayó" en dólares. El CCL quedó en 1.750,05, el de la víspera.
+- **Control de cada dólar** (`tools/mercado.py`): si las puntas se separan más de 5% o falta el dato, queda el último válido y se marca "sin actualizar: MEP/CCL". Nunca se reemplaza uno por el otro.
+- **Aviso de canje:** si el canje se mueve más de 2 puntos en un día, aparece en "Para saber" y llega al teléfono (si las alertas están configuradas).
+- **Corregir un día:** agregar la fecha a `data/correcciones.json` (`mep`, `ccl`, `fuente`). La app usa esos valores en los precios del día, en el histórico y rehace el registro diario guardado; el Action hace lo mismo al bajar datos. El registro se rehace con las proporciones en pesos y en dólares de la cartera actual.

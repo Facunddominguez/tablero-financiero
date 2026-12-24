@@ -79,17 +79,89 @@ def seccion(nombre, anterior, fn):
 
 # ---------- fuentes ----------
 
-def fx():
+# Compra y venta de un dólar financiero casi nunca se separan más de 4% (en la historia grabada, 3,5% como mucho). Más que esto es un dato roto:
+# el 24/12/2026 dolarapi devolvió MEP 1.597 / 1.928,80 (21%) y el promedio, 1.762,90, hizo caer 6% todo lo que está en pesos.
+MAX_PUNTAS = 0.05
+
+
+def puntas_ok(compra, venta):
+    return bool(compra and venta and compra > 0 and venta > 0 and abs(venta - compra) / ((compra + venta) / 2) <= MAX_PUNTAS)
+
+
+def dia_ar(momento):
+    """La fecha de Argentina de un momento ISO (o la misma fecha, si ya es una). None si no se entiende."""
+    try:
+        t = str(momento)
+        if len(t) == 10:
+            return dt.date.fromisoformat(t).isoformat()
+        return (dt.datetime.fromisoformat(t.replace("Z", "+00:00")) - dt.timedelta(hours=3)).strftime("%Y-%m-%d")
+    except (TypeError, ValueError):
+        return None
+
+
+def leer_correcciones():
+    """Cierres cargados a mano para los días en que la fuente vino mal: {fecha: {mep, ccl, fuente}} (data/correcciones.json)."""
+    return leer("correcciones.json").get("dolar") or {}
+
+
+def corregir_fx(datos, correcciones):
+    """Si el día de `datos` (la sección fx) tiene un cierre corregido, manda ese."""
+    c = correcciones.get((datos or {}).get("dia"))
+    if not c:
+        return datos
+    fuera = ("mep_compra", "mep_venta", "ccl_compra", "ccl_venta", "desactualizado")
+    return dict({k: v for k, v in datos.items() if k not in fuera}, mep=c["mep"], ccl=c["ccl"], fuente=c.get("fuente"), stale=False)
+
+
+def corregir_historico(hist, correcciones):
+    """Pone los cierres corregidos en las series MEP y CCL del histórico."""
+    fechas, series = hist.get("fechas") or [], dict(hist.get("series") or {})
+    for n in ("MEP", "CCL"):
+        if n in series:
+            series[n] = [correcciones[f][n.lower()] if f in correcciones else v for f, v in zip(fechas, series[n])]
+    return dict(hist, series=series) if series else hist
+
+
+def ultimo_valido(clave, anterior, historico):
+    """(valor, fecha) del último MEP o CCL que sirve: el de la corrida anterior o, si venía roto, el último del histórico."""
+    a = anterior or {}
+    compra, venta = a.get(f"{clave}_compra"), a.get(f"{clave}_venta")
+    if a.get(clave) and ((compra is None and venta is None) or puntas_ok(compra, venta)):
+        return a[clave], a.get(f"{clave}_fecha") or a.get("fecha")
+    h = historico or {}
+    for f, v in reversed(list(zip(h.get("fechas") or [], (h.get("series") or {}).get(clave.upper()) or []))):
+        if v:
+            return v, f
+    return None
+
+
+def fx(anterior=None, historico=None):
+    """MEP y contado con liqui de dolarapi (casas "bolsa" y "contadoconliqui"). Cada uno se revisa por separado: si falta o viene roto queda el
+    último válido y se anota en `desactualizado`. Nunca se reemplaza uno por el otro."""
     casas = {c["casa"]: c for c in json.loads(bajar("https://dolarapi.com/v1/dolares"))}
-    medio = lambda c: round((c["compra"] + c["venta"]) / 2, 2)  # noqa: E731
-    return {
-        "mep": medio(casas["bolsa"]),
-        "mep_compra": casas["bolsa"]["compra"],
-        "mep_venta": casas["bolsa"]["venta"],
-        "ccl": medio(casas["contadoconliqui"]),
-        "oficial": casas["oficial"]["venta"],
-        "fecha": casas["bolsa"].get("fechaActualizacion"),
-    }
+    out, viejo = {}, {}
+    for clave, casa in (("mep", "bolsa"), ("ccl", "contadoconliqui")):
+        c = casas.get(casa) or {}
+        compra, venta = c.get("compra"), c.get("venta")
+        if puntas_ok(compra, venta):
+            out.update({clave: round((compra + venta) / 2, 2), f"{clave}_compra": compra, f"{clave}_venta": venta, f"{clave}_fecha": c.get("fechaActualizacion")})
+            continue
+        motivo = f"puntas rotas ({compra} / {venta})" if compra and venta else "la fuente no lo trajo"
+        ultimo = ultimo_valido(clave, anterior, historico)
+        if not ultimo:
+            raise RuntimeError(f"fx: {clave.upper()}, {motivo}, y no hay uno anterior válido")
+        out[clave], out[f"{clave}_fecha"] = ultimo
+        viejo[clave] = motivo
+        print(f"FALLA fx {clave.upper()}: {motivo}; queda el de {ultimo[1]}", file=sys.stderr)
+    # un CCL que no cambió de fecha cuando el MEP sí, también es viejo
+    d_mep, d_ccl = dia_ar(out.get("mep_fecha")), dia_ar(out.get("ccl_fecha"))
+    if not viejo and d_mep and d_ccl and d_ccl < d_mep:
+        viejo["ccl"] = "la fuente no lo actualizó"
+    if viejo:
+        out["desactualizado"] = viejo
+    out["oficial"] = casas["oficial"]["venta"]
+    out["fecha"] = out.get("mep_fecha")
+    return out
 
 
 _filas = {}  # lo ya bajado de data912 en esta corrida (se vacía al empezar main)
@@ -137,7 +209,7 @@ def cotizaciones(casa):
     """Histórico diario de un dólar en ArgentinaDatos: {fecha: punto medio compra/venta}."""
     if casa not in _cotizaciones:
         filas = json.loads(bajar(f"https://api.argentinadatos.com/v1/cotizaciones/dolares/{casa}"))
-        out = {f["fecha"]: (f["compra"] + f["venta"]) / 2 for f in filas if f.get("compra") and f.get("venta") and f.get("fecha")}
+        out = {f["fecha"]: (f["compra"] + f["venta"]) / 2 for f in filas if f.get("fecha") and puntas_ok(f.get("compra"), f.get("venta"))}
         if len(out) < 3:
             raise RuntimeError(f"cotizaciones {casa}: sin historia")
         _cotizaciones[casa] = out
@@ -531,12 +603,20 @@ def main():
     m_prev, i_prev, h_prev = leer("market.json"), leer("insiders.json"), leer("historico.json")
 
     mercado = {"generado": ahora()}
-    mercado["fx"] = seccion("fx", m_prev.get("fx"), fx)
-    # MEP con el que cerró el día anterior: sirve para medir en dólares el movimiento diario de cada precio
-    hoy_ar = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=3)).strftime("%Y-%m-%d")
-    fx_prev = m_prev.get("fx") or {}
-    mercado["fx"]["mep_prev"] = fx_prev.get("mep") if fx_prev.get("dia") not in (None, hoy_ar) else fx_prev.get("mep_prev")
+    # los cierres corregidos a mano mandan, también como "último válido" y como punto de comparación de mañana
+    correcciones = leer_correcciones()
+    h_prev = corregir_historico(h_prev, correcciones)
+    fx_prev = corregir_fx(m_prev.get("fx") or {}, correcciones)
+    mercado["fx"] = seccion("fx", fx_prev, lambda: fx(fx_prev, h_prev))
+    if mercado["fx"].get("desactualizado"):
+        mercado["fx"]["stale"] = True
+    # MEP y CCL con los que cerró el día anterior: para medir en dólares el movimiento diario de cada precio y el salto del canje
+    hoy_ar = hoy_argentina()
+    mismo_dia = fx_prev.get("dia") in (None, hoy_ar)
+    for clave in ("mep", "ccl"):
+        mercado["fx"][f"{clave}_prev"] = fx_prev.get(f"{clave}_prev" if mismo_dia else clave)
     mercado["fx"]["dia"] = hoy_ar
+    mercado["fx"] = corregir_fx(mercado["fx"], correcciones)
     mercado["cedears"] = seccion("cedears", m_prev.get("cedears"), lambda: data912("arg_cedears"))
     mercado["acciones"] = seccion("acciones", m_prev.get("acciones"), lambda: data912("arg_stocks"))
     # las ON cotizan cada 100 de valor nominal: se guarda el precio por 1 VN
@@ -564,7 +644,7 @@ def main():
         hist = dict(h_prev, stale=True, intento=ahora())
     mercado["usd"] = usd
     if hist.get("fechas"):
-        hist = sumar_canje(hist, h_prev)
+        hist = corregir_historico(sumar_canje(hist, h_prev), correcciones)
 
     escribir("market.json", mercado)
     escribir("historico.json", hist)

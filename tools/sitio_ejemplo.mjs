@@ -52,6 +52,7 @@ export async function abrirApp() {
       compras: [{ ticker: 'SPY', cantidad: 8, precio: 12000, gastos: 580 }, { ticker: 'EFA', cantidad: 6, precio: 6000, gastos: 220 }] }];
   }
   for (const [k, n] of Object.entries(ARCHIVOS)) if (ext[k]) writeFileSync(join(sitio, 'data', n + '.json'), JSON.stringify(ext[k]));
+  writeFileSync(join(sitio, 'data/correcciones.json'), '{"dolar":{}}'); // el ejemplo no tiene días corregidos
   const publico = n => join(raiz, 'data', n);
   if (process.env.REALES) for (const n of ['noticias.json', 'directivos.json', 'ia_uso.json', 'agenda.json']) if (existsSync(publico(n))) cpSync(publico(n), join(sitio, 'data', n));
   // el resumen del sábado y el registro del semáforo reales son públicos y no llevan montos; ejemplo.js no los trae
