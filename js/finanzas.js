@@ -573,6 +573,19 @@ function precioLote(estado, l, iHoy, ancla, canje) {
   return f => costoUnit + (hoyUnit - costoUnit) * Math.min(1, Math.max(0, fechas.dias(l.fecha_compra, f) / total));
 }
 
+// Ronda 10: "Desde el inicio", el % de cada día es la misma cuenta que el resultado: (lo que valía − lo que habías puesto hasta ese día) ÷ lo que
+// habías puesto. Así el último punto del gráfico es el % de "Resultado". SPY y el núcleo ideal, igual, con sus flujos. En los días estimados una compra
+// sin aporte cargado cuenta como puesta (está en el valor de ese día). null si hasta ese día no habías puesto plata.
+function curvasSobreLoPuesto(estado, historia, puntos, usd, bench) {
+  const hasta = (flujos, f) => suma(flujos.filter(a => a.fecha <= f), a => a.usd);
+  const sobre = (v, puesto) => puesto > 0.005 ? v / puesto - 1 : null;
+  const visibles = flujosVisibles(estado);
+  return [
+    puntos.map((p, j) => sobre(usd[0][j], hasta(p.rec ? historia.flujos : visibles, p.f))),
+    ...bench.map((b, i) => puntos.map((p, j) => sobre(usd[i + 1][j], hasta(b.valorEn.flujos, p.f)))),
+  ];
+}
+
 // Todo lo de un período (mes, año o desde el inicio) para tu cartera y los benchmarks, con una sola vara:
 // rendimiento por tiempo (los aportes no cuentan como ganancia), en USD sin ajustar por inflación.
 // SPY y el núcleo del período salen de benchmarksDelPeriodo: arrancan con tu mismo valor inicial y reciben tus mismos flujos.
@@ -638,7 +651,7 @@ export function resumenPeriodo(estado, historia, per) {
     };
   });
   return {
-    puntos, k, nombres, usd, pct, filas, inflacion, dias, f0, bench, pusiste, inicio, tenes,
+    puntos, k, nombres, usd, pct, ...(per === 'todo' ? { pct_puesto: curvasSobreLoPuesto(estado, historia, puntos, usd, bench) } : {}), filas, inflacion, dias, f0, bench, pusiste, inicio, tenes,
     canje: canje ? { desde: canje(f0) - 1, hasta: canje(fin) - 1 } : null,
     aportado: suma(delPeriodo, a => a.usd), implicito: suma(delPeriodo.filter(a => a.implicito), a => a.usd),
   };

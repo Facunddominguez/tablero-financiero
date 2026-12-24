@@ -32,6 +32,26 @@ function conDocumento(fn) {
 // ---------- Etapa 5 · El resto ----------
 function etapa5() {
   return [
+    ['Gráfico Desde el inicio en %: cada día es lo que valía ÷ lo que habías puesto, y termina en el % de Resultado y en el de SPY con tus aportes', async () => {
+      const { seriesGrafico } = await import('./informe_mes.js');
+      for (const [nombre, armar] of Object.entries(MUNDOS)) {
+        const m = await armar(), e = m.e || m.estado || m, R = resumenPeriodo(e, historiaCartera(e), 'todo');
+        if (R.puntos.length < 2) continue;
+        const S = seriesGrafico(R);
+        cerca(S.pct[0].at(-1), R.filas[0].rend * 100, 1e-9, nombre + ': tu cartera');
+        R.bench.forEach((b, i) => cerca(S.pct[i + 1].at(-1), (R.usd[i + 1].at(-1) / b.valorEn.flujos.reduce((a, x) => a + x.usd, 0) - 1) * 100, 1e-9, nombre + ': ' + b.nombre));
+      }
+    }],
+    ['Vos contra SPY: la ganancia es la del resultado y la tasa por año pesa cada aporte por su tiempo', async () => {
+      const { vosContraSpy } = await import('./informe_mes.js');
+      const flujos = [{ fecha: '2025-01-01', usd: 1000 }, { fecha: '2025-12-01', usd: 1000 }], valorEn = () => 2200;
+      valorEn.flujos = flujos;
+      const R = dias => ({ bench: [{ nombre: 'SPY', valorEn }], puntos: [{ f: '2025-01-01', v: 1000 }, { f: '2026-01-01', v: 2100 }], usd: [[1000, 2100], [1000, 2200]], pct_puesto: [[0, 0.05], [0, 0.1]], filas: [{ rend: 0.05 }], dias });
+      const v = vosContraSpy(R(365), { flujos });
+      igual([v.usd, v.pct], [[2100, 2200], [0.05, 0.1]], 'dólares y ganancia');
+      cerca(v.anual[0], 0.0921, 0.0005, 'XIRR: 100 de ganancia con la mitad de la plata un solo mes'); si(v.anual[1] > v.anual[0], 'SPY rindió más');
+      igual(vosContraSpy(R(200), { flujos }).anual, null, 'con menos de un año no se muestra');
+    }],
     ['util.h: "main#principal" arma un <main id="principal"> y no una etiqueta inválida', async () => {
       const { h } = await import('./util.js');
       const e = conDocumento(() => h('main#principal.vista', { tabindex: '-1' }));
