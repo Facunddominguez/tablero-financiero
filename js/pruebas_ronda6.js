@@ -133,7 +133,7 @@ function etapa4() {
         igual(S.nombres, ['Tu cartera', 'SPY', 'Núcleo ideal 50/30/10/10'], per + ': nombres');
         igual(S.visibles, [true, true, false], per + ': el núcleo ideal arranca apagado');
         si(S.usd.length === 3 && S.pct.length === 3 && S.usd.every(x => x.length === S.puntos.length) && S.pct.every(x => x.length === S.puntos.length), per + ': mismas series en USD y en %');
-        cerca(S.pct[0].at(-1), R.filas[0].rend_tiempo * 100, 1e-9, per + ': el último punto en % es el rendimiento por tiempo');
+        cerca(S.pct[0].at(-1), (per === 'todo' ? R.filas[0].rend : R.filas[0].rend_tiempo) * 100, 1e-9, per + ': el último punto en % es el del resultado (Desde el inicio) o el rendimiento por tiempo');
         cerca(S.usd[0].at(-1), R.puntos.at(-1).v, 1e-9, per + ': el último punto en USD es lo que vale');
       }
     }],

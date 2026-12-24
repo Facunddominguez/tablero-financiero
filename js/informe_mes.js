@@ -3,7 +3,7 @@
 // js/finanzas.js y js/estado.js y arma, renglón por renglón, la cuenta de cada número.
 import { fmt, fechas, suma } from './util.js';
 import { porGrupo } from './estado.js';
-import { brechaAportes, tramosHistoria, bloquesDelPeriodo, rendimientoLargoPlazo } from './finanzas.js';
+import { brechaAportes, tramosHistoria, bloquesDelPeriodo, rendimientoLargoPlazo, xirr } from './finanzas.js';
 
 export const PERIODOS = [['mes', 'Mes'], ['anio', 'Año'], ['todo', 'Desde el inicio']];
 
@@ -159,6 +159,23 @@ export function tasaDeAhorro(e) {
   };
 }
 
+// Ronda 10: "Desde el inicio", vos contra SPY con la misma plata puesta los mismos días. Tres renglones: valor hoy, ganancia (sobre lo que pusiste) y
+// por año (XIRR: la tasa anual de tu plata según la fecha de cada aporte; null con menos de un año, porque no dice nada).
+export function vosContraSpy(R, historia) {
+  if (!R.bench?.length || R.bench[0].nombre !== 'SPY' || !R.pct_puesto) return null;
+  const fin = R.puntos.at(-1).f, tenes = R.puntos.at(-1).v, spy = R.usd[1].at(-1);
+  const anual = (flujos, valor) => R.dias >= 365 ? xirr([...flujos.filter(a => a.fecha <= fin).map(a => ({ fecha: a.fecha, monto: -a.usd })), { fecha: fin, monto: valor }]) : null;
+  const vosAnual = anual(historia.flujos.filter(a => !a.implicito), tenes), spyAnual = anual(R.bench[0].valorEn.flujos, spy);
+  const conAnual = vosAnual != null && spyAnual != null;
+  return {
+    usd: [tenes, spy], pct: [R.filas[0].rend, R.pct_puesto[1].at(-1)], anual: conAnual ? [vosAnual, spyAnual] : null,
+    hojaAnual: conAnual ? {
+      titulo: 'Por año (XIRR)', cuentas: [], lineas: [['Vos', fmt.pctSigno(vosAnual, 1)], ['SPY con tus aportes', fmt.pctSigno(spyAnual, 1)]],
+      nota: 'Cuánto rindió tu plata por año, según la fecha de cada aporte. Lo que pusiste hace poco casi no pesa, porque tuvo poco tiempo para rendir.',
+    } : null,
+  };
+}
+
 const nombreNucleo = nombre => nombre.replace(/^Núcleo /, 'núcleo ideal ');
 
 // Todo lo de arriba de Mes, para un período. R: resumenPeriodo(...) con al menos dos puntos.
@@ -193,15 +210,16 @@ export function modeloMes(e, R, per, historia, saltos = [], { real = e } = {}) {
   }) : null;
 
   const porBloque = modeloPorBloque(e, R, B, puente);
+  const versus = per === 'todo' ? vosContraSpy(R, historia) : null;
   const conReal = yo.ganancia_real != null;
   return {
     per, periodo, f0: R.f0, fin: pn.f, porBloque, puente, cero,
     frase: { texto: periodo.texto, verbo: yo.ganancia < 0 ? 'perdiste' : 'ganaste', ganancia: yo.ganancia, usd: Math.abs(yo.ganancia), rend: yo.rend,
       real: conReal ? yo.ganancia_real : null, realPct: conReal ? yo.real_plata : null },
     // "Desde el inicio": el resumen de cuatro renglones (lo que pusiste, lo que tenés, el resultado y descontando inflación) y SPY con lo mismo.
-    resumen: per === 'todo' ? { pusiste: R.pusiste, tenes: pn.v, resultado: yo.ganancia, rend: yo.rend, real: conReal ? yo.ganancia_real : null, realPct: conReal ? yo.real_plata : null, spy: spyUsd, nucleo: nucUsd, reservaPct } : null,
+    resumen: per === 'todo' ? { pusiste: R.pusiste, tenes: pn.v, resultado: yo.ganancia, rend: yo.rend, real: conReal ? yo.ganancia_real : null, realPct: conReal ? yo.real_plata : null, spy: spyUsd, nucleo: nucUsd, reservaPct, versus } : null,
     contra: spy ? { filas: filasPct, largoPlazo: lp != null, spy: spyUsd, nucleo: nucUsd, difUsd: spyUsd - pn.v, reservaPct } : null,
-    hojas: { resultado, ...(comparacion ? { comparacion } : {}), ...Object.fromEntries(puente.pasos.filter(p => p.hoja).map(p => ['puente_' + p.id, p.hoja])),
+    hojas: { resultado, ...(comparacion ? { comparacion } : {}), ...(versus?.hojaAnual ? { por_anio: versus.hojaAnual } : {}), ...Object.fromEntries(puente.pasos.filter(p => p.hoja).map(p => ['puente_' + p.id, p.hoja])),
       ...(porBloque ? { bloques: porBloque.total.hoja, ...Object.fromEntries(porBloque.filas.map(b => ['bloque_' + b.id, b.hoja])) } : {}) },
     saltos: avisosDeSalto(e, R, saltos),
     // lo que ya está en la cuenta como "sin explicar" no se repite en "Revisar"
@@ -277,7 +295,8 @@ export function origenResultado(R) {
 export function seriesGrafico(R) {
   const nombres = R.nombres.map(n => n.replace(/^Núcleo /, 'Núcleo ideal '));
   return {
-    puntos: R.puntos, nombres, usd: R.usd, pct: R.pct.map(serie => serie.map(x => x * 100)),
+    puntos: R.puntos, nombres, usd: R.usd, pct: (R.pct_puesto || R.pct).map(serie => serie.map(x => x == null ? null : x * 100)),
+    sobreLoPuesto: !!R.pct_puesto, // Desde el inicio: el mismo % que "Resultado"
     visibles: nombres.map((n, i) => i < 2), // el núcleo ideal se prende desde la leyenda
     ultimoRec: R.puntos.reduce((m, p, i) => p.rec ? i : m, -1), // hasta acá la línea de tu cartera es estimada (va punteada)
   };

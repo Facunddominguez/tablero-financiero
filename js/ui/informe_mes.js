@@ -72,7 +72,8 @@ function graficoMes(R) {
   dibujar();
   return [
     h('div.grafico-cab', h('div.leyenda-linea', leyenda, S.ultimoRec >= 0 ? h('span', h('i.punteada'), 'estimado') : null), h('div.conmutador.chico.no-imprimir', { role: 'group', 'aria-label': 'Unidad del gráfico' }, unidades)),
-    h('div.grafico.grafico-mes', lienzo)];
+    h('div.grafico.grafico-mes', lienzo),
+    S.sobreLoPuesto ? h('p.nota', 'En %: tu ganancia sobre lo que habías puesto hasta cada día.') : null];
 }
 
 // ---------- Por bloque ----------
@@ -158,7 +159,7 @@ function cuentaPeriodo(ctx, M) {
   return [h('div.mes-cuenta', { role: 'group', 'aria-label': 'La cuenta del período' }, filas), acciones];
 }
 
-// "Desde el inicio": cuatro renglones (pusiste, tenés, resultado, descontando inflación) y SPY con tus mismos aportes.
+// "Desde el inicio": cuatro renglones (pusiste, tenés, resultado, descontando inflación) y vos contra SPY.
 function resumenInicio(M) {
   const r = M.resumen, hx = M.hojas;
   const pct = x => x == null ? '' : ` (${fmt.pctSigno(x, 1)})`;
@@ -168,8 +169,22 @@ function resumenInicio(M) {
       h('div.mes-cuenta-fila', h('span.mes-cuenta-etq', 'Tenés hoy'), explicable(fmt.usd(r.tenes), hx.puente_fin, { clase: 'mes-cuenta-num' })),
       h('div.mes-cuenta-fila.total', h('span.mes-cuenta-etq', 'Resultado'), explicable(color(r.resultado, fmt.usdSigno(r.resultado) + pct(r.rend)), hx.resultado, { clase: 'mes-cuenta-num' })),
       r.real != null ? h('div.mes-cuenta-fila', h('span.mes-cuenta-etq', 'Descontando inflación de EE.UU.'), explicable(color(r.real, fmt.usdSigno(r.real) + pct(r.realPct)), hx.resultado, { clase: 'mes-cuenta-num' })) : null),
-    r.spy != null ? h('p.mes-vs', 'Con SPY y tus mismos aportes tendrías ', explicable(fmt.usd(r.spy), hx.comparacion), ` (${fmt.usd(Math.abs(r.spy - r.tenes))} ${r.spy >= r.tenes ? 'más' : 'menos'}).`,
-      r.reservaPct != null ? ` Tu cartera incluye la reserva de emergencia (${fmt.pct(r.reservaPct, 0)} del total).` : '') : null);
+    r.versus ? vosYSpy(r, hx) : null);
+}
+
+// Vos contra SPY: la misma plata, los mismos días. Una tabla chica, sin texto alrededor.
+function vosYSpy(r, hx) {
+  const v = r.versus, fila = (etq, [vos, spy], hoja, pinta) => h('tr', h('th', { scope: 'row' }, etq), [vos, spy].map(x => h('td', explicable(pinta(x), hoja))));
+  const signo = x => color(x, fmt.pctSigno(x, 1));
+  return h('div.mes-versus',
+    h('table',
+      h('caption', 'Si hubieras puesto lo mismo en SPY'),
+      h('thead', h('tr', h('td'), h('th', { scope: 'col' }, 'Vos'), h('th', { scope: 'col' }, 'SPY'))),
+      h('tbody',
+        fila('Valor hoy', v.usd, hx.comparacion, x => fmt.usd(x)),
+        h('tr', h('th', { scope: 'row' }, 'Ganancia'), v.pct.map((x, i) => h('td', i ? signo(x) : explicable(signo(x), hx.resultado)))),
+        v.anual ? fila('Por año (XIRR)', v.anual, hx.por_anio, signo) : null)),
+    r.reservaPct > 0 ? h('p.nota', `Lo tuyo incluye la reserva de emergencia (${fmt.pct(r.reservaPct, 0)}).`) : null);
 }
 
 // Mes y Año: tu largo plazo contra SPY y el núcleo ideal, en porcentaje, los mismos días.

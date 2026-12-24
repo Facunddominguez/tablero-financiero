@@ -489,3 +489,9 @@ El detalle y las decisiones están en `docs/ronda9.md`. Lo principal:
 - **YPF:** YPFD en Satélites, YM43O en Renta fija; R6 es un tope por empresa (10% del largo plazo, acciones y bonos juntos).
 - **Datos:** el registro base se valúa con el MEP de mercado de su día; el registro del día solo se guarda con precios de ese día; los fondos guardan su cuotaparte.
 - Pruebas con tu cartera real: `TABLERO_CLAVE=… node tools/pruebas_publicas.mjs` (usa la copia cifrada de `tools/grabadas/dia_2026_12_11/`; sin la variable se saltean).
+
+## Ronda 10: Desde el inicio, más simple
+
+- **Un solo %.** El gráfico en % usa la misma cuenta que "Resultado" (lo que valía ÷ lo que habías puesto hasta ese día − 1), así que su último punto es el mismo número. Antes mostraba el rendimiento por tiempo (TWR), que no coincidía. SPY y el núcleo ideal, igual, con tus aportes.
+- **Vos contra SPY** es una tabla de tres renglones (valor hoy, ganancia, por año) en lugar de una frase. "Por año (XIRR)" aparece recién con un año de historia.
+- Mes y Año no cambian: su gráfico en % sigue siendo el rendimiento por tiempo.
