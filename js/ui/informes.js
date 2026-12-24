@@ -14,7 +14,7 @@ import { seccionesArgentina } from './argentina.js';
 import { seccionClima } from './clima.js';
 import { informeCalendario } from './calendario.js';
 
-export const INFORMES = [['mes', 'Mes'], ['proyeccion', 'Proyección'], ['trimestral', 'Trimestral'], ['calendario', 'Calendario'], ['contador', 'Contador']];
+export const INFORMES = [['mes', 'Rendimiento'], ['proyeccion', 'Proyección'], ['trimestral', 'Trimestral'], ['calendario', 'Calendario'], ['contador', 'Contador']];
 const dato = (etq, valor, sub) => h('div', h('p.dato-etq', etq), h('p.dato-valor', valor), sub ? h('p.dato-sub', sub) : null);
 const color = (n, txt) => h('span.' + (signoClase(n) || 'plano'), txt);
 const hoja = (titulo, sub, ...secciones) => h('article.informe', h('header.informe-cab', h('h1', titulo), h('p', sub)), secciones);
@@ -118,7 +118,7 @@ export const seccionSeguidas = ctx => diario(ctx).seguidas;
 // ---------- Trimestral ----------
 function trimestral(ctx) {
   const e = ctx.estado, d = e.datos, c = costosAnuales(e), R = Object.fromEntries(ctx.plan.reglas.map(x => [x.id, x]));
-  // Mismos números que Informes → Mes → Rendimiento → "Desde el inicio".
+  // Mismos números que Informes → Rendimiento → "Desde el inicio".
   const { historia } = datosRendimiento(e);
   const T = resumenPeriodo(e, historia, 'todo');
   const br = brechaAportes(e);
@@ -129,7 +129,7 @@ function trimestral(ctx) {
   const t = Math.ceil(fechas.nMes(e.hoy) / 3);
   return hoja('Revisión trimestral', `T${t} ${fechas.anio(e.hoy)} · al ${fmt.fecha(e.hoy)}`,
     sec('Checklist', h('ul.checklist',
-      // Ronda 9: la misma cuenta que Informes → Desde el inicio (lo que tenés contra lo que pusiste) y SPY con tus mismos aportes, en dólares
+      // Ronda 9: la misma cuenta que Informes → Rendimiento → Desde el inicio (lo que tenés contra lo que pusiste) y SPY con tus mismos aportes, en dólares
       item(spy && T.puntos.at(-1).v >= T.usd[1].at(-1), 'Benchmark', spy ? `Desde el inicio ${yo.ganancia < 0 ? 'perdiste' : 'ganaste'} ${fmt.usd(Math.abs(yo.ganancia))} (${fmt.pctSigno(yo.rend, 1)} de lo que pusiste). Con SPY y los mismos aportes tendrías ${fmt.usd(T.usd[1].at(-1))}, ${fmt.usd(Math.abs(T.usd[1].at(-1) - T.puntos.at(-1).v))} ${T.usd[1].at(-1) >= T.puntos.at(-1).v ? 'más' : 'menos'}.${br.relevante ? ' Ojo: puede faltar cargar aportes.' : ''}` : 'Sin datos de benchmark todavía.'),
       item(!R.C3?.activa, 'Costos', `${fmt.pct(c.pct, 2)} del patrimonio medio en los últimos 12 meses (${fmt.usd(c.usd, 2)}).`),
       item(!fuera.length && R.R5?.nivel === 'ok', 'Satélites', `${fuera.length ? `Fuera de su banda: ${fuera.map(p => `${p.ticker} ${fmt.pct(p.pct_lp)}`).join(', ')}. ` : 'Todos dentro de su banda. '}En total son ${fmt.pct(e.satelites_lp)} de largo plazo${R.R5 && R.R5.nivel !== 'ok' ? ` (regla ${nombreRegla(e, 'R5')} ${NIVEL[R.R5.nivel][0].toLowerCase()}: los satélites no reciben aportes)` : ''}.`),
@@ -189,7 +189,7 @@ function anual(ctx) {
     h('p.descargo', 'Los valores en pesos usan el dólar MEP indicado arriba; para Bienes Personales corresponde la valuación oficial al 31/12.'));
 }
 
-// Mes: el informe mensual y, debajo, el rendimiento. Los nombres viejos de las pestañas siguen abriendo lo que corresponde (js/app.js).
+// 'mes' es la pestaña Rendimiento (Mes, Este año y Desde el inicio); el id se conserva por los enlaces viejos (js/rutas.js).
 const FN = { mes: informeMes, proyeccion: informeProyeccion, trimestral, calendario: ctx => informeCalendario(ctx, { hoja, sec }), contador: anual };
 
 export function vistaInformes(ctx, sub) {

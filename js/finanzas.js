@@ -573,17 +573,38 @@ function precioLote(estado, l, iHoy, ancla, canje) {
   return f => costoUnit + (hoyUnit - costoUnit) * Math.min(1, Math.max(0, fechas.dias(l.fecha_compra, f) / total));
 }
 
-// Ronda 10: "Desde el inicio", el % de cada día es la misma cuenta que el resultado: (lo que valía − lo que habías puesto hasta ese día) ÷ lo que
-// habías puesto. Así el último punto del gráfico es el % de "Resultado". SPY y el núcleo ideal, igual, con sus flujos. En los días estimados una compra
-// sin aporte cargado cuenta como puesta (está en el valor de ese día). null si hasta ese día no habías puesto plata.
-function curvasSobreLoPuesto(estado, historia, puntos, usd, bench) {
-  const hasta = (flujos, f) => suma(flujos.filter(a => a.fecha <= f), a => a.usd);
-  const sobre = (v, puesto) => puesto > 0.005 ? v / puesto - 1 : null;
+// Ronda 10: el % de cada día del gráfico es la misma cuenta que "Resultado" si el período terminara ese día: (lo que valía − lo que tenías al
+// arrancar − lo que habías puesto hasta ahí) ÷ la misma base (un mes: tu plata promedio; un año o desde el inicio: lo que tenías más lo que
+// pusiste). Así el último punto es el % de "Resultado", en los tres períodos. SPY y el núcleo ideal, igual, con sus flujos. En los días estimados
+// una compra sin aporte cargado cuenta como puesta (está en el valor de ese día); en el último punto no, como en "Pusiste". null sin base.
+function curvasSobreLoPuesto(estado, historia, per, k, puntos, usd, bench) {
+  const f0 = puntos[0].f, fin = puntos[puntos.length - 1].f, ultimo = puntos.length - 1;
+  const delPeriodo = fecha => (per === 'todo' || fecha > f0) && fecha <= fin;
+  const total = flujos => suma(flujos, a => a.usd);
+  const sobre = (resultado, base) => base > 0.005 ? resultado / base : null;
+  // Cada aporte cargado con su fecha y con la fecha en que aparece en los registros diarios (flujosVisibles respeta el orden).
   const visibles = flujosVisibles(estado);
-  return [
-    puntos.map((p, j) => sobre(usd[0][j], hasta(p.rec ? historia.flujos : visibles, p.f))),
-    ...bench.map((b, i) => puntos.map((p, j) => sobre(usd[i + 1][j], hasta(b.valorEn.flujos, p.f)))),
-  ];
+  const cargados = (estado.datos.cashflows_externos_usd || []).map((a, i) => ({ fecha: a.fecha, vista: visibles[i].fecha, usd: a.usd })).filter(a => delPeriodo(a.fecha));
+  const implicitos = historia.flujos.filter(a => a.implicito && delPeriodo(a.fecha));
+  const puestoHasta = j => {
+    const { f, rec } = puntos[j];
+    if (j === ultimo) return total(cargados);
+    return rec ? total(cargados.filter(a => a.fecha <= f)) + total(implicitos.filter(a => a.fecha <= f)) : total(cargados.filter(a => a.vista <= f));
+  };
+  const inicio = per === 'todo' ? 0 : puntos[0].v;
+  const tuya = puntos.map((p, j) => {
+    const puesto = puestoHasta(j), promedio = per === 'mes' ? plataPromedio(historia, k, k + j) : null;
+    return sobre(usd[0][j] - inicio - puesto, promedio ?? inicio + puesto);
+  });
+  const deBenchmark = (b, i) => {
+    const serie = usd[i + 1], base = per === 'todo' ? 0 : serie[0], flujos = b.valorEn.flujos.filter(a => delPeriodo(a.fecha));
+    return puntos.map((p, j) => {
+      const hasta = flujos.filter(a => a.fecha <= p.f), puesto = total(hasta), dias = Math.max(1, fechas.dias(f0, p.f));
+      const promedio = per === 'mes' ? base + suma(hasta, a => a.usd * (dias - fechas.dias(f0, a.fecha)) / dias) : null;
+      return sobre(serie[j] - base - puesto, promedio > 0 ? promedio : base + puesto);
+    });
+  };
+  return [tuya, ...bench.map(deBenchmark)];
 }
 
 // Todo lo de un período (mes, año o desde el inicio) para tu cartera y los benchmarks, con una sola vara:
@@ -651,7 +672,7 @@ export function resumenPeriodo(estado, historia, per) {
     };
   });
   return {
-    puntos, k, nombres, usd, pct, ...(per === 'todo' ? { pct_puesto: curvasSobreLoPuesto(estado, historia, puntos, usd, bench) } : {}), filas, inflacion, dias, f0, bench, pusiste, inicio, tenes,
+    puntos, k, nombres, usd, pct, pct_puesto: curvasSobreLoPuesto(estado, historia, per, k, puntos, usd, bench), filas, inflacion, dias, f0, bench, pusiste, inicio, tenes,
     canje: canje ? { desde: canje(f0) - 1, hasta: canje(fin) - 1 } : null,
     aportado: suma(delPeriodo, a => a.usd), implicito: suma(delPeriodo.filter(a => a.implicito), a => a.usd),
   };

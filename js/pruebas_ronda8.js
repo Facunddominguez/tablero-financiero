@@ -377,7 +377,8 @@ function etapa9() {
       const dir = fs.readFileSync(new URL('./ui/directivos.js', import.meta.url), 'utf8').split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n');
       si(!/chip\('Compra fuerte'/.test(dir), 'la etiqueta de fuerza es una sola: Fuerte, Media o Débil');
       const mes = fs.readFileSync(new URL('./ui/informe_mes.js', import.meta.url), 'utf8');
-      si(/aria-disabled/.test(mes) && !/apagado \? h\('p\.nota/.test(mes), 'la nota de Año se arma al tocarlo, no al abrir Mes');
+      // ronda 10.1: "Este año" ya no queda muerto: si mide lo mismo que Desde el inicio, muestra eso y lo dice
+      si(!/aria-disabled/.test(mes) && /igualAlInicio \? 'todo' : per/.test(mes) && /nota\.hidden = !igualAlInicio/.test(mes), 'Este año muestra Desde el inicio con su nota, solo al tocarlo');
     }],
   ];
 }

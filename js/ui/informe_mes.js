@@ -1,4 +1,4 @@
-// Informes → Mes: un solo informe, con selector de período. Dibuja lo que arma js/informe_mes.js (puro).
+// Informes → Rendimiento: un solo informe, con selector de período (Mes, Este año, Desde el inicio). Dibuja lo que arma js/informe_mes.js (puro).
 import { h, fmt, fechas, suma, poner } from '../util.js';
 import { costosAnuales, historiaCartera, historiaHasta, resumenPeriodo, saltosDeHistoria } from '../finanzas.js';
 import { chip, boton, NIVEL, cargarScript, CDN, coloresSeries, signoClase, explicable, ayudaExplicable, dialogo, cuerpoHoja, abrirHoja } from './comun.js';
@@ -73,7 +73,7 @@ function graficoMes(R) {
   return [
     h('div.grafico-cab', h('div.leyenda-linea', leyenda, S.ultimoRec >= 0 ? h('span', h('i.punteada'), 'estimado') : null), h('div.conmutador.chico.no-imprimir', { role: 'group', 'aria-label': 'Unidad del gráfico' }, unidades)),
     h('div.grafico.grafico-mes', lienzo),
-    S.sobreLoPuesto ? h('p.nota', 'En %: tu ganancia sobre lo que habías puesto hasta cada día.') : null];
+    S.sobreLoPuesto ? h('p.nota', 'En %: la misma cuenta que «Resultado», hasta cada día.') : null];
 }
 
 // ---------- Por bloque ----------
@@ -116,7 +116,7 @@ function detalleHistoria(ctx, a, cerrar) {
     h('div.acciones.izq',
       falta || brecha ? boton('Cargar un aporte viejo', () => { cerrar(); ctx.menu('movimiento', 'aporte_historico'); }, 'chico.primario') : null,
       boton('Ver mis aportes cargados', () => { cerrar(); location.hash = 'informes/contador'; }, 'chico.fantasma')),
-    h('p.nota', 'Mientras tanto, tu patrimonio de hoy y "Mes" están bien. "Año" y "Desde el inicio" son aproximados.'));
+    h('p.nota', 'Mientras tanto, tu patrimonio de hoy y "Mes" están bien. "Este año" y "Desde el inicio" son aproximados.'));
 }
 // Todo lo que conviene revisar, en una sola línea; "Revisar" abre una hoja con cada cosa y qué hacer.
 // Un salto que los precios no explican pregunta por un retiro (o por un aporte que falta); "Fue otra cosa" lo descarta para siempre.
@@ -140,61 +140,53 @@ function lineaRevisar(ctx, R, aviso) {
 // ---------- Lo que sigue al período ----------
 function celda(etq, valor) { return h('div', h('p.dato-etq', etq), h('p.dato-valor', valor)); }
 
-// Ronda 9: la cuenta del período, en una columna (Tenías · Pusiste · Ganancia de tus inversiones · Sin explicar · Tenés). Cada número se toca.
-// "Sin explicar" trae qué hacer: cargar el retiro (o el aporte), ver la cuenta o decir que no (pasa a la ganancia).
-function cuentaPeriodo(ctx, M) {
-  const P = M.puente;
-  const filas = P.pasos.map(p => h('div.mes-cuenta-fila' + (p.total ? '.total' : '') + (p.alerta ? '.alerta' : ''), { dataset: { paso: p.id } },
-    h('span.mes-cuenta-etq', p.etq),
-    p.hoja ? explicable(p.id === 'resultado' || p.id === 'sin_explicar' ? color(p.valor, p.texto) : p.texto, p.hoja, { clase: 'mes-cuenta-num' }) : h('span.mes-cuenta-num', p.texto)));
+// Lo de arriba, igual en Mes, Este año y Desde el inicio: la cuenta corta (lo que tenías · lo que pusiste · lo que tenés · el resultado · descontando
+// inflación), lo que los precios no explican (si hay) y vos contra SPY. Cada número se toca. Ronda 10.
+function resumenPeriodoUI(ctx, M) {
+  const r = M.resumen, hx = M.hojas, P = M.puente;
+  const pct = x => x == null ? '' : ` (${fmt.pctSigno(x, 1)})`;
+  const fila = (etq, valor, hoja, extra = '', datos = {}) => h('div.mes-cuenta-fila' + extra, { dataset: datos }, h('span.mes-cuenta-etq', etq), explicable(valor, hoja, { clase: 'mes-cuenta-num' }));
+  const paso = id => { const p = P.pasos.find(x => x.id === id); return p ? fila(p.etq, p.texto, p.hoja, '', { paso: id }) : null; };
+  return h('div.mes-resumen',
+    h('div.mes-cuenta', { role: 'group', 'aria-label': 'La cuenta del período' },
+      paso('inicio'), paso('puso'), paso('fin'),
+      fila('Resultado', color(r.resultado, fmt.usdSigno(r.resultado) + pct(r.rend)), hx.resultado, '.total', { paso: 'resultado' }),
+      r.real != null ? fila('Descontando inflación de EE.UU.', color(r.real, fmt.usdSigno(r.real) + pct(r.realPct)), hx.resultado) : null),
+    // cuando los datos empiezan adentro del mes no hay "Tenías": se dice desde cuándo se mide
+    M.per === 'mes' && M.periodo.parcial ? h('p.nota', `Se mide desde el ${fmt.fecha(M.f0)}, cuando empiezan tus datos.`) : null,
+    sinExplicar(ctx, P),
+    r.versus ? vosYSpy(r, hx) : null);
+}
+
+// Los saltos que los precios no explican ya están dentro del resultado: se pregunta qué fueron. «Cargar retiro» (o aporte) con el salto más grande;
+// «No» dice que ninguno fue plata que moviste (cada salto queda descartado y no se vuelve a preguntar).
+function sinExplicar(ctx, P) {
   const resto = P.pasos.find(p => p.id === 'sin_explicar');
-  // «Cargar retiro» (o aporte) con el salto más grande; «No» dice que ninguno fue plata que moviste (cada salto queda descartado y pasa a la ganancia).
-  const mayor = P.avisos[0];
-  const acciones = resto ? h('div.mes-sin-explicar.no-imprimir',
-    h('p', resto.valor < 0 ? `Entre dos registros tu cuenta bajó ${fmt.usd(Math.abs(resto.valor))} más de lo que explican los precios. ¿Sacaste plata?` : `Entre dos registros tu cuenta subió ${fmt.usd(resto.valor)} más de lo que explican los precios. ¿Pusiste plata sin cargarla?`),
+  if (!resto) return null;
+  const mayor = P.avisos[0], cuanto = fmt.usd(Math.abs(resto.valor));
+  return h('div.mes-sin-explicar.no-imprimir',
+    h('p', resto.valor < 0
+      ? `El resultado incluye ${cuanto} menos que los precios no explican: entre dos registros tu cuenta bajó de más. ¿Sacaste plata?`
+      : `El resultado incluye ${cuanto} de más que los precios no explican: entre dos registros tu cuenta subió de más. ¿Pusiste plata sin cargarla?`),
     h('div.acciones.izq',
       boton(mayor.accion, () => ctx.menu('movimiento', mayor.cargar === 'retiro' ? { tipo: 'retiro', fecha: mayor.fecha, usd: mayor.usd, descontar: false } : { tipo: 'aporte_historico', fecha: mayor.fecha, usd: mayor.usd }), 'chico.primario'),
       boton('Ver la cuenta', () => abrirHoja(resto.hoja), 'chico.fantasma'),
-      boton('No', () => ctx.registrar(...P.avisos.map(x => ({ tipo: 'salto_descartado', fecha: ctx.estado.hoy, hasta: x.fecha }))), 'chico.fantasma'))) : null;
-  return [h('div.mes-cuenta', { role: 'group', 'aria-label': 'La cuenta del período' }, filas), acciones];
-}
-
-// "Desde el inicio": cuatro renglones (pusiste, tenés, resultado, descontando inflación) y vos contra SPY.
-function resumenInicio(M) {
-  const r = M.resumen, hx = M.hojas;
-  const pct = x => x == null ? '' : ` (${fmt.pctSigno(x, 1)})`;
-  return h('div.mes-resumen',
-    h('div.mes-cuenta',
-      h('div.mes-cuenta-fila', h('span.mes-cuenta-etq', 'Pusiste'), explicable(fmt.usd(r.pusiste), hx.puente_puso, { clase: 'mes-cuenta-num' })),
-      h('div.mes-cuenta-fila', h('span.mes-cuenta-etq', 'Tenés hoy'), explicable(fmt.usd(r.tenes), hx.puente_fin, { clase: 'mes-cuenta-num' })),
-      h('div.mes-cuenta-fila.total', h('span.mes-cuenta-etq', 'Resultado'), explicable(color(r.resultado, fmt.usdSigno(r.resultado) + pct(r.rend)), hx.resultado, { clase: 'mes-cuenta-num' })),
-      r.real != null ? h('div.mes-cuenta-fila', h('span.mes-cuenta-etq', 'Descontando inflación de EE.UU.'), explicable(color(r.real, fmt.usdSigno(r.real) + pct(r.realPct)), hx.resultado, { clase: 'mes-cuenta-num' })) : null),
-    r.versus ? vosYSpy(r, hx) : null);
+      boton('No', () => ctx.registrar(...P.avisos.map(x => ({ tipo: 'salto_descartado', fecha: ctx.estado.hoy, hasta: x.fecha }))), 'chico.fantasma')));
 }
 
 // Vos contra SPY: la misma plata, los mismos días. Una tabla chica, sin texto alrededor.
 function vosYSpy(r, hx) {
   const v = r.versus, fila = (etq, [vos, spy], hoja, pinta) => h('tr', h('th', { scope: 'row' }, etq), [vos, spy].map(x => h('td', explicable(pinta(x), hoja))));
-  const signo = x => color(x, fmt.pctSigno(x, 1));
+  const signo = x => x == null ? '—' : color(x, fmt.pctSigno(x, 1));
   return h('div.mes-versus',
     h('table',
       h('caption', 'Si hubieras puesto lo mismo en SPY'),
       h('thead', h('tr', h('td'), h('th', { scope: 'col' }, 'Vos'), h('th', { scope: 'col' }, 'SPY'))),
       h('tbody',
-        fila('Valor hoy', v.usd, hx.comparacion, x => fmt.usd(x)),
-        h('tr', h('th', { scope: 'row' }, 'Ganancia'), v.pct.map((x, i) => h('td', i ? signo(x) : explicable(signo(x), hx.resultado)))),
+        fila(r.etqValor, v.usd, hx.comparacion, x => fmt.usd(x)),
+        h('tr', h('th', { scope: 'row' }, 'Ganancia'), v.pct.map((x, i) => h('td', i || x == null ? signo(x) : explicable(signo(x), hx.resultado)))),
         v.anual ? fila('Por año (XIRR)', v.anual, hx.por_anio, signo) : null)),
     r.reservaPct > 0 ? h('p.nota', `Lo tuyo incluye la reserva de emergencia (${fmt.pct(r.reservaPct, 0)}).`) : null);
-}
-
-// Mes y Año: tu largo plazo contra SPY y el núcleo ideal, en porcentaje, los mismos días.
-function contraSpy(M) {
-  const c = M.contra;
-  if (!c || M.per === 'todo') return null;
-  return h('div.mes-contra',
-    h('p.dato-etq', c.largoPlazo ? 'Tu largo plazo contra SPY, los mismos días' : 'Tu cartera contra SPY, los mismos días'),
-    h('div.mes-cuenta', c.filas.map((f, i) => h('div.mes-cuenta-fila' + (i ? '' : '.total'), h('span.mes-cuenta-etq', f.nombre),
-      explicable(color(f.rend, fmt.pctSigno(f.rend, 1)), M.hojas.comparacion, { clase: 'mes-cuenta-num' })))));
 }
 
 // El mes que se mira: el de hoy o uno que ya cerró. Para uno cerrado, la historia se corta en su último día y la fecha de "hoy" pasa a ser esa.
@@ -210,12 +202,7 @@ function contenidoMes(ctx, datos, per, mes) {
   const real = ctx.estado, d = real.datos, { e, historia } = datosDelPeriodo(ctx, datos, per, mes);
   const R = resumenPeriodo(e, historia, per);
   if (R.puntos.length < 2) return h('p.nota', 'Todavía no hay datos de este período.');
-  const M = modeloMes(e, R, per, historia, datos.saltos, { real }), hx = M.hojas, F = M.frase;
-  const sube = F.ganancia < 0 ? 'baja' : 'sube';
-  // "En noviembre perdiste USD 186 (−1,1%)": la cuenta simple, tenés − tenías − pusiste; el porcentaje, en la hoja.
-  const frase = M.per === 'todo' ? null : h('p.mes-frase.' + sube, `${F.texto} ${F.verbo} `, explicable(`USD ${fmt.num(F.usd)}`, hx.resultado),
-    F.rend == null ? null : [' (', explicable(fmt.esCero(F.rend) ? h('span.plano', fmt.pctSigno(F.rend, 1)) : fmt.pctSigno(F.rend, 1), hx.resultado), ')']);
-  const inflacion = M.per === 'todo' || F.real == null ? null : h('p.mes-vs', 'Descontando inflación de EE.UU.: ', explicable(color(F.real, `${fmt.usdSigno(F.real)} (${fmt.pctSigno(F.realPct, 1)})`), hx.resultado));
+  const M = modeloMes(e, R, per, historia, datos.saltos, { real }), hx = M.hojas;
 
   // ----- lo que no sigue al período: reglas, costos -----
   const reglas = resumenReglas(ctx.plan.reglas), C = costosMes(costosAnuales(real), d.reglas.find(x => x.id === 'C3'));
@@ -223,7 +210,7 @@ function contenidoMes(ctx, datos, per, mes) {
   const lineaReglas = h('p.mes-linea' + (reglas.n ? '.alerta' : '.ok'), h('span', reglas.linea), reglas.n ? [' ', h('a.enlace', { href: '#informes/trimestral' }, 'Ver')] : null);
   const lineaCostos = h('p.mes-linea', 'Costos del último año: ', explicable(fmt.usd(C.usd, 2), C.hoja), ' (', explicable(fmt.pct(C.pct, 2), C.hoja), ')');
   return [
-    M.per === 'todo' ? resumenInicio(M) : [frase, inflacion, cuentaPeriodo(ctx, M), contraSpy(M)],
+    resumenPeriodoUI(ctx, M),
     lineaRevisar(ctx, M.revisar, null),
     sec('Evolución', graficoMes(R)),
     seccionPorBloque(M.porBloque),
@@ -247,11 +234,9 @@ export function informeMes(ctx) {
   const { meses, inicial } = mesesDelInforme(e.hoy, datos.historia.puntos[0]?.f || e.hoy);
   let per = 'mes', mes = inicial;
   const cuerpo = h('div.mes-cuerpo');
-  // Año deshabilitado (mide lo mismo que Desde el inicio): no hace nada al tocarlo y la nota con el motivo aparece recién entonces.
-  const nota = h('p.nota.no-imprimir.periodo-apagado', { role: 'status', hidden: true });
-  const botones = PERIODOS.map(([k, t]) => h('button', { type: 'button', 'aria-pressed': String(k === per), 'aria-disabled': k === 'anio' && !!apagado ? 'true' : null, onclick: () => {
-    if (k === 'anio' && apagado) { nota.textContent = apagado.anio; nota.hidden = false; return; }
-    nota.hidden = true;
+  // Si tus datos empiezan este año, "Este año" mide lo mismo que Desde el inicio: muestra eso mismo y lo dice arriba.
+  const nota = h('p.nota.no-imprimir.periodo-igual', { role: 'status', hidden: true });
+  const botones = PERIODOS.map(([k, t]) => h('button', { type: 'button', 'aria-pressed': String(k === per), onclick: () => {
     per = k;
     botones.forEach((b, i) => b.setAttribute('aria-pressed', String(PERIODOS[i][0] === per)));
     dibujar();
@@ -267,11 +252,13 @@ export function informeMes(ctx) {
     selector.hidden = per !== 'mes';
     etqMes.textContent = nombreMes(mes);
     antes.disabled = meses.indexOf(mes) <= 0; despues.disabled = meses.indexOf(mes) >= meses.length - 1;
-    poner(cuerpo, contenidoMes(ctx, datos, per, mes));
+    const igualAlInicio = per === 'anio' && apagado;
+    nota.hidden = !igualAlInicio; nota.textContent = igualAlInicio ? apagado.anio : '';
+    poner(cuerpo, contenidoMes(ctx, datos, igualAlInicio ? 'todo' : per, mes));
   };
   dibujar();
   return h('article.informe.informe-mes',
-    h('header.informe-cab.solo-imprimir', h('h1', 'Informe del mes'), h('p', `al ${fmt.fecha(e.hoy)}`)),
+    h('header.informe-cab.solo-imprimir', h('h1', 'Informe de rendimiento'), h('p', `al ${fmt.fecha(e.hoy)}`)),
     ayudaExplicable(),
     h('div.conmutador.chico.no-imprimir', { role: 'group', 'aria-label': 'Período' }, botones),
     selector,

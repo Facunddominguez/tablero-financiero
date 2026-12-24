@@ -121,9 +121,9 @@ function etapa3() {
 // ---------- etapa 4 · Informes, menú y carga ----------
 function etapa4() {
   return [
-    ['Informes: cinco pestañas (Mes, Proyección, Trimestral, Calendario y Contador) y los nombres viejos siguen abriendo lo que corresponde', async () => {
+    ['Informes: cinco pestañas (Rendimiento, Proyección, Trimestral, Calendario y Contador) y los nombres viejos siguen abriendo lo que corresponde', async () => {
       igual(INFORMES.map(([k]) => k), ['mes', 'proyeccion', 'trimestral', 'calendario', 'contador'], 'pestañas');
-      igual(INFORMES.map(([, n]) => n), ['Mes', 'Proyección', 'Trimestral', 'Calendario', 'Contador'], 'nombres');
+      igual(INFORMES.map(([, n]) => n), ['Rendimiento', 'Proyección', 'Trimestral', 'Calendario', 'Contador'], 'nombres');
       for (const [viejo, nuevo] of Object.entries(ALIAS)) si(INFORMES.some(([k]) => 'informes/' + k === nuevo) || nuevo.startsWith('radar'), `${viejo} → ${nuevo}`);
       igual([ALIAS['informes/mensual'], ALIAS['informes/rendimiento'], ALIAS['informes/anual'], ALIAS['informes/diario']], ['informes/mes', 'informes/mes', 'informes/contador', 'radar/diario'], 'alias');
     }],

@@ -3,6 +3,7 @@
 // Variables: REALES=1 (noticias, formularios 4, agenda y uso de la IA reales y públicos), SIN_RESUMEN=1 (sin resumen del sábado),
 // NUCLEO_EN_OBJETIVO=1 (el núcleo en su 75% de LP y los satélites abajo de su objetivo: el aporte se reparte con ellos),
 // CASO_REAL=1 (ronda 7: el mes sube 6% con poca plata y baja 3% con más plata después de un aporte: ganancia en porcentaje, pérdida en dólares),
+// DESDE_2025=1 (lo primero se compró en 2025: "Este año" y "Desde el inicio" miden distinto),
 // CON_MOVIMIENTOS=1 (ronda 8.3: cinco movimientos ya cargados para ver la lista de Cargar),
 // APORTE_A_MANO=1 (ronda 8.7: el aporte del 18/11 cargado a mano, para compararlo con el que deja el reporte de Balanz),
 // CASO_SALTO=1 (ronda 7: un registro baja USD 480 y otro sube USD 350 sin que los precios lo expliquen y sin retiro ni aporte cargado).
@@ -31,6 +32,12 @@ export async function abrirApp() {
   if (process.env.NUCLEO_EN_OBJETIVO) ajustarSatelites({ datos, ext }, { hoy: HOY });
   if (process.env.CASO_REAL) casoReal({ datos, ext }, { hoy: HOY });
   if (process.env.CASO_SALTO) casoSalto({ datos, ext }, { hoy: HOY });
+  // DESDE_2025=1: lo primero se compró un año antes, así "Este año" mide distinto que "Desde el inicio" y ya hay "por año".
+  if (process.env.DESDE_2025) {
+    const antes = x => x === '2026-03-02' ? '2025-03-03' : x;
+    for (const l of datos.lotes_costo) l.fecha_compra = antes(l.fecha_compra);
+    for (const a of datos.cashflows_externos_usd) a.fecha = antes(a.fecha);
+  }
   if (process.env.CON_MOVIMIENTOS) {
     const ev = (n, o) => ({ id: 'ej' + n, ts: `2026-11-${String(10 + n).padStart(2, '0')}T15:00:00.000Z`, ...o });
     datos.eventos = [...(datos.eventos || []),
