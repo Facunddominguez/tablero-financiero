@@ -590,6 +590,22 @@ export function pruebasPublicas() {
       if (h.flujos.some(f => f.implicito)) throw new Error('no hay aportes implícitos');
     }],
 
+    ['Historia: un aporte con fecha posterior a la compra que pagó no queda contado dos veces', async () => {
+      // 10 SPY a 100 comprados el 1/12; el aporte de 1000 figura el 31/12 (fecha estimada). El precio no se mueve.
+      const hist = { fechas: ['2025-12-01', '2025-12-31', '2026-01-05', '2026-01-06'], series: { SPY: [100, 100, 100, 100] } };
+      const armar = (aportes, cobros = []) => ({ hoy: '2026-01-06', historico: hist, posiciones: [{ ticker: 'SPY', tipo: 'cedear', subyacente: 'SPY', cantidad: 10, valor_usd: 1000 }],
+        datos: { lotes_costo: [{ ticker: 'SPY', cantidad: 10, fecha_compra: '2025-12-01', precio_compra: 100, moneda: 'USD', mep_dia: 1 }],
+          cashflows_externos_usd: aportes, cobros, snapshots: { '2026-01-05': { t: 1000 }, '2026-01-06': { t: 1000 } } } });
+      const h = historiaCartera(armar([{ fecha: '2025-12-31', usd: 1000 }]));
+      igual(h.puntos.slice(0, 2).map(p => p.v), [1000, 1000], 'vale lo mismo antes y después de que aparezca el aporte');
+      cerca(h.cierre.estimado, h.cierre.registrado, 1e-9, 'empalma con el primer registro');
+      cerca(h.flujos.reduce((a, f) => a + f.usd, 0), 1000, 1e-9, 'la plata puesta es una sola');
+      cerca(h.indice.at(-1), 1, 1e-12, 'sin ganancia ni pérdida inventada');
+      // sin ningún aporte la compra sigue siendo plata que entró, y un cupón cobrado después queda en la caja (no la tapa)
+      const sin = historiaCartera(armar([], [{ fecha: '2025-12-31', usd: 20, clase: 'cupon' }]));
+      igual([sin.puntos[0].v, sin.puntos[1].v, sin.flujos.map(f => f.usd)], [1000, 1020, [1000]], 'aporte implícito y cupón');
+    }],
+
     ['Historia: se escala con el precio del resumen base, así lo estimado empalma con el primer registro', async () => {
       // El CEDEAR hoy vale 12 por unidad, pero el día del resumen (5/1) valía 10,5 con el subyacente en 100 (otra brecha).
       const hist = { fechas: ['2026-01-02', '2026-01-05', '2026-01-06'], series: { SPY: [100, 100, 110] } };

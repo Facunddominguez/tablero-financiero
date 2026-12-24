@@ -89,10 +89,12 @@ export function puenteDelPeriodo(e, R, historia, per, B = undefined, saltos = []
   const inversiones = aparte ? yo.ganancia - resto : yo.ganancia;
   const hasta = esHoy(e, pn.f) ? 'hoy' : `el ${fechaCorta(pn.f, e.hoy)}`;
   const flujos = flujosDelPeriodo(historia, R, cero ? 'todo' : per).filter(a => !a.implicito);
+  // plata de un aporte que ya estaba adentro al arrancar (ver aportesDelPeriodo): se muestra restando, para que la lista cierre con "Pusiste"
+  const yaAdentro = suma(flujos, a => a.usd) - puso;
   const hojaPuso = {
     titulo: 'Plata que pusiste',
-    cuentas: [{ titulo: cero ? `Desde el ${fmt.fecha(R.f0)}` : `Del ${fmt.fecha(R.f0)} a ${hasta}`, filas: flujos.length ? flujos.map((a, i) => ({ etq: fechaCorta(a.fecha, e.hoy), valor: a.usd, unidad: 'usd', ...(i ? { op: '+' } : {}) })) : [{ etq: 'Ninguno', valor: 0, unidad: 'usd' }], total: { etq: 'Pusiste', valor: puso, unidad: 'usd' } }],
-    nota: 'Los aportes (y retiros, con signo menos) que cargaste. No cuentan como ganancia.',
+    cuentas: [{ titulo: cero ? `Desde el ${fmt.fecha(R.f0)}` : `Del ${fmt.fecha(R.f0)} a ${hasta}`, filas: flujos.length ? [...flujos.map((a, i) => ({ etq: fechaCorta(a.fecha, e.hoy), valor: a.usd, unidad: 'usd', ...(i ? { op: '+' } : {}) })), ...(yaAdentro > 0.005 ? [{ etq: 'Ya estaba en lo que tenías al arrancar', valor: yaAdentro, unidad: 'usd', op: '−' }] : [])] : [{ etq: 'Ninguno', valor: 0, unidad: 'usd' }], total: { etq: 'Pusiste', valor: puso, unidad: 'usd' } }],
+    nota: `Los aportes (y retiros, con signo menos) que cargaste. No cuentan como ganancia.${yaAdentro > 0.005 ? ' Si un aporte figura con fecha posterior a la compra que pagó, esa plata ya está en lo que tenías y no se cuenta de nuevo.' : ''}`,
   };
   const hojaInversiones = B ? {
     titulo: 'Ganancia de tus inversiones',

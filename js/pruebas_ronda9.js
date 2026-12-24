@@ -56,6 +56,25 @@ function etapa5() {
         }
       }
     }],
+    ['Este año: un aporte con fecha posterior a la compra que pagó (antes o después del 1/1) no cambia el resultado ni se cuenta dos veces', async () => {
+      // lo primero se compró en 2025; el aporte que lo pagó figura en el momento, el 15/12 o recién el 15/1 (fecha estimada)
+      const armar = fechaAporte => {
+        const antes = x => x === '2026-03-02' ? '2025-03-03' : x;
+        const x = mundo({ hoy: '2026-11-30', ajustar: ({ datos }) => { for (const l of datos.lotes_costo) l.fecha_compra = antes(l.fecha_compra); for (const a of datos.cashflows_externos_usd) a.fecha = a.fecha === '2026-03-02' ? fechaAporte : a.fecha; } });
+        x.datos.snapshots = { [x.datos.meta.fecha_snapshot]: registroBase(x.datos, x.ext.historico), [x.e.hoy]: snapshotDe(x.e) };
+        const e = valuar(aplicarEventos(x.datos), x.ext, x.e.hoy), H = historiaCartera(e), R = resumenPeriodo(e, H, 'anio');
+        return { R, modelo: modeloMes(e, R, 'anio', H, [], { real: e }) };
+      };
+      const base = armar('2025-03-03').R;
+      for (const fecha of ['2025-12-15', '2026-01-15']) {
+        const { R, modelo } = armar(fecha);
+        cerca(R.filas[0].ganancia, base.filas[0].ganancia, 1e-6, fecha + ': el mismo resultado');
+        cerca(R.inicio + R.pusiste, base.inicio + base.pusiste, 1e-6, fecha + ': lo que tenías más lo que pusiste, lo mismo');
+        cerca(R.pct_puesto[0].at(-1), R.filas[0].rend, 1e-9, fecha + ': el gráfico termina en el % de Resultado');
+        cerca(R.usd[1].at(-1), base.usd[1].at(-1), base.usd[1].at(-1) * 0.02, fecha + ': SPY no recibe la plata dos veces');
+        revisarExplicables(modelo, fecha);
+      }
+    }],
     ['Gráfico en % de un mes: el primer día es 0% y cada día es lo que ganaste hasta ahí sobre tu plata promedio', async () => {
       const { e } = MUNDOS['caso real'](), H = historiaCartera(e), R = resumenPeriodo(e, H, 'mes');
       cerca(R.pct_puesto[0][0], 0, 1e-12, 'el primer día');
